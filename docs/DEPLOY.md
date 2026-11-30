@@ -89,6 +89,17 @@ flutter build web --release --base-href / \
 (التطبيق بيعمل ping عند الفتح ورسالة «السيرفر يستيقظ»). أي عملية بتتعمل في الفترة
 دي بتتحفظ في الطابور المحلي وبتترفع أول ما السيرفر يرد — فمش بتضيع.
 
+### لو رابط GitHub Pages بيدّي 404
+
+1. المستودع → **Settings → Pages → Build and deployment → Source = GitHub Actions**
+   (مش «Deploy from a branch») وبعدين **Save**.
+2. التفعيل لوحده مش بينشر حاجة — لازم يشتغل الـ workflow بعد كده: أي push على `main`،
+   أو من **Actions → Build ضرايبي — APK + Web (PWA) → Run workflow**.
+3. في صفحة الـ run: الـ job **deploy-web** لازم يكون أخضر. لو ظاهر **skipped** يبقى
+   Pages كان لسه مش مفعّل وقت التشغيل، فمحتاج push جديد بعد التفعيل.
+4. الرابط الصح فيه سلاش في الآخر: `https://megahedz.github.io/hesabatak/` — من غيره
+   ممكن يطلع 404.
+
 ### كل حاجة على سيرفر واحد (اختياري)
 
 الباكند بيقدر يقدّم ملفات الواجهة كمان، فتكون على نفس النطاق بدون CORS:
