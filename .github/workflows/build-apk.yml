@@ -132,8 +132,6 @@ jobs:
   # ========================================================================
   web:
     runs-on: ubuntu-latest
-    outputs:
-      pages_enabled: ${{ steps.pages_check.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
 
@@ -160,39 +158,30 @@ jobs:
           flutter build web --release --base-href "$BASE" \
             --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://hesabatak-backend-srps.onrender.com' }}
 
-      # تفعيل Pages يتطلب نقرة يدوية واحدة من مالك المستودع (صلاحية غير
-      # متاحة لتوكن الـ Actions): Settings → Pages → Source = GitHub Actions.
-      # حتى تفعيلها: النشر يتخطى بلطف والبناء يرفع كـ artifact عادي.
-      - name: Check if GitHub Pages is enabled
-        id: pages_check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api repos/${{ github.repository }}/pages >/dev/null 2>&1; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo '::notice::GitHub Pages غير مفعّل بعد — فعّله مرة واحدة من Settings → Pages (Source = GitHub Actions) وسينشر البناء تلقائيًا بعدها.'
-          fi
-
       - name: Upload web build artifact (for manual hosting)
         uses: actions/upload-artifact@v4
         with:
           name: darayby-web
           path: mobile/build/web
 
-      - name: Setup Pages
-        if: steps.pages_check.outputs.enabled == 'true'
+      # تفعيل Pages تلقائيًا: configure-pages مع enablement=true بينشئ موقع
+      # Pages للمستودع (Build = GitHub Actions) لو لسه مش موجود، بدل ما يفضل
+      # النشر متخطّى للأبد و الرابط يرجّع 404. الصلاحية المطلوبة pages: write
+      # موجودة فوق في permissions، ويعمل كمان لو الصفحة مفعّلة من قبل.
+      - name: Enable and configure GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload Pages artifact
-        if: steps.pages_check.outputs.enabled == 'true'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: mobile/build/web
 
   deploy-web:
-    if: github.ref == 'refs/heads/main' && needs.web.outputs.pages_enabled == 'true'
+    if: github.ref == 'refs/heads/main'
     needs: web
     runs-on: ubuntu-latest
     environment:

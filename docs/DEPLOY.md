@@ -91,14 +91,21 @@ flutter build web --release --base-href / \
 
 ### لو رابط GitHub Pages بيدّي 404
 
-1. المستودع → **Settings → Pages → Build and deployment → Source = GitHub Actions**
-   (مش «Deploy from a branch») وبعدين **Save**.
-2. التفعيل لوحده مش بينشر حاجة — لازم يشتغل الـ workflow بعد كده: أي push على `main`،
-   أو من **Actions → Build ضرايبي — APK + Web (PWA) → Run workflow**.
-3. في صفحة الـ run: الـ job **deploy-web** لازم يكون أخضر. لو ظاهر **skipped** يبقى
-   Pages كان لسه مش مفعّل وقت التشغيل، فمحتاج push جديد بعد التفعيل.
-4. الرابط الصح فيه سلاش في الآخر: `https://megahedz.github.io/hesabatak/` — من غيره
-   ممكن يطلع 404.
+السبب الغالب إن Pages نفسه مش مفعّل على المستودع (`has_pages: false`)، فالـ workflow
+كان بيبني الواجهة ويرفعها كـ artifact بس، وماينشرش حاجة.
+
+الـ workflow بقى بيفعّل Pages بنفسه: خطوة **Enable and configure GitHub Pages**
+بتستخدم `actions/configure-pages` مع `enablement: true`، وبتشتغل مع صلاحية
+`pages: write` الموجودة في الـ workflow — مش محتاجة نقرة يدوية من Settings.
+
+لو لسه بيطلع 404 بعد push على `main`:
+
+1. **Actions → Build ضرايبي — APK + Web (PWA)** → اتأكد إن الـ run اتشغّل بعد
+   آخر تعديل، وإن الـ job **web** نجح والـ job **deploy-web** ظاهر وخضر (مش skipped).
+2. لو خطوة التفعيل فشلت، المستودع → **Settings → Pages → Build and deployment →
+   Source = GitHub Actions** وبعدين **Save**، وأعد تشغيل الـ workflow.
+3. الرابط الصح فيه سلاش في الآخر: `https://megahedz.github.io/hesabatak/` — من غيره
+   ممكن يطلع 404. ونشر أول مرة ممكن ياخد من دقيقة لدقيقتين.
 
 ### كل حاجة على سيرفر واحد (اختياري)
 
