@@ -132,6 +132,8 @@ jobs:
   # ========================================================================
   web:
     runs-on: ubuntu-latest
+    outputs:
+      pages_ready: ${{ steps.pages.outcome }}
     steps:
       - uses: actions/checkout@v4
 
@@ -164,24 +166,37 @@ jobs:
           name: darayby-web
           path: mobile/build/web
 
-      # تفعيل Pages تلقائيًا: configure-pages مع enablement=true بينشئ موقع
-      # Pages للمستودع (Build = GitHub Actions) لو لسه مش موجود، بدل ما يفضل
-      # النشر متخطّى للأبد و الرابط يرجّع 404. الصلاحية المطلوبة pages: write
-      # موجودة فوق في permissions، ويعمل كمان لو الصفحة مفعّلة من قبل.
-      - name: Enable and configure GitHub Pages
+      # إنشاء Pages site لأول مرة عملية إدارة مستودع: التوكن التلقائي GITHUB_TOKEN
+      # بيرجّع "Resource not accessible by integration" مهما كانت صلاحيات
+      # permissions المحفوظة. الحل: التفعيل مرة واحدة من Settings → Pages
+      # (Source = GitHub Actions)، أو إضافة repository secret اسمه PAGES_TOKEN
+      # فيه PAT كلاسيك بصلاحية repo — هنا بنستخدمه لو موجود، والخطوة بتكمل
+      # بهدوء لو الاتنين مش متاحين بدل ما الـ run كله يفشل.
+      - name: Configure GitHub Pages
+        id: pages
         if: github.ref == 'refs/heads/main'
+        continue-on-error: true
         uses: actions/configure-pages@v5
         with:
+          token: ${{ secrets.PAGES_TOKEN || github.token }}
           enablement: true
 
       - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
           path: mobile/build/web
 
+      - name: Explain why Pages deployment was skipped
+        if: github.ref == 'refs/heads/main' && steps.pages.outcome != 'success'
+        run: |
+          echo '::warning::GitHub Pages لسه مش مفعّل على المستودع، فالنشر اتخطى و https://megahedz.github.io/hesabatak/ هيفضل 404.'
+          echo '::notice::افتح Settings → Pages → Build and deployment → Source = GitHub Actions ثم Save. أي push بعد كده هينشر الواجهة تلقائيًا.'
+          echo '::notice::أو ضف repository secret اسمه PAGES_TOKEN فيه PAT كلاسيك بصلاحية repo، والـ workflow هيفعّل Pages لوحده من غير نقرة.'
+          echo 'البناء جاهز كـ artifact اسمه darayby-web لو حبيت ترفعه على أي استضافة ثابتة دلوقتي.'
+
   deploy-web:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.web.outputs.pages_ready == 'success'
     needs: web
     runs-on: ubuntu-latest
     environment:

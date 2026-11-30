@@ -91,21 +91,33 @@ flutter build web --release --base-href / \
 
 ### لو رابط GitHub Pages بيدّي 404
 
-السبب الغالب إن Pages نفسه مش مفعّل على المستودع (`has_pages: false`)، فالـ workflow
-كان بيبني الواجهة ويرفعها كـ artifact بس، وماينشرش حاجة.
+السبب الفعلي: Pages نفسه مش مفعّل على المستودع (`has_pages: false`)، فالـ workflow
+كان بيبني الواجهة ويرفعها كـ artifact بس، وماينشرش حاجة خالص.
 
-الـ workflow بقى بيفعّل Pages بنفسه: خطوة **Enable and configure GitHub Pages**
-بتستخدم `actions/configure-pages` مع `enablement: true`، وبتشتغل مع صلاحية
-`pages: write` الموجودة في الـ workflow — مش محتاجة نقرة يدوية من Settings.
+والخطوة اللي بتفعّله من داخل الـ workflow مابتنجحش مع `GITHUB_TOKEN`: إنشاء
+Pages site عملية إدارة مستودع، والتوكن التلقائي بيرفضها بـ
+`Resource not accessible by integration` مهما كتبت في `permissions`.
 
-لو لسه بيطلع 404 بعد push على `main`:
+### الحل (اختر واحد)
 
-1. **Actions → Build ضرايبي — APK + Web (PWA)** → اتأكد إن الـ run اتشغّل بعد
-   آخر تعديل، وإن الـ job **web** نجح والـ job **deploy-web** ظاهر وخضر (مش skipped).
-2. لو خطوة التفعيل فشلت، المستودع → **Settings → Pages → Build and deployment →
-   Source = GitHub Actions** وبعدين **Save**، وأعد تشغيل الـ workflow.
-3. الرابط الصح فيه سلاش في الآخر: `https://megahedz.github.io/hesabatak/` — من غيره
-   ممكن يطلع 404. ونشر أول مرة ممكن ياخد من دقيقة لدقيقتين.
+**أ — نقرة واحدة (أسهل):** المستودع → **Settings → Pages → Build and deployment →
+Source = GitHub Actions** ← **Save**. أي push على `main` بعد كده ينشر الواجهة
+تلقائيًا (أو **Actions → Build ضرايبي — APK + Web (PWA) → Run workflow**).
+
+**ب — تلقائي بالكامل:** ضف repository secret اسمه `PAGES_TOKEN` فيه
+Personal Access Token (كلاسيك) بصلاحية `repo`. الـ workflow بيستخدمه لو
+موجود، وبيفعّل Pages لوحده من غير أي نقرة.
+
+من غير واحد من الاتنين، خطوة **Configure GitHub Pages** بتفشل بهدوء، والـ run
+بيكمل أخضر مع تحذير واضح، وملف الويب بيفضل متاح كـ artifact اسمه `darayby-web`
+تقدر ترفعه على أي استضافة ثابتة.
+
+### للتأكد إن النشر شغال
+
+1. **Actions → Build ضرايبي — APK + Web (PWA)** → الـ job **web** يكون أخضر،
+   والـ job **deploy-web** ظاهر وناجح (مش skipped).
+2. الرابط الصح فيه سلاش في الآخر: `https://megahedz.github.io/hesabatak/` — من غيره
+   ممكن يطلع 404. وأول نشر ممكن ياخد من دقيقة لدقيقتين.
 
 ### كل حاجة على سيرفر واحد (اختياري)
 
