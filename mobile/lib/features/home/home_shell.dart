@@ -120,9 +120,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-///ARCHITECTURE: بياناتك محفوظة على السيرفر السحابي — التطبيق عميل فقط.
-/// اللافتة تظهر عند انقطاع الإنترنت لتوضيح أن العمليات تحتاج اتصالًا،
-/// أو أثناء رفع أي عمليات قديمة متبقية من نسخة سابقة (مرة واحدة فقط).
+/// OFFLINE-FIRST: بياناتك محفوظة على السيرفر، وآخر نسخة من كل شاشة محفوظة
+/// على الجهاز. اللافتة تظهر عند انقطاع الإنترنت (التطبيق يفضل شغال من الكاش،
+/// والعمليات الجديدة بتتحفظ محليًا وتترفع لوحدها أول ما النت يرجع)، وأثناء
+/// رفع أي عملية في الانتظار.
 class _SyncBanner extends StatelessWidget {
   const _SyncBanner();
 
@@ -148,15 +149,17 @@ class _SyncBanner extends StatelessWidget {
                   Expanded(
                     child: Text(
                       offline
-                          ? 'غير متصل — بياناتك محفوظة على السيرفر، والعمليات الجديدة تحتاج إنترنت'
-                          : 'جارٍ رفع ${sync.pendingCount} عملية محفوظة من نسخة سابقة…',
+                          ? (sync.pendingCount > 0
+                              ? 'غير متصل — ${sync.pendingCount} عملية محفوظة على الجهاز، هتترفع أول ما النت يرجع'
+                              : 'غير متصل — بتراجع آخر بيانات محفوظة على الجهاز')
+                          : 'جارٍ رفع ${sync.pendingCount} عملية محفوظة على الجهاز…',
                       style: const TextStyle(color: Colors.white, fontSize: 12),
                     ),
                   ),
                   if (!offline && sync.pendingCount > 0)
                     TextButton(
                       onPressed: () => SyncManager.instance.flush(),
-                      child: const Text('رفع الآن', style: TextStyle(color: Colors.white)),
+                      child: const Text('مزامنة الآن', style: TextStyle(color: Colors.white)),
                     ),
                 ],
               ),
@@ -222,7 +225,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (title == 'حساباتك') ...[
+          if (title == 'ضرايبي') ...[
             const HesabatakLogo(size: 26),
             const SizedBox(width: 8),
           ],

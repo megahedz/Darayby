@@ -1,5 +1,5 @@
 """
-حساباتك API — Phase 4: real authentication.
+ضرايبي API — Phase 4: real authentication.
 
 Every /companies/{company_id}/... route now requires a valid Bearer token
 AND membership in that specific company (via verify_company_access) —
@@ -62,7 +62,7 @@ from app.auth.dependencies import (
 from fastapi import Response
 from urllib.parse import quote
 
-app = FastAPI(title="حساباتك API")
+app = FastAPI(title="ضرايبي API")
 
 # كورس: تطبيق الويب (على نطاق مختلف) وأي عميل يستطيع استدعاء الـ API بحرية؛
 # التوكن يبقى هو الحماية الحقيقية لكل نقطة نهاية.
@@ -1504,3 +1504,18 @@ def restore_company(
 app.include_router(auth_router)
 app.include_router(companies_router)
 app.include_router(scoped)
+
+
+# ---------------------------------------------------------------- PWA hosting
+# خدمة واجهة الويب من نفس السيرفر (اختياري): لما HESABATAK_WEB_DIR يشاور على
+# مجلد build/web، التطبيق والـ API يبقوا على نفس النطاق — تثبيت PWA سليم،
+# بدون CORS، ونطاق واحد (darayby.work.gd مثلًا) على أي استضافة مجانية.
+# لو المتغير مش مضبوط، السيرفر يفضل API فقط زي الأول.
+_WEB_DIR = os.environ.get("HESABATAK_WEB_DIR", "").strip()
+if _WEB_DIR and os.path.isdir(_WEB_DIR):
+    from fastapi.staticfiles import StaticFiles
+
+    # المُثبَّت آخر شيء بعد كل المسارات: /auth و/companies و/health تفضل شغالة،
+    # والباقي بيتقدّم من ملفات Flutter المبنية.
+    app.mount("/", StaticFiles(directory=_WEB_DIR, html=True), name="web")
+    print(f"[startup] serving web UI from {_WEB_DIR}")

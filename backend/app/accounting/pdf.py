@@ -156,7 +156,7 @@ def build_report_pdf(title: str, subtitle: Optional[str], headers: list[str],
         c.setFillColorRGB(*BRAND)
         c.rect(0, H - head_h, W, head_h, stroke=0, fill=1)
         _right(c, W - margin, H - 36, ar(title), FONT_BOLD, 16, (1, 1, 1))
-        _right(c, W - margin, H - 21, ar("حساباتك — حسابات مشروعك ببساطة"),
+        _right(c, W - margin, H - 21, ar("ضرايبي — حسابات مشروعك ببساطة"),
                FONT, 8.5, (0.85, 0.92, 0.90))
         y = H - margin - head_h
         if subtitle:
@@ -213,7 +213,7 @@ def build_report_pdf(title: str, subtitle: Optional[str], headers: list[str],
 
     from app.models.base import utcnow
     _right(c, W - margin, margin - 4,
-           ar("صدَر بواسطة حساباتك — " + utcnow().strftime("%Y-%m-%d %H:%M")),
+           ar("صدَر بواسطة ضرايبي — " + utcnow().strftime("%Y-%m-%d %H:%M")),
            FONT, 8, (0.45, 0.50, 0.49))
 
     c.showPage()
@@ -351,7 +351,7 @@ def build_withholding_notice(
     c.setLineWidth(0.6)
     c.line(m, m + 26, W - m, m + 26)
     _center(c, W, m + 10,
-            ar("وثيقة صادرة آلياً عن تطبيق حساباتك طبقاً لقانون الضرائب على الدخل رقم 91 لسنة 2005"),
+            ar("وثيقة صادرة آلياً عن تطبيق ضرايبي طبقاً لقانون الضرائب على الدخل رقم 91 لسنة 2005"),
             FONT, 8.5, (0.45, 0.50, 0.49))
 
     c.showPage()

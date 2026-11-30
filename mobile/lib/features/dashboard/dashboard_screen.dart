@@ -103,7 +103,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppHeader(
-        title: 'حساباتك',
+        title: 'ضرايبي',
         actions: [
           IconButton(
             tooltip: 'التنبيهات',

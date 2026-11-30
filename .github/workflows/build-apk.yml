@@ -1,4 +1,4 @@
-name: Build حساباتك APK
+name: Build ضرايبي — APK + Web (PWA)
 
 # Trigger manually from the "Actions" tab (workflow_dispatch), or
 # automatically on every push to main. No local Flutter install needed.
@@ -80,7 +80,7 @@ jobs:
         # patches must be re-applied every run, after create and before build.
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="[^"]*"/android:label="حساباتك"/' $M
+          sed -i 's/android:label="[^"]*"/android:label="ضرايبي"/' $M
           grep -q 'android.permission.INTERNET' $M || sed -i '/<manifest /a\    <uses-permission android:name="android.permission.INTERNET" />' $M
           echo "--- manifest check ---"
           grep -n 'android:label\|permission.INTERNET' $M
@@ -92,14 +92,14 @@ jobs:
           --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://hesabatak-backend-srps.onrender.com' }}
 
       # اسم الملف النهائي يحمل اسم البرنامج ورقم الإصدار، مثل:
-      # hesabatak-0.7.4.apk — مباشرة من pubspec.yaml (version: 0.7.4+11)
+      # darayby-0.7.4.apk — مباشرة من pubspec.yaml (version: 0.7.4+11)
       - name: Rename APK with app name + version
         working-directory: mobile
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
           OUT=build/app/outputs/flutter-apk
-          mv "$OUT/app-release.apk" "$OUT/hesabatak-$VERSION.apk"
-          echo "hesabatak-$VERSION.apk"
+          mv "$OUT/app-release.apk" "$OUT/darayby-$VERSION.apk"
+          echo "darayby-$VERSION.apk"
           ls -la "$OUT"
 
       # تنبيه مهم: مرفقات Actions عند GitHub بتكون دايمًا ملف ZIP (ده سلوك
@@ -108,8 +108,8 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: hesabatak-app-zip
-          path: mobile/build/app/outputs/flutter-apk/hesabatak-*.apk
+          name: darayby-app-zip
+          path: mobile/build/app/outputs/flutter-apk/darayby-*.apk
 
       - name: Point to the uncompressed APK (Releases, not a ZIP)
         run: |
@@ -121,14 +121,14 @@ jobs:
             echo "- مباشر: $URL"
             echo "- دائمًا آخر إصدار: https://github.com/${{ github.repository }}/releases/latest"
             echo ""
-            echo "الـ artifact \"hesabatak-app-zip\" هنا ZIP (GitHub بيلف كل المرفقات في ZIP)."
-            echo "الملف الجوه، غير المضغوط، هو hesabatak-$VERSION.apk في صفحة الـ Release."
+            echo "الـ artifact \"darayby-app-zip\" هنا ZIP (GitHub بيلف كل المرفقات في ZIP)."
+            echo "الملف الجوه، غير المضغوط، هو darayby-$VERSION.apk في صفحة الـ Release."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ========================================================================
   # نسخة الويب: نفس الكود يُبنى للمتصفح ويُنشر على GitHub Pages — يفتح من
   # أي كمبيوتر على: https://megahedz.github.io/hesabatak/
-  # (النسخة على الويب تعمل online-only: بدون كاش محلي أو طابور مزامنة)
+  # (النسخة على الويب PWA: تتثبت على الجهاز، بتفتح بدون إنترنت، وأي عملية بتتحفظ محليًا وتتزامن أوتوماتيك)
   # ========================================================================
   web:
     runs-on: ubuntu-latest
@@ -174,7 +174,7 @@ jobs:
       - name: Upload web build artifact (for manual hosting)
         uses: actions/upload-artifact@v4
         with:
-          name: hesabatak-web
+          name: darayby-web
           path: mobile/build/web
 
       - name: Setup Pages
@@ -214,15 +214,15 @@ jobs:
       - name: Download built APK
         uses: actions/download-artifact@v4
         with:
-          name: hesabatak-app-zip
+          name: darayby-app-zip
           path: dist
 
       - name: Prepare release files (نسخة مرقمة + نسخة latest)
         id: ver
         run: |
-          V=$(ls dist/hesabatak-*.apk | head -1 | sed 's/.*hesabatak-\(.*\)\.apk/\1/')
+          V=$(ls dist/darayby-*.apk | head -1 | sed 's/.*darayby-\(.*\)\.apk/\1/')
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          cp "dist/hesabatak-$V.apk" dist/hesabatak-latest.apk
+          cp "dist/darayby-$V.apk" dist/darayby-latest.apk
           ls -la dist
 
       - name: Publish APK to GitHub Releases (direct .apk download)
@@ -234,11 +234,11 @@ jobs:
           # تحديث نفس الإصدار بعد كل push: احذف الريليز والتاب ثم أعد إنشائه
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" \
-            "dist/hesabatak-$V.apk" \
-            "dist/hesabatak-latest.apk" \
-            --title "حساباتك $V" \
+            "dist/darayby-$V.apk" \
+            "dist/darayby-latest.apk" \
+            --title "ضرايبي $V" \
             --latest \
-            --notes "نزّل hesabatak-$V.apk مباشرة (ملف APK وليس ZIP) وثبّته على الهاتف."
+            --notes "نزّل darayby-$V.apk مباشرة (ملف APK وليس ZIP) وثبّته على الهاتف."
           echo "--- release assets ---"
           gh release view "$TAG" --json assets -q '.assets[].name'
 
@@ -249,7 +249,7 @@ jobs:
           {
             echo "## الـ APK مباشر (غير مضغوط)"
             echo ""
-            echo "- hesabatak-$V.apk: $BASE/hesabatak-$V.apk"
-            echo "- hesabatak-latest.apk: $BASE/hesabatak-latest.apk"
+            echo "- darayby-$V.apk: $BASE/darayby-$V.apk"
+            echo "- darayby-latest.apk: $BASE/darayby-latest.apk"
             echo "- آخر إصدار دائمًا: https://github.com/${{ github.repository }}/releases/latest"
           } >> "$GITHUB_STEP_SUMMARY"

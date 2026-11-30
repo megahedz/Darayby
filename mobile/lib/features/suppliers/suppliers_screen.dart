@@ -191,6 +191,17 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
         phone: _phoneController.text.trim(),
         openingBalance: double.tryParse(_openingBalanceController.text.trim()) ?? 0,
       );
+      // اتحفظ على الجهاز بدون نت: مفيش id لسه، فبنقفل النموذج برسالة واضحة
+      // بدل ما المستخدم يفتكره فشل ويعيد الإدخال فيتكرر المورد.
+      if (res['queued'] == true) {
+        if (mounted) {
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.of(context).pop(true);
+          messenger.showSnackBar(const SnackBar(
+              content: Text('تم حفظ المورد على الجهاز — سيُرفع تلقائيًا عند عودة الاتصال')));
+        }
+        return;
+      }
       _createdId = res['id'] as int?;
       // بعد الحفظ: تحويل النموذج لوضع «إرفاق ملفات» على المورد الجديد.
       if (mounted && _createdId != null) setState(() => _saved = true);

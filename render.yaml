@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: hesabatak-backend
+    name: darayby-backend
     runtime: python
     rootDir: backend
     buildCommand: pip install -r requirements.txt
@@ -14,4 +14,8 @@ services:
                               # The app refuses to start on SQLite when HESABATAK_REQUIRE_POSTGRES=1.
       - key: HESABATAK_REQUIRE_POSTGRES
         value: "1"            # production guard: cloud Postgres is the source of truth
+      # اختياري: خلّي نفس السيرفر يقدّم واجهة الويب كمان (نطاق واحد بدون CORS).
+      # سيبها فاضية لو الواجهة مستضافة على GitHub Pages / Cloudflare Pages.
+      - key: HESABATAK_WEB_DIR
+        sync: false
     plan: free

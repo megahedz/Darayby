@@ -5,7 +5,7 @@ import 'local_store.dart';
 import 'session.dart';
 import 'sync_manager.dart';
 
-/// Thin HTTP client for the حساباتك backend. Every request automatically
+/// Thin HTTP client for the ضرايبي backend. Every request automatically
 /// carries the logged-in user's token (from AppSession) if one is set —
 /// screens never touch headers themselves.
 ///
@@ -646,15 +646,38 @@ class ApiClient {
     return sendQueued(path, params);
   }
 
-  /// Sends one write immediately. Also used by the startup legacy-queue
-  /// drain below: older versions could leave unsent operations on the device,
-  /// and those are uploaded once so no previously recorded operation is lost.
-  Future<Map<String, dynamic>> sendQueued(String path, Map<String, String> params) async {
-    final res = await _send(
-      () => http.post(Uri.parse('$baseUrl$path').replace(queryParameters: params), headers: _headers),
-    );
-    _checkOk(res);
-    return jsonDecode(res.body) as Map<String, dynamic>;
+  /// Sends one write immediately.
+  ///
+  /// OFFLINE-FIRST: a company write that fails at the network level is stored
+  /// in the local queue and replayed automatically once the connection is back
+  /// (see [SyncManager]). The caller gets `{'queued': true}` — screens already
+  /// treat a missing id/number as "saved, will be uploaded later", so the form
+  /// closes once and nothing is submitted twice.
+  ///
+  /// [allowQueue] is false while the queue itself is being drained, so a failed
+  /// replay never re-queues the same operation.
+  Future<Map<String, dynamic>> sendQueued(
+    String path,
+    Map<String, String> params, {
+    bool allowQueue = true,
+  }) async {
+    try {
+      final res = await _send(
+        () => http.post(Uri.parse('$baseUrl$path').replace(queryParameters: params), headers: _headers),
+      );
+      _checkOk(res);
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } on ApiNetworkException {
+      // Only authenticated company operations can be replayed later: register/
+      // login need an immediate answer and have no session to upload with.
+      if (allowQueue && path.startsWith('/companies/') && AppSession.instance.token != null) {
+        await SyncManager.instance.enqueueOfflineWrite(path, params);
+        // No ids: the operation will get its real number on the server during
+        // the replay, and the UI already shows "سيُرفع تلقائيًا" for that case.
+        return <String, dynamic>{'queued': true};
+      }
+      rethrow;
+    }
   }
 
   /// Wraps every HTTP call with a timeout and one retry on network-level
@@ -694,6 +717,7 @@ class ApiNetworkException implements Exception {
   ApiNetworkException(this.cause);
   final Object? cause;
 }
+
 
 class ApiException implements Exception {
   ApiException(this.statusCode, this.body);

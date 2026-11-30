@@ -92,7 +92,7 @@ class _TeamScreenState extends State<TeamScreen> {
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(height: 6),
               const Text(
-                'يجب أن يكون المستخدم قد أنشأ حسابًا في حساباتك أولًا (برقم هاتفه).',
+                'يجب أن يكون المستخدم قد أنشأ حسابًا في ضرايبي أولًا (برقم هاتفه).',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 14),

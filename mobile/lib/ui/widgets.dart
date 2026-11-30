@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 // show NumberFormat: بدون هذا، TextDirection الخاص بـ intl يطغى على TextDirection
 // الخاص بـ Flutter (المطلوب في SalesBarChart).
 import 'package:intl/intl.dart' show NumberFormat;
 import '../core/app_config.dart';
+import '../core/app_installer.dart';
 import 'theme.dart';
 
 /// تنسيق الأرقام بفواصل الآلاف وأرقام لاتينية (كما في التصميم المرجعي).
@@ -200,7 +202,7 @@ class _GradientButtonState extends State<GradientButton> {
   }
 }
 
-/// شعار حساباتك — نفس علامة أيقونة التطبيق، مرسومة مباشرة بـ Canvas بدل
+/// شعار ضرايبي — نفس علامة أيقونة التطبيق، مرسومة مباشرة بـ Canvas بدل
 /// تحميل صورة: يطابق الأيقونة تمامًا، ولا يتعلق ظهوره بتحميل/فكّ ضغط صورة
 /// (كان يظهر مربّعًا أبيض على بعض المتصفحات).
 class HesabatakLogo extends StatelessWidget {
@@ -452,6 +454,90 @@ class SectionCard extends StatelessWidget {
         boxShadow: AppShadows.card,
       ),
       child: child,
+    );
+  }
+}
+
+/// بطاقة «تثبيت التطبيق على الجهاز» — على المتصفح فقط.
+///
+/// تستخدم حدث التثبيت الحقيقي الذي يلتقطه index.html (beforeinstallprompt)،
+/// ولو المتصفح مش عارض التثبيت (سفاري على الآيفون مثلًا) تعرض خطوات الإضافة
+/// من قائمة المتصفح بدل ما تسيب المستخدم حاير.
+class InstallAppCard extends StatelessWidget {
+  const InstallAppCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // داخل APK/EXE التطبيق مثبّت أصلًا — البطاقة مالهاش معنى هناك.
+    if (!kIsWeb || AppInstaller.isInstalled) return const SizedBox.shrink();
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              IconTile(
+                icon: Icons.install_mobile_rounded,
+                background: AppColors.greenTint,
+                color: AppColors.greenDark,
+                size: 40,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text('تثبيت التطبيق على الجهاز',
+                    style: TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'ثبّت «ضرايبي» كتطبيق على الموبايل أو الكمبيوتر: يفتح من أيقونة زي أي برنامج '
+            'ويعمل من غير إنترنت — وأي عملية تعملها بدون نت تتزامن لوحدها أول ما النت يرجع.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          GradientButton.icon(
+            onPressed: () => _install(context),
+            icon: const Icon(Icons.download_rounded, size: 20),
+            label: const Text('تثبيت الآن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _install(BuildContext context) async {
+    // الزر بيفضل ظاهر حتى لو المتصفح مش جاهز فورًا؛ بنحاول تاني بنفس الجستة.
+    final started = await AppInstaller.install();
+    if (!context.mounted) return;
+    if (started) return; // نافذة المتصفح هي اللي بتكمّل التثبيت
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('تثبيت التطبيق من المتصفح'),
+          content: const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('كروم / إيدج على الأندرويد أو الكمبيوتر:',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              SizedBox(height: 4),
+              Text('افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق» أو «Install app».'),
+              SizedBox(height: 12),
+              Text('سفاري على الآيفون:', style: TextStyle(fontWeight: FontWeight.w700)),
+              SizedBox(height: 4),
+              Text('زر المشاركة (□↑) ثم «إضافة إلى الشاشة الرئيسية».'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('تمام')),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -766,7 +852,7 @@ class AppDrawer extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('حساباتك',
+                            const Text('ضرايبي',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

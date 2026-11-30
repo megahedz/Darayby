@@ -311,6 +311,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 14),
 
+                      // ===== تثبيت التطبيق (ويب فقط) =====
+                      const InstallAppCard(),
+                      const SizedBox(height: 14),
+
                       // ===== النسخ الاحتياطي =====
                       SectionCard(
                         child: Column(

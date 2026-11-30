@@ -18,7 +18,7 @@ class _CompanySetup {
 }
 
 /// شاشة الدخول — نفس لغة التصميم المرجعي: خلفية فاتحة بلمسات زرقاء ناعمة،
-/// شعار حساباتك في الأعلى، ثم بطاقة بيضاء بها الحقول وزر أزرق «تسجيل الدخول».
+/// شعار ضرايبي في الأعلى، ثم بطاقة بيضاء بها الحقول وزر أزرق «تسجيل الدخول».
 /// تتعامل مع الدخول وإنشاء الحساب الأول معًا (spec §56/§57).
 ///
 /// ملاحظات ثبات الواجهة:
@@ -242,7 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('أهلاً بك في حساباتك'),
+          title: const Text('أهلاً بك في ضرايبي'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -458,7 +458,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _isRegisterMode
-                          ? 'دقيقة واحدة وتبدأ في تسجيل حساباتك'
+                          ? 'دقيقة واحدة وتبدأ في تسجيل حسابات مشروعك'
                           : 'سجّل الدخول لمتابعة حساباتك ومبيعاتك',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppColors.textSecondary),
@@ -711,7 +711,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     // رقم الإصدار ظاهر دائمًا في شاشة الدخول — للتأكد فورًا أن
                     // الجهاز يعمل على آخر APK بعد التحديث.
                     const Text(
-                      'حساباتك • إصدار ${AppConfig.appVersion}',
+                      'ضرايبي • إصدار ${AppConfig.appVersion}',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                     ),
