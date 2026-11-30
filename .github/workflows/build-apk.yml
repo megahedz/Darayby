@@ -150,11 +150,15 @@ jobs:
         working-directory: mobile
         run: flutter pub get
 
+      # مسار الـ base يتحدد لوحده: على نطاق مخصص (ملف web/CNAME موجود) الواجهة
+      # بتتقدّم من جذر النطاق، وعلى github.io/hesabatak/ لازم يفضل /hesabatak/.
       - name: Build web (with production API base URL)
         working-directory: mobile
-        run: >
-          flutter build web --release --base-href /hesabatak/
-          --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://hesabatak-backend-srps.onrender.com' }}
+        run: |
+          if [ -f web/CNAME ]; then BASE=/; else BASE=/hesabatak/; fi
+          echo "base-href: $BASE"
+          flutter build web --release --base-href "$BASE" \
+            --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://hesabatak-backend-srps.onrender.com' }}
 
       # تفعيل Pages يتطلب نقرة يدوية واحدة من مالك المستودع (صلاحية غير
       # متاحة لتوكن الـ Actions): Settings → Pages → Source = GitHub Actions.
