@@ -1520,7 +1520,23 @@ _WEB_DIR = os.environ.get("HESABATAK_WEB_DIR", "").strip() or _DEFAULT_WEB_DIR
 if _WEB_DIR and os.path.isdir(_WEB_DIR):
     from fastapi.staticfiles import StaticFiles
 
+    class _NoCacheShellFiles(StaticFiles):
+        """ملفات الواجهة الأساسية تتحقق من السيرفر كل مرة (no-cache).
+
+        من غير الترويسة دي، المتصفح — وكذلك التطبيق المثبَّت على الموبايل —
+        بيفضل يفتح نسخة قديمة من index.html/main.dart.js بعد كل تحديث.
+        """
+
+        async def get_response(self, path, scope):
+            response = await super().get_response(path, scope)
+            url_path = scope.get("path", "")
+            if url_path in ("", "/", "/index.html") or url_path.endswith(
+                (".js", ".json", ".html", ".webmanifest")
+            ):
+                response.headers["Cache-Control"] = "no-cache"
+            return response
+
     # المُثبَّت آخر شيء بعد كل المسارات: /auth و/companies و/health تفضل شغالة،
     # والباقي بيتقدّم من ملفات Flutter المبنية.
-    app.mount("/", StaticFiles(directory=_WEB_DIR, html=True), name="web")
+    app.mount("/", _NoCacheShellFiles(directory=_WEB_DIR, html=True), name="web")
     print(f"[startup] serving web UI from {_WEB_DIR}")

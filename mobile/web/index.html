@@ -139,6 +139,32 @@
       if (splash) splash.remove();
     });
   </script>
+  <!--
+    تحديث ذاتي: لما يبقى في نسخة جديدة من الـ service worker، بنستخدمها فورًا
+    ونعيد تحميل الصفحة مرة واحدة عشان الكود الجديد يشتغل بدل الكاش القديم.
+    (بدون السطر ده التطبيق المثبَّت على الموبايل ممكن يفضل شغّال على نسخة قديمة.)
+  -->
+  <script>
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+      function checkForUpdate() {
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg) reg.update().catch(function () {});
+        }).catch(function () {});
+      }
+      window.addEventListener('load', function () { setTimeout(checkForUpdate, 1500); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') checkForUpdate();
+      });
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
