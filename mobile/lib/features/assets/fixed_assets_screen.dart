@@ -165,7 +165,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'الأصول الثابتة'),
+      appBar: AppHeader(title: 'الأصول الثابتة', showBack: true),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,

@@ -53,7 +53,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'العملاء', actions: [
+      appBar: AppHeader(title: 'العملاء', showBack: true, actions: [
         IconButton(
           tooltip: 'بحث',
           icon: const Icon(Icons.search, color: AppColors.navy),

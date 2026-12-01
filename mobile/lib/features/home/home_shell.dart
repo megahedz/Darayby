@@ -25,22 +25,40 @@ class HomeShell extends StatefulWidget {
   /// تعمل من داخل Scaffolds متداخلة (كل شاشة لها Scaffold خاص بها).
   static final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
 
-  // أيقونات ممتلئة (filled) بنفس عائلة البلاطات السريعة في الرئيسية، مع
-  // نفس الوزن البصري — لا خلط بين الممتلئ والخطّي.
-  static const sections = <(String, IconData)>[
-    ('الرئيسية', Icons.space_dashboard_rounded),
-    ('المبيعات', Icons.receipt_long_rounded),
-    ('المشتريات', Icons.shopping_bag_rounded),
-    ('المصروفات', Icons.payments_rounded),
-    ('العملاء', Icons.groups_rounded),
-    ('الموردون', Icons.local_shipping_rounded),
-    ('البنوك', Icons.account_balance_rounded),
-    ('الأصناف', Icons.inventory_2_rounded),
-    ('الخزنة والبنك', Icons.account_balance_wallet_rounded),
-    ('الأصول الثابتة', Icons.apartment_rounded),
-    ('التقارير', Icons.insights_rounded),
-    ('الإعدادات', Icons.settings_rounded),
+  // الأقسام مقسّمة إلى مجموعات منطقية في القائمة الجانبية بدل قائمة طويلة
+  // واحدة: نظرة عامة، العمليات اليومية، الأطراف والبيانات، المالية، النظام.
+  // أيقونات ممتلئة (filled) بنفس عائلة البلاطات السريعة في الرئيسية.
+  static const groups = <AppDrawerGroup>[
+    AppDrawerGroup('نظرة عامة', [
+      ('الرئيسية', Icons.space_dashboard_rounded),
+    ]),
+    AppDrawerGroup('العمليات', [
+      ('المبيعات', Icons.receipt_long_rounded),
+      ('المشتريات', Icons.shopping_bag_rounded),
+      ('المصروفات', Icons.payments_rounded),
+    ]),
+    AppDrawerGroup('الأطراف والبيانات', [
+      ('العملاء', Icons.groups_rounded),
+      ('الموردون', Icons.local_shipping_rounded),
+      ('البنوك', Icons.account_balance_rounded),
+      ('الأصناف', Icons.inventory_2_rounded),
+    ]),
+    AppDrawerGroup('المالية', [
+      ('الخزنة والبنك', Icons.account_balance_wallet_rounded),
+      ('الأصول الثابتة', Icons.apartment_rounded),
+      ('التقارير', Icons.insights_rounded),
+    ]),
+    AppDrawerGroup('النظام', [
+      ('الإعدادات', Icons.settings_rounded),
+    ]),
   ];
+
+  /// تنقّل داخلي تطلبه الشاشات (زر الرجوع في الشريط العلوي).
+  static ValueChanged<String>? onNavigate;
+
+  /// الرجوع من أي قسم إلى الرئيسية — يُستخدم في زر الرجوع بالشريط العلوي،
+  /// لأن أقسام القائمة ليست مسارات في مكدّس التنقل (لا يوجد ما يُغلق).
+  static void goHome() => onNavigate?.call('الرئيسية');
 
   /// يُطلق بعد نجاح أي عملية سريعة حتى تعيد الشاشة الظاهرة تحميل بياناتها
   /// فورًا (إشارة يلتقطها الداشبورد).
@@ -64,11 +82,15 @@ class _HomeShellState extends State<HomeShell> {
     HomeShell.onSectionRefresh = (_) {
       if (mounted) setState(() {}); // إعادة بناء تُجبر الشاشة على إعادة التحميل عبر مفاتيحها
     };
+    HomeShell.onNavigate = (section) {
+      if (mounted && section != _current) setState(() => _current = section);
+    };
   }
 
   @override
   void dispose() {
     HomeShell.onSectionRefresh = null;
+    HomeShell.onNavigate = null;
     super.dispose();
   }
 
@@ -78,7 +100,7 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       key: HomeShell.scaffoldKey,
       drawer: AppDrawer(
-        sections: HomeShell.sections,
+        groups: HomeShell.groups,
         current: _current,
         onSelect: (s) => setState(() => _current = s),
         userName: session.userName ?? 'مستخدم',
@@ -199,10 +221,19 @@ class _SyncBanner extends StatelessWidget {
 /// HomeShell.scaffoldKey — يعمل من داخل أي Scaffold متداخل. الشاشات المفتوحة
 /// فوق الـ Shell (كشف حساب مثلًا) تمرر false لتظهر زر رجوع بدلًا منه.
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
-  const AppHeader({super.key, this.title, this.actions = const [], this.showMenu = true});
+  const AppHeader({
+    super.key,
+    this.title,
+    this.actions = const [],
+    this.showMenu = true,
+    this.showBack = false,
+  });
   final String? title;
   final List<Widget> actions;
   final bool showMenu;
+
+  /// زر رجوع بدل زر القائمة — لكل الشاشات ما عدا الرئيسية.
+  final bool showBack;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -220,7 +251,28 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       leadingWidth: 58,
       // حدّ سفلي رفيع بدل الظل: الشريط يلتصق بالمحتوى بدون فاصل بصري ثقيل.
       shape: const Border(bottom: BorderSide(color: AppColors.border)),
-      leading: showMenu
+      leading: showBack
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(8, 9, 0, 9),
+              child: IconButton(
+                tooltip: 'رجوع',
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.background,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xs)),
+                ),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 20, color: AppColors.navy),
+                onPressed: () {
+                  // شاشة مفتوحة فوق غيرها → رجوع عادي؛ قسم داخل القائمة → الرئيسية.
+                  final nav = Navigator.of(context);
+                  if (nav.canPop()) {
+                    nav.pop();
+                  } else {
+                    HomeShell.goHome();
+                  }
+                },
+              ),
+            )
+          : showMenu
           ? Padding(
               padding: const EdgeInsets.fromLTRB(8, 9, 0, 9),
               child: IconButton(

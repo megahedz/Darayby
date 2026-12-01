@@ -52,7 +52,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'الموردون', actions: [
+      appBar: AppHeader(title: 'الموردون', showBack: true, actions: [
         IconButton(
           tooltip: 'بحث',
           icon: const Icon(Icons.search, color: AppColors.navy),

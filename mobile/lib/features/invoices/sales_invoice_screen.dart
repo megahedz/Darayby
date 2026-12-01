@@ -225,7 +225,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'فاتورة مبيعات'),
+      appBar: AppHeader(title: 'فاتورة مبيعات', showBack: true),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

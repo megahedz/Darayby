@@ -48,7 +48,7 @@ class _BanksScreenState extends State<BanksScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const AppHeader(title: 'البنوك'),
+      appBar: const AppHeader(title: 'البنوك', showBack: true),
       body: FutureBuilder<List<BankAccountSummary>>(
         future: _future,
         builder: (context, snapshot) {

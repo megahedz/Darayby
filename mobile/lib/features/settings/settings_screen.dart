@@ -136,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'الإعدادات'),
+      appBar: AppHeader(title: 'الإعدادات', showBack: true),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed

@@ -38,6 +38,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
       backgroundColor: AppColors.background,
       appBar: AppHeader(
         title: 'التقارير',
+        showBack: true,
         actions: [
           IconButton(
             tooltip: 'تصدير PDF/Excel',

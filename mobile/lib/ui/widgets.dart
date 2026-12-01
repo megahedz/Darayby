@@ -851,11 +851,18 @@ class SummaryRow extends StatelessWidget {
   }
 }
 
-/// القائمة الجانبية (RTL) — شعار + كل الأقسام + الملف الشخصي أسفلها.
+/// مجموعة أقسام في القائمة الجانبية (عنوان المجموعة + أقسامها).
+class AppDrawerGroup {
+  const AppDrawerGroup(this.title, this.items);
+  final String title;
+  final List<(String, IconData)> items;
+}
+
+/// القائمة الجانبية (RTL) — شعار + الأقسام مقسّمة مجموعات + الملف الشخصي.
 class AppDrawer extends StatelessWidget {
   const AppDrawer({
     super.key,
-    required this.sections,
+    required this.groups,
     required this.current,
     required this.onSelect,
     required this.userName,
@@ -863,8 +870,8 @@ class AppDrawer extends StatelessWidget {
     required this.onLogout,
   });
 
-  /// أقسام التطبيق: (عنوان، أيقونة)
-  final List<(String, IconData)> sections;
+  /// مجموعات الأقسام، كل قسم: (عنوان، أيقونة)
+  final List<AppDrawerGroup> groups;
   final String current;
   final ValueChanged<String> onSelect;
   final String userName;
@@ -959,19 +966,33 @@ class AppDrawer extends StatelessWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
                 children: [
-                  for (final (title, icon) in sections)
-                    _DrawerItem(
-                      title: title,
-                      icon: icon,
-                      color: _colorFor(title),
-                      active: title == current,
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onSelect(title);
-                      },
+                  for (var g = 0; g < groups.length; g++) ...[
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(10, g == 0 ? 4 : 14, 10, 6),
+                      child: Text(
+                        groups[g].title,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.3,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                     ),
+                    for (final (title, icon) in groups[g].items)
+                      _DrawerItem(
+                        title: title,
+                        icon: icon,
+                        color: _colorFor(title),
+                        active: title == current,
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          onSelect(title);
+                        },
+                      ),
+                  ],
                 ],
               ),
             ),

@@ -183,7 +183,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'الخزنة والبنك'),
+      appBar: AppHeader(title: 'الخزنة والبنك', showBack: true),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed
