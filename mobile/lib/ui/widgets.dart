@@ -872,19 +872,21 @@ class AppDrawer extends StatelessWidget {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.14),
-                          borderRadius: BorderRadius.circular(8),
+                      if (AppConfig.appVersion.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'إصدار ${AppConfig.appVersion}',
+                            style: const TextStyle(
+                                fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white),
+                          ),
                         ),
-                        child: Text(
-                          'إصدار ${AppConfig.appVersion}',
-                          style: const TextStyle(
-                              fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
+                        const SizedBox(width: 8),
+                      ],
                       Text(userName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

@@ -14,6 +14,9 @@ Future<void> main() async {
   // Must run before runApp: restoring the session is async, and the first
   // frame decides between login screen and HomeShell based on its result.
   WidgetsFlutterBinding.ensureInitialized();
+  // رقم الإصدار يُقرأ من الحزمة نفسها (pubspec → version.json/بيانات
+  // الحزمة) قبل أول إطار، فلا يحتاج أي تحديث يدوي بعد كل بناء.
+  await AppConfig.loadVersion();
   await AppSession.instance.restore();
   // تسريع الدخول: نبعت ping خفيف فور الفتح ليوقظ السيرفر النائم (Render free
   // tier) أثناء ما المستخدم يكتب بياناته — fire-and-forget بدون أي انتظار.

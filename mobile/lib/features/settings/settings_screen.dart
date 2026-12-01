@@ -368,8 +368,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 : (session.companyName ?? ''),
                             style: const TextStyle(fontSize: 12),
                           ),
-                          trailing: Text('إصدار ${AppConfig.appVersion}',
-                              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                          trailing: AppConfig.appVersion.isEmpty
+                              ? null
+                              : Text('إصدار ${AppConfig.appVersion}',
+                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                         ),
                       ),
                       const SizedBox(height: 12),

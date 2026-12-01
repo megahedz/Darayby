@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:package_info_plus/package_info_plus.dart';
+
 import 'session.dart';
 
 /// Central place for environment config.
@@ -12,9 +16,23 @@ class AppConfig {
     defaultValue: 'http://10.0.2.2:8000',
   );
 
-  /// إصدار الواجهة (يظهر في الإعدادات) — للتحقق بسرعة من أن الجهاز يعمل
-  /// على آخر بناء APK بعد التحديثات.
-  static const String appVersion = '0.9.2';
+  /// إصدار التطبيق كما هو مبني فعلًا — يُقرأ وقت الإقلاع من الحزمة نفسها:
+  /// على الويب من `version.json` الذي يولّده البناء، وعلى أندرويد/سطح
+  /// المكتب من بيانات الحزمة (المأخوذة بدورها من `version:` في pubspec).
+  /// لا يُكتب رقم هنا يدويًا حتى لا يتخلّف عن pubspec بعد أي بناء جديد.
+  static String appVersion = '';
+
+  /// يقرأ رقم الإصدار مرة واحدة عند بدء التطبيق. لا يفشل أبدًا: لو تعذّرت
+  /// القراءة (مثلًا أول فتح بدون إنترنت) يبقى الرقم فارغًا وتُخفى أماكن
+  /// عرضه بدل أن تعرض رقمًا قديمًا مضلّلًا.
+  static Future<void> loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform().timeout(const Duration(seconds: 5));
+      appVersion = info.version;
+    } catch (_) {
+      appVersion = '';
+    }
+  }
 
   /// The company every screen operates on. Delegates to AppSession, which
   /// is set once after login — no screen needs to change now that auth

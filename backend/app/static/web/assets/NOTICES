@@ -2330,6 +2330,8 @@ fake_async
    limitations under the License.
 --------------------------------------------------------------------------------
 connectivity_plus
+package_info_plus
+package_info_plus_platform_interface
 share_plus_platform_interface
 
 Copyright 2017 The Chromium Authors. All rights reserved.

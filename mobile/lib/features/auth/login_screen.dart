@@ -710,10 +710,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 16),
                     // رقم الإصدار ظاهر دائمًا في شاشة الدخول — للتأكد فورًا أن
                     // الجهاز يعمل على آخر APK بعد التحديث.
-                    const Text(
-                      'ضرايبي • إصدار ${AppConfig.appVersion}',
+                    Text(
+                      AppConfig.appVersion.isEmpty
+                          ? 'ضرايبي'
+                          : 'ضرايبي • إصدار ${AppConfig.appVersion}',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
