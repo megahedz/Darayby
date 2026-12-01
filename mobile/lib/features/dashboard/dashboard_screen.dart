@@ -369,13 +369,13 @@ class _QuickActionsGrid extends StatelessWidget {
   // (label, icon, bg, fg) — parallel lists بدل records لتفادي أي اختلاف إصدار.
   static const _labels = ['بيع', 'شراء', 'قبض من عميل', 'دفع لمورد', 'مصروف', 'إيداع رأس مال', 'سحب شخصي', 'تحويل بين الحسابات'];
   static const _icons = [
-    Icons.point_of_sale_outlined,
-    Icons.shopping_bag_outlined,
-    Icons.call_received_rounded,
-    Icons.call_made_rounded,
-    Icons.request_quote_outlined,
-    Icons.account_balance_wallet_outlined,
-    Icons.person_remove_outlined,
+    Icons.point_of_sale_rounded,
+    Icons.shopping_bag_rounded,
+    Icons.south_west_rounded,
+    Icons.north_east_rounded,
+    Icons.receipt_long_rounded,
+    Icons.account_balance_wallet_rounded,
+    Icons.atm_rounded,
     Icons.swap_horiz_rounded,
   ];
   static const _bgs = [
@@ -412,28 +412,58 @@ class _QuickActionsGrid extends StatelessWidget {
           SizedBox(
             width: 104,
             child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(18),
               onTap: () => showQuickActionSheet(context, action: _labels[i], onDone: onDone),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconTile(
-                    icon: _icons[i],
-                    background: _bgs[i],
-                    color: _fgs[i],
-                    size: 46,
-                  ),
-                  const SizedBox(height: 6),
+                  _QuickActionTile(icon: _icons[i], tint: _bgs[i], color: _fgs[i]),
+                  const SizedBox(height: 8),
                   Text(_labels[i],
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       style: const TextStyle(
-                          fontSize: 11, height: 1.3, fontWeight: FontWeight.w600, color: AppColors.navy)),
+                          fontSize: 11.5, height: 1.25, fontWeight: FontWeight.w700, color: AppColors.navy)),
                 ],
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+/// بلاطة العملية السريعة: نفس هوية الواجهة — تدرّج خفيف من لون العملية للأبيض،
+/// حدّ رفيع بلونها وظلّ ملوّن ناعم، وأيقونة ممتلئة بدل الأوتلاين القديم.
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({required this.icon, required this.tint, required this.color});
+
+  final IconData icon;
+  final Color tint;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 54,
+      height: 54,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tint, Colors.white],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withOpacity(0.14)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.14),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Icon(icon, size: 25, color: color),
     );
   }
 }
