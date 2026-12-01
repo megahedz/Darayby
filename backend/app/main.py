@@ -1511,7 +1511,12 @@ app.include_router(scoped)
 # مجلد build/web، التطبيق والـ API يبقوا على نفس النطاق — تثبيت PWA سليم،
 # بدون CORS، ونطاق واحد (darayby.work.gd مثلًا) على أي استضافة مجانية.
 # لو المتغير مش مضبوط، السيرفر يفضل API فقط زي الأول.
-_WEB_DIR = os.environ.get("HESABATAK_WEB_DIR", "").strip()
+#
+# استثناء: لو فيه نسخة ويب متضمّنة في الكود (backend/app/static/web)، بنقدّمها
+# تلقائيًا. ده بيخلّي التطبيق متاح على نفس رابط الـ API بدون أي إعداد إضافي
+# وبدون خدمة استضافة تانية. المتغير لسه بيتقدّم على الافتراضي ده.
+_DEFAULT_WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "web")
+_WEB_DIR = os.environ.get("HESABATAK_WEB_DIR", "").strip() or _DEFAULT_WEB_DIR
 if _WEB_DIR and os.path.isdir(_WEB_DIR):
     from fastapi.staticfiles import StaticFiles
 
