@@ -72,6 +72,21 @@ flutter build web --release --base-href / \
 
 ## 3. الاستضافة المجانية
 
+### الرابط الشغال دلوقتي (بدون أي إعداد)
+
+**https://hesabatak-backend-srps.onrender.com**
+
+نفس خدمة Render اللي شغالة أصلًا بتقدّم الواجهة والـ API من نفس النطاق:
+نسخة الويب المبنية (`flutter build web --release --base-href /`) متضمنة في
+`backend/app/static/web/`، و`backend/app/main.py` بيكتشفها تلقائيًا ويقدّمها من
+`/` بعد كل مسارات الـ API. يعني مفيش CORS، ومفيش خدمة استضافة تانية، ومفيش DNS.
+
+- التحديث: بعد أي تعديل في الواجهة، أعد بناء الويب وانقل `mobile/build/web` إلى
+  `backend/app/static/web/` (استبعد `.last_build_id` و`*.symbols` وسكربتات
+  `skwasm` لتوفير الحجم)، وبعدها commit + push — Render بينشر لوحده.
+- الخطة المجانية بتنام بعد خمول؛ أول فتح ممكن ياخد ~45 ثانية.
+- نطاق مخصص: Render → Settings → Custom Domains، وCNAME عند مزوّد الـ DNS.
+
 ### التوصية الحالية (كلها مجانية)
 
 | الجزء | الخدمة | ليه |
