@@ -24,20 +24,20 @@ class HomeShell extends StatefulWidget {
   /// تعمل من داخل Scaffolds متداخلة (كل شاشة لها Scaffold خاص بها).
   static final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
 
-  // مجموعة أيقونات خطّية واحدة (outlined) بنفس الوزن البصري — لا خلط بين
-  // الممتلئ والخطّي كما كان سابقًا.
+  // أيقونات ممتلئة (filled) بنفس عائلة البلاطات السريعة في الرئيسية، مع
+  // نفس الوزن البصري — لا خلط بين الممتلئ والخطّي.
   static const sections = <(String, IconData)>[
-    ('الرئيسية', Icons.space_dashboard_outlined),
-    ('المبيعات', Icons.receipt_long_outlined),
-    ('المشتريات', Icons.shopping_bag_outlined),
-    ('المصروفات', Icons.payments_outlined),
-    ('العملاء', Icons.groups_outlined),
-    ('الموردون', Icons.local_shipping_outlined),
-    ('الأصناف', Icons.inventory_2_outlined),
-    ('الخزنة والبنك', Icons.account_balance_outlined),
-    ('الأصول الثابتة', Icons.apartment_outlined),
-    ('التقارير', Icons.insights_outlined),
-    ('الإعدادات', Icons.settings_outlined),
+    ('الرئيسية', Icons.space_dashboard_rounded),
+    ('المبيعات', Icons.receipt_long_rounded),
+    ('المشتريات', Icons.shopping_bag_rounded),
+    ('المصروفات', Icons.payments_rounded),
+    ('العملاء', Icons.groups_rounded),
+    ('الموردون', Icons.local_shipping_rounded),
+    ('الأصناف', Icons.inventory_2_rounded),
+    ('الخزنة والبنك', Icons.account_balance_rounded),
+    ('الأصول الثابتة', Icons.apartment_rounded),
+    ('التقارير', Icons.insights_rounded),
+    ('الإعدادات', Icons.settings_rounded),
   ];
 
   /// يُطلق بعد نجاح أي عملية سريعة حتى تعيد الشاشة الظاهرة تحميل بياناتها

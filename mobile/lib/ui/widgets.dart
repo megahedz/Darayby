@@ -981,13 +981,7 @@ class _DrawerItem extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
           child: Row(
             children: [
-              IconTile(
-                icon: icon,
-                background: active ? Colors.white : color.withOpacity(0.10),
-                color: color,
-                size: 34,
-                radius: 10,
-              ),
+              _DrawerIcon(icon: icon, color: color, active: active),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -1014,6 +1008,41 @@ class _DrawerItem extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// أيقونة القائمة الجانبية بنفس هوية البلاطات السريعة في الرئيسية:
+/// تدرّج خفيف من لون القسم للأبيض، حدّ رفيع بلونه، وظلّ ملوّن ناعم.
+class _DrawerIcon extends StatelessWidget {
+  const _DrawerIcon({required this.icon, required this.color, required this.active});
+
+  final IconData icon;
+  final Color color;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [color.withOpacity(active ? 0.22 : 0.14), Colors.white],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.16)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.14),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Icon(icon, size: 19, color: color),
     );
   }
 }
