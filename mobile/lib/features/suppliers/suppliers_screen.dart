@@ -137,7 +137,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                             child: AppListTile(
                               icon: Icons.storefront_rounded,
                               title: s.name,
-                              subtitle: s.phone != null && s.phone!.isNotEmpty ? s.phone! : '—',
+                              subtitle: s.contactLine,
                               trailingLabel: AppFmt.money(balance),
                               trailingColor: balance > 0 ? AppColors.red : AppColors.green,
                               onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -170,6 +170,10 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _countryController = TextEditingController();
+  final _taxIdController = TextEditingController();
+  final _notesController = TextEditingController();
   final _openingBalanceController = TextEditingController(text: '0');
   bool _saving = false;
 
@@ -189,6 +193,10 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
         companyId: AppConfig.companyId,
         name: name,
         phone: _phoneController.text.trim(),
+        address: _addressController.text.trim(),
+        country: _countryController.text.trim(),
+        taxId: _taxIdController.text.trim(),
+        notes: _notesController.text.trim(),
         openingBalance: double.tryParse(_openingBalanceController.text.trim()) ?? 0,
       );
       // اتحفظ على الجهاز بدون نت: مفيش id لسه، فبنقفل النموذج برسالة واضحة
@@ -241,40 +249,78 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
       );
     }
     return Padding(
-      padding: EdgeInsets.only(
-          left: 20, right: 20, top: 20, bottom: MediaQuery.of(context).viewInsets.bottom + 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text('مورد جديد',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
-          const SizedBox(height: 16),
-          TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'اسم المورد')),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _phoneController,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'رقم الهاتف (اختياري)'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _openingBalanceController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'رصيد افتتاحي (إن وُجد)',
-              helperText: 'المبلغ الذي كان مستحقًا له قبل استخدام التطبيق',
-              suffixText: 'ج.م',
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('مورد جديد',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+            const SizedBox(height: 16),
+            TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'اسم المورد')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'رقم الهاتف (اختياري)'),
             ),
-          ),
-          const SizedBox(height: 20),
-          GradientButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('حفظ'),
-          ),
-        ],
+            const SizedBox(height: 20),
+            const Text('بيانات إضافية (اختياري)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _addressController,
+              decoration: const InputDecoration(
+                labelText: 'العنوان',
+                prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _countryController,
+              decoration: const InputDecoration(
+                labelText: 'البلد',
+                prefixIcon: Icon(Icons.public_rounded, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _taxIdController,
+              decoration: const InputDecoration(
+                labelText: 'الرقم الضريبي',
+                prefixIcon: Icon(Icons.badge_outlined, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _notesController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'ملاحظات',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _openingBalanceController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'رصيد افتتاحي (إن وُجد)',
+                helperText: 'المبلغ الذي كان مستحقًا له قبل استخدام التطبيق',
+                suffixText: 'ج.م',
+              ),
+            ),
+            const SizedBox(height: 20),
+            GradientButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('حفظ'),
+            ),
+          ],
+        ),
       ),
     );
   }

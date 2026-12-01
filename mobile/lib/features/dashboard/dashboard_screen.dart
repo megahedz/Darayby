@@ -411,8 +411,7 @@ class _QuickActionsGrid extends StatelessWidget {
         for (var i = 0; i < _labels.length; i++)
           SizedBox(
             width: 104,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+            child: PressableScale(
               onTap: () => showQuickActionSheet(context, action: _labels[i], onDone: onDone),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -433,8 +432,8 @@ class _QuickActionsGrid extends StatelessWidget {
   }
 }
 
-/// بلاطة العملية السريعة: نفس هوية الواجهة — تدرّج خفيف من لون العملية للأبيض،
-/// حدّ رفيع بلونها وظلّ ملوّن ناعم، وأيقونة ممتلئة بدل الأوتلاين القديم.
+/// بلاطة العملية السريعة: مربّع ناعم بلون باهت واحد (بدون تدرّجات أو
+/// حدود) وأيقونة ممتلئة بلون العملية — أهدأ وأقرب لمظهر التطبيقات الحديثة.
 class _QuickActionTile extends StatelessWidget {
   const _QuickActionTile({required this.icon, required this.tint, required this.color});
 
@@ -445,25 +444,13 @@ class _QuickActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 54,
-      height: 54,
+      width: 56,
+      height: 56,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tint, Colors.white],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withOpacity(0.14)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.14),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: tint,
+        borderRadius: BorderRadius.circular(19),
       ),
-      child: Icon(icon, size: 25, color: color),
+      child: Icon(icon, size: 26, color: color),
     );
   }
 }

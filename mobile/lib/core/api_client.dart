@@ -123,11 +123,19 @@ class ApiClient {
     required int companyId,
     required String name,
     String? phone,
+    String? address,
+    String? country,
+    String? taxId,
+    String? notes,
     double openingBalance = 0,
   }) {
     return _post('/companies/$companyId/customers', {
       'name': name,
       if (phone != null && phone.isNotEmpty) 'phone': phone,
+      if (address != null && address.isNotEmpty) 'address': address,
+      if (country != null && country.isNotEmpty) 'country': country,
+      if (taxId != null && taxId.isNotEmpty) 'tax_id': taxId,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
       'opening_balance': openingBalance.toString(),
     }, useQueryParams: true);
   }
@@ -227,12 +235,44 @@ class ApiClient {
     required int companyId,
     required String name,
     String? phone,
+    String? address,
+    String? country,
+    String? taxId,
+    String? notes,
     double openingBalance = 0,
   }) {
     return _post('/companies/$companyId/suppliers', {
       'name': name,
       if (phone != null && phone.isNotEmpty) 'phone': phone,
+      if (address != null && address.isNotEmpty) 'address': address,
+      if (country != null && country.isNotEmpty) 'country': country,
+      if (taxId != null && taxId.isNotEmpty) 'tax_id': taxId,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
       'opening_balance': openingBalance.toString(),
+    }, useQueryParams: true);
+  }
+
+  // ---------------------------------------------------------------- banks
+  /// البنوك/الحسابات البنكية المعرَّفة للشركة (حساب 1200 هو مصدر الرصيد).
+  Future<List<dynamic>> getBankAccounts(int companyId) async {
+    final res = await _get('/companies/$companyId/bank-accounts');
+    return res as List<dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createBankAccount({
+    required int companyId,
+    required String name,
+    String? accountNumber,
+    String? iban,
+    String? branch,
+    String? notes,
+  }) {
+    return _post('/companies/$companyId/bank-accounts', {
+      'name': name,
+      if (accountNumber != null && accountNumber.isNotEmpty) 'account_number': accountNumber,
+      if (iban != null && iban.isNotEmpty) 'iban': iban,
+      if (branch != null && branch.isNotEmpty) 'branch': branch,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
     }, useQueryParams: true);
   }
 

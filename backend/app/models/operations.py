@@ -53,6 +53,8 @@ class BankAccount(Base, TimestampMixin, CompanyScopedMixin):
     id = Column(Integer, primary_key=True)
     name = Column(String(150), nullable=False)          # البنك الأهلي، بنك مصر...
     account_number = Column(String(50), nullable=True)
+    iban = Column(String(50), nullable=True)
+    branch = Column(String(120), nullable=True)
     notes = Column(Text, nullable=True)
 
 

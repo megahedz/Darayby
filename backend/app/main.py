@@ -398,10 +398,16 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
 @scoped.post("/customers")
 def create_customer(
     company_id: int, name: str, phone: Optional[str] = None,
+    address: Optional[str] = None, country: Optional[str] = None,
+    tax_id: Optional[str] = None, notes: Optional[str] = None,
     opening_balance: Decimal = Decimal("0"),
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
-    customer = Customer(company_id=company_id, name=name, phone=phone, opening_balance=opening_balance)
+    customer = Customer(
+        company_id=company_id, name=name, phone=phone,
+        address=(address or None), country=(country or None),
+        tax_id=(tax_id or None), notes=(notes or None),
+        opening_balance=opening_balance)
     db.add(customer)
     db.commit()
     return {"id": customer.id, "name": customer.name}
@@ -410,7 +416,9 @@ def create_customer(
 @scoped.get("/customers")
 def list_customers(company_id: int, db: Session = Depends(get_db)):
     customers = db.query(Customer).filter(Customer.company_id == company_id).all()
-    return [{"id": c.id, "name": c.name, "phone": c.phone} for c in customers]
+    return [{"id": c.id, "name": c.name, "phone": c.phone,
+             "address": c.address, "country": c.country,
+             "tax_id": c.tax_id, "notes": c.notes} for c in customers]
 
 
 @scoped.get("/customers/balances")
@@ -486,10 +494,16 @@ def get_customer_statement(company_id: int, customer_id: int, db: Session = Depe
 @scoped.post("/suppliers")
 def create_supplier(
     company_id: int, name: str, phone: Optional[str] = None,
+    address: Optional[str] = None, country: Optional[str] = None,
+    tax_id: Optional[str] = None, notes: Optional[str] = None,
     opening_balance: Decimal = Decimal("0"),
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
-    supplier = Supplier(company_id=company_id, name=name, phone=phone, opening_balance=opening_balance)
+    supplier = Supplier(
+        company_id=company_id, name=name, phone=phone,
+        address=(address or None), country=(country or None),
+        tax_id=(tax_id or None), notes=(notes or None),
+        opening_balance=opening_balance)
     db.add(supplier)
     db.commit()
     return {"id": supplier.id, "name": supplier.name}
@@ -498,7 +512,9 @@ def create_supplier(
 @scoped.get("/suppliers")
 def list_suppliers(company_id: int, db: Session = Depends(get_db)):
     suppliers = db.query(Supplier).filter(Supplier.company_id == company_id).all()
-    return [{"id": s.id, "name": s.name, "phone": s.phone} for s in suppliers]
+    return [{"id": s.id, "name": s.name, "phone": s.phone,
+             "address": s.address, "country": s.country,
+             "tax_id": s.tax_id, "notes": s.notes} for s in suppliers]
 
 
 @scoped.get("/suppliers/{supplier_id}/statement")
@@ -1092,19 +1108,21 @@ def list_bank_accounts(company_id: int, db: Session = Depends(get_db)):
                                          BankAccount.deleted_at.is_(None))
             .order_by(BankAccount.id.asc()).all())
     return [{"id": b.id, "name": b.name, "account_number": b.account_number,
-             "notes": b.notes} for b in rows]
+             "iban": b.iban, "branch": b.branch, "notes": b.notes} for b in rows]
 
 
 @scoped.post("/bank-accounts")
 def create_bank_account(
     company_id: int, name: str, account_number: Optional[str] = None,
+    iban: Optional[str] = None, branch: Optional[str] = None,
     notes: Optional[str] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     if not name.strip():
         raise HTTPException(400, "اسم البنك مطلوب.")
     bank = BankAccount(company_id=company_id, name=name.strip(),
-                       account_number=(account_number or None), notes=notes)
+                       account_number=(account_number or None),
+                       iban=(iban or None), branch=(branch or None), notes=notes)
     db.add(bank)
     db.commit()
     return {"id": bank.id, "name": bank.name}

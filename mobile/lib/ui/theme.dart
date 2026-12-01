@@ -37,7 +37,7 @@ class AppColors {
   static const Color purple = Color(0xFF6941C6);
 
   /// خلفية الشاشات.
-  static const Color background = Color(0xFFF4F7F9);
+  static const Color background = Color(0xFFF5F7FA);
 
   /// سطح البطاقات (أبيض نقي ليطفو على الخلفية الرمادية).
   static const Color surface = Colors.white;
@@ -55,10 +55,10 @@ class AppColors {
   static const Color textSecondary = Color(0xFF55677A);
 
   /// حدود الحقول والجداول.
-  static const Color border = Color(0xFFE3E9F0);
+  static const Color border = Color(0xFFE9EDF3);
 
   /// حدّ أثقل قليلًا للفواصل داخل الجداول.
-  static const Color borderStrong = Color(0xFFD3DCE6);
+  static const Color borderStrong = Color(0xFFD5DDE7);
 }
 
 /// تدرّجات الهوية — مصدر واحد لكل تدرّج في التطبيق.
@@ -109,11 +109,11 @@ class AppGradients {
 /// مقاسات موحّدة — تُستخدم بدل الأرقام المتناثرة.
 class AppRadius {
   AppRadius._();
-  static const double xs = 10;
-  static const double sm = 14;
-  static const double md = 18;
-  static const double lg = 22;
-  static const double xl = 28;
+  static const double xs = 12;
+  static const double sm = 16;
+  static const double md = 20;
+  static const double lg = 24;
+  static const double xl = 30;
 }
 
 class AppSpace {
@@ -132,16 +132,16 @@ class AppShadows {
   static List<BoxShadow> get card => [
         BoxShadow(
           color: const Color(0xFF0A2540).withOpacity(0.05),
-          blurRadius: 20,
-          offset: const Offset(0, 8),
+          blurRadius: 26,
+          offset: const Offset(0, 10),
         ),
       ];
 
   static List<BoxShadow> get soft => [
         BoxShadow(
-          color: const Color(0xFF0A2540).withOpacity(0.035),
-          blurRadius: 12,
-          offset: const Offset(0, 4),
+          color: const Color(0xFF0A2540).withOpacity(0.03),
+          blurRadius: 16,
+          offset: const Offset(0, 5),
         ),
       ];
 }
@@ -194,21 +194,23 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
         margin: EdgeInsets.zero,
       ),
+      // حقول «معبّأة» بحدود مخفية حتى التركيز: أهدأ بصريًا من صناديق
+      // محيطة بكل حقل، وحدّ التركيز الزمردي يوضح مكان الكتابة بوضوح.
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        fillColor: const Color(0xFFF3F6FA),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
         prefixIconColor: AppColors.textSecondary,
         suffixIconColor: AppColors.textSecondary,
         labelStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
         floatingLabelStyle: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -216,7 +218,11 @@ class AppTheme {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.red),
+          borderSide: const BorderSide(color: AppColors.red, width: 1.2),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: const BorderSide(color: AppColors.red, width: 1.6),
         ),
         hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
       ),

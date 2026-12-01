@@ -43,6 +43,24 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("withholding_rate", "NUMERIC(5,2)", "0"),
         ("withholding_amount", "NUMERIC(18,2)", "0"),
     ],
+    # بيانات إضافية للطرفين (0.9.4): العنوان/البلد/الرقم الضريبي/ملاحظات.
+    # nullable وبلا DEFAULT — صفوف قديمة تبقى فاضية، والنموذج يسمح بها اختياريًا.
+    "customers": [
+        ("address", "VARCHAR(255)", None),
+        ("country", "VARCHAR(80)", None),
+        ("tax_id", "VARCHAR(50)", None),
+        ("notes", "TEXT", None),
+    ],
+    "suppliers": [
+        ("address", "VARCHAR(255)", None),
+        ("country", "VARCHAR(80)", None),
+        ("tax_id", "VARCHAR(50)", None),
+        ("notes", "TEXT", None),
+    ],
+    "bank_accounts": [
+        ("iban", "VARCHAR(50)", None),
+        ("branch", "VARCHAR(120)", None),
+    ],
     "purchase_invoices": [
         ("withholding_kind", "VARCHAR(20)", None),
         ("withholding_rate", "NUMERIC(5,2)", "0"),

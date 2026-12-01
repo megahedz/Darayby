@@ -9,6 +9,7 @@ import '../invoices/purchase_invoice_screen.dart';
 import '../invoices/expenses_screen.dart';
 import '../customers/customers_screen.dart';
 import '../suppliers/suppliers_screen.dart';
+import '../banks/banks_screen.dart';
 import '../inventory/inventory_screen.dart';
 import '../treasury/treasury_screen.dart';
 import '../assets/fixed_assets_screen.dart';
@@ -33,8 +34,9 @@ class HomeShell extends StatefulWidget {
     ('المصروفات', Icons.payments_rounded),
     ('العملاء', Icons.groups_rounded),
     ('الموردون', Icons.local_shipping_rounded),
+    ('البنوك', Icons.account_balance_rounded),
     ('الأصناف', Icons.inventory_2_rounded),
-    ('الخزنة والبنك', Icons.account_balance_rounded),
+    ('الخزنة والبنك', Icons.account_balance_wallet_rounded),
     ('الأصول الثابتة', Icons.apartment_rounded),
     ('التقارير', Icons.insights_rounded),
     ('الإعدادات', Icons.settings_rounded),
@@ -86,7 +88,24 @@ class _HomeShellState extends State<HomeShell> {
       body: Column(
         children: [
           const _SyncBanner(),
-          Expanded(child: _buildScreen(_current)),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.015),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(key: ValueKey(_current), child: _buildScreen(_current)),
+            ),
+          ),
         ],
       ),
     );
@@ -104,6 +123,8 @@ class _HomeShellState extends State<HomeShell> {
         return const CustomersScreen();
       case 'الموردون':
         return const SuppliersScreen();
+      case 'البنوك':
+        return const BanksScreen();
       case 'الأصناف':
         return const InventoryScreen();
       case 'الخزنة والبنك':

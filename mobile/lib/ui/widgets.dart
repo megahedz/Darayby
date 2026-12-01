@@ -320,15 +320,16 @@ class IconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: color.withOpacity(0.10), width: 1),
       ),
-      child: Icon(icon, color: color, size: size * 0.50),
+      child: Icon(icon, color: color, size: size * 0.52),
     );
   }
 }
@@ -358,8 +359,7 @@ class StatCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         boxShadow: AppShadows.soft,
       ),
       child: Column(
@@ -450,7 +450,6 @@ class SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.card,
       ),
       child: child,
@@ -665,6 +664,8 @@ class AppListTile extends StatelessWidget {
     required this.subtitle,
     this.trailingLabel,
     this.trailingColor,
+    this.iconColor = AppColors.primary,
+    this.iconBackground = AppColors.greenTint,
     this.onTap,
     this.trailingChevron = true,
   });
@@ -674,20 +675,23 @@ class AppListTile extends StatelessWidget {
   final String subtitle;
   final String? trailingLabel;
   final Color? trailingColor;
+  final Color iconColor;
+  final Color iconBackground;
   final VoidCallback? onTap;
   final bool trailingChevron;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.sm),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      hoverColor: AppColors.background,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
           children: [
-            IconTile(icon: icon, background: AppColors.greenTint, color: AppColors.primary, size: 40, radius: 12),
-            const SizedBox(width: 12),
+            IconTile(icon: icon, background: iconBackground, color: iconColor, size: 44, radius: 14),
+            const SizedBox(width: 13),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -695,8 +699,12 @@ class AppListTile extends StatelessWidget {
                   Text(title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.navy)),
-                  const SizedBox(height: 2),
+                      style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: AppColors.navy)),
+                  const SizedBox(height: 3),
                   Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -709,17 +717,67 @@ class AppListTile extends StatelessWidget {
               Text(
                 trailingLabel!,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
                   color: trailingColor ?? AppColors.navy,
                 ),
               ),
             ],
             if (trailingChevron) ...[
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               const Icon(Icons.chevron_left_rounded, size: 20, color: AppColors.textSecondary),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// غلاف تفاعلي: يصغّر المحتوى عند الضغط ويكبر قليلًا عند مرور الماوس —
+/// حركة خفيفة تجعل البلاطات تحس كأزرار حقيقية بدل صور ثابتة.
+class PressableScale extends StatefulWidget {
+  const PressableScale({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.borderRadius = 18,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final double borderRadius;
+
+  @override
+  State<PressableScale> createState() => _PressableScaleState();
+}
+
+class _PressableScaleState extends State<PressableScale> {
+  bool _pressed = false;
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() {
+        _hover = false;
+        _pressed = false;
+      }),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.94 : (_hover ? 1.04 : 1),
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          child: widget.child,
         ),
       ),
     );
@@ -970,31 +1028,41 @@ class _DrawerItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 1.5),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
-        color: active ? AppColors.greenTint : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        color: active ? AppColors.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: AppColors.primary.withOpacity(0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
           child: Row(
             children: [
               _DrawerIcon(icon: icon, color: color, active: active),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 180),
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                    color: active ? AppColors.primary : AppColors.navy,
+                    color: active ? Colors.white : AppColors.navy,
                   ),
+                  child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ),
               if (active)
@@ -1002,7 +1070,7 @@ class _DrawerItem extends StatelessWidget {
                   width: 6,
                   height: 6,
                   decoration: const BoxDecoration(
-                    color: AppColors.primary,
+                    color: Colors.white,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -1026,25 +1094,13 @@ class _DrawerIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 36,
-      height: 36,
+      width: 34,
+      height: 34,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color.withOpacity(active ? 0.22 : 0.14), Colors.white],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.16)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.14),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: active ? Colors.white.withOpacity(0.16) : color.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(11),
       ),
-      child: Icon(icon, size: 19, color: color),
+      child: Icon(icon, size: 19, color: active ? Colors.white : color),
     );
   }
 }
@@ -1066,6 +1122,8 @@ Color _colorFor(String section) {
       return const Color(0xFF1E6FD9);
     case 'الموردون':
       return AppColors.purple;
+    case 'البنوك':
+      return const Color(0xFF1E6FD9);
     case 'الأصناف':
       return AppColors.amber;
     case 'الخزنة والبنك':
