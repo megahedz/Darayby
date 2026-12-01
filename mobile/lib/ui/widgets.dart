@@ -893,8 +893,8 @@ class AppDrawer extends StatelessWidget {
           children: [
             // ===== هوية المشروع =====
             Container(
-              margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+              margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+              padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
               decoration: BoxDecoration(
                 gradient: AppGradients.brandGradient,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -911,7 +911,7 @@ class AppDrawer extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const HesabatakLogo(size: 42),
+                      const HesabatakLogo(size: 38),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -970,11 +970,11 @@ class AppDrawer extends StatelessWidget {
                 children: [
                   for (var g = 0; g < groups.length; g++) ...[
                     Padding(
-                      padding: EdgeInsets.fromLTRB(10, g == 0 ? 4 : 14, 10, 6),
+                      padding: EdgeInsets.fromLTRB(10, g == 0 ? 2 : 10, 10, 4),
                       child: Text(
                         groups[g].title,
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 10,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.3,
                           color: AppColors.textSecondary,
@@ -1052,7 +1052,7 @@ class _DrawerItem extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
-      margin: const EdgeInsets.symmetric(vertical: 2),
+      margin: const EdgeInsets.symmetric(vertical: 1),
       decoration: BoxDecoration(
         color: active ? AppColors.primary : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -1070,7 +1070,7 @@ class _DrawerItem extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
           child: Row(
             children: [
               _DrawerIcon(icon: icon, color: color, active: active),
@@ -1115,11 +1115,11 @@ class _DrawerIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 34,
-      height: 34,
+      width: 32,
+      height: 32,
       decoration: BoxDecoration(
         color: active ? Colors.white.withOpacity(0.16) : color.withOpacity(0.10),
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Icon(icon, size: 19, color: active ? Colors.white : color),
     );
