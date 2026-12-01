@@ -95,6 +95,12 @@ class AccountingService:
             if line.debit < 0 or line.credit < 0:
                 raise AccountingError("Journal line amounts cannot be negative.")
             account = get_account(db, company_id, line.account_code)
+            # Chart rule: a header/group account (is_postable=0) never takes a
+            # journal line — the balance belongs on a leaf.
+            if not account.is_postable:
+                raise AccountingError(
+                    f"الحساب {account.code} — {account.name_ar} حساب رئيسي ولا يقبل القيود."
+                )
             db.add(JournalEntryLine(
                 journal_entry_id=entry.id,
                 account_id=account.id,

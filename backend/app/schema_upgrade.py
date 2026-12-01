@@ -61,6 +61,19 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("iban", "VARCHAR(50)", None),
         ("branch", "VARCHAR(120)", None),
     ],
+    # شجرة الحسابات ERP (0.9.7): أعمدة بنية الشجرة والدور والرقابة الضريبية.
+    # القيم الافتراضية تُبقي الحسابات القديمة كما هي (ورقة قابلة للترحيل يدويًا).
+    "accounts": [
+        ("level", "INTEGER", None),
+        ("normal_balance", "VARCHAR(1)", None),
+        ("is_contra", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        ("statement", "VARCHAR(2)", None),
+        ("is_postable", "BOOLEAN", "TRUE" if IS_POSTGRES else "1"),
+        ("subledger", "VARCHAR(20)", "'NONE'"),
+        ("allow_manual_posting", "BOOLEAN", "TRUE" if IS_POSTGRES else "1"),
+        ("system_role", "VARCHAR(40)", None),
+        ("tax_deductible", "VARCHAR(1)", None),
+    ],
     "purchase_invoices": [
         ("withholding_kind", "VARCHAR(20)", None),
         ("withholding_rate", "NUMERIC(5,2)", "0"),

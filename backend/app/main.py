@@ -30,6 +30,7 @@ from app.models.base import Base, engine, SessionLocal, IS_POSTGRES, database_di
 from app.models import Company, Customer, Supplier, Product
 from app.models.company import User, CompanyUser
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
+from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
 from app.schema_upgrade import ensure_schema_columns
 from app.accounting.engine import AccountingService, AccountingError
 from app.accounting.transactions import (
@@ -118,9 +119,23 @@ def on_startup():
         with SessionLocal() as db:
             for (cid,) in db.query(Company.id).all():
                 ensure_company_accounts(db, cid)
+                # شجرة ERP (0.9.7): تُضاف/تُكمل لكل شركة — idempotent ولا تلمس
+                # قيودًا ولا تحذف حسابات قديمة عليها حركة.
+                seed_erp_chart(db, cid)
             db.commit()
     except Exception as e:  # pragma: no cover - never block boot on back-fill
         print(f"[startup] account back-fill skipped: {e}")
+    # خريطة تحويل الحسابات القديمة (4 أرقام) إلى الجديدة (6 أرقام) — للمراجعة
+    # فقط؛ لا ترحيل تلقائي. يُطبع الملخص في سجل النشر.
+    try:
+        with SessionLocal() as db:
+            first = db.query(Company.id).order_by(Company.id).first()
+            print("[startup] chart mapping (old -> new), review before migrating:")
+            for line in legacy_mapping_markdown(db, first[0] if first else None).splitlines():
+                if line.startswith("| ") and not line.startswith("| ---") and "الكود القديم" not in line:
+                    print("  " + line.strip("|").strip().replace(" | ", " | "))
+    except Exception as e:  # pragma: no cover
+        print(f"[startup] chart mapping skipped: {e}")
     # spec §78: never run with the placeholder secret except in explicit dev mode.
     if SECRET_KEY == "dev-only-insecure-key-change-me" and not os.environ.get("HESABATAK_ALLOW_DEV_SECRET"):
         raise RuntimeError(
@@ -195,6 +210,7 @@ def create_company(name: str, business_type: str = "عام", current_user: User 
     db.add(company)
     db.flush()
     seed_chart_of_accounts(db, company.id)
+    seed_erp_chart(db, company.id)
     db.add(CompanyUser(company_id=company.id, user_id=current_user.id, role="owner"))
     _ensure_current_financial_year(db, company.id)
     db.commit()
@@ -814,7 +830,8 @@ def _get_or_create_expense_account(db: Session, company_id: int, label: str) -> 
     existing = (db.query(Account)
                 .filter(Account.company_id == company_id,
                         Account.name_ar == label,
-                        Account.code.like("6%"))
+                        Account.code.like("6%"),
+                        Account.is_postable.is_(True))
                 .one_or_none())
     if existing is not None:
         return existing.code

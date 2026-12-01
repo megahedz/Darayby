@@ -42,6 +42,17 @@ class Account(Base, TimestampMixin, CompanyScopedMixin):
     is_system = Column(Boolean, default=False, nullable=False)  # true for accounts the engine depends on (Cash, AR, AP...)
     is_active = Column(Boolean, default=True, nullable=False)
 
+    # --- ERP chart metadata (see app/accounting/erp_chart.py) ---
+    level = Column(Integer, nullable=True)              # 1..4 depth in the tree
+    normal_balance = Column(String(1), nullable=True)    # 'D' or 'C' — the side that increases it
+    is_contra = Column(Boolean, default=False, nullable=False)  # balance runs opposite to its type
+    statement = Column(String(2), nullable=True)         # 'BS' (balance sheet) | 'PL' (profit & loss)
+    is_postable = Column(Boolean, default=True, nullable=False)  # 0 = header, no journal lines
+    subledger = Column(String(20), default="NONE", nullable=False)  # NONE/CUSTOMER/SUPPLIER/EMPLOYEE/ASSET_REGISTER
+    allow_manual_posting = Column(Boolean, default=True, nullable=False)  # 0 = control account, only via its subledger
+    system_role = Column(String(40), nullable=True, index=True)  # stable key business logic uses (per company)
+    tax_deductible = Column(String(1), nullable=True)    # Y / N / C — default for the tax-adjustment report
+
     account_type = relationship("AccountType")
 
 
