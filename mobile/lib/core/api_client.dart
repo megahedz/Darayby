@@ -113,6 +113,39 @@ class ApiClient {
     return (await _get('/companies/$companyId/dashboard$q', cacheKey: 'dashboard')) as Map<String, dynamic>;
   }
 
+  // ---------------------------------------------------------------- chart of accounts
+  /// شجرة الحسابات (202 حساب) ببيانات level/system_role/is_postable والأرصدة.
+  Future<List<dynamic>> getAccounts(int companyId) async {
+    final res = await _get('/companies/$companyId/accounts');
+    return res as List<dynamic>;
+  }
+
+  /// قيد الأرصدة الافتتاحية الواحد (يُرفض لو كان مسجلًا بالفعل).
+  Future<Map<String, dynamic>> postOpeningBalances({
+    required int companyId,
+    required String entryDate,
+    double cash = 0,
+    double bank = 0,
+    double customers = 0,
+    double inventory = 0,
+    double fixedAssets = 0,
+    String? fixedAssetsAccount,
+    double suppliers = 0,
+    double capital = 0,
+  }) {
+    return _post('/companies/$companyId/opening-balances', {
+      'entry_date': entryDate,
+      'cash': cash.toString(),
+      'bank': bank.toString(),
+      'customers': customers.toString(),
+      'inventory': inventory.toString(),
+      'fixed_assets': fixedAssets.toString(),
+      if (fixedAssetsAccount != null) 'fixed_assets_account': fixedAssetsAccount,
+      'suppliers': suppliers.toString(),
+      'capital': capital.toString(),
+    }, useQueryParams: true);
+  }
+
   // ---------------------------------------------------------------- customers
   Future<List<dynamic>> getCustomers(int companyId) async {
     final res = await _get('/companies/$companyId/customers');

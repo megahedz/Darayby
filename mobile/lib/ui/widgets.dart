@@ -356,11 +356,11 @@ class StatCard extends StatelessWidget {
     // بطاقة بيضاء نظيفة: اللون يبقى في بلاطة الأيقونة فقط، فيظل الجدول الرقمي
     // هادئًا وقروءًا، ويُقرأ الرقم قبل الزينة.
     return Container(
-      padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.soft,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -449,8 +449,8 @@ class SectionCard extends StatelessWidget {
       padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: AppShadows.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.line),
       ),
       child: child,
     );
@@ -846,6 +846,113 @@ class SummaryRow extends StatelessWidget {
                 color: valueColor ?? AppColors.navy,
               )),
         ],
+      ),
+    );
+  }
+}
+
+/// شارة حالة نصية دائمًا (لا لون وحده): مرحّل/مسدد أخضر، مسودة/مستحق كهرماني،
+/// ومحايد لأي وسم آخر — حسب مواصفة الواجهة.
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.label, {super.key, this.tone = PillTone.neutral});
+
+  final String label;
+  final PillTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (tone) {
+      PillTone.ok => (AppColors.okBg, AppColors.okFg),
+      PillTone.warn => (AppColors.warnBg, AppColors.warnFg),
+      PillTone.neutral => (AppColors.neutralBg, AppColors.neutralFg),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg),
+      ),
+    );
+  }
+}
+
+enum PillTone { ok, warn, neutral }
+
+/// بطاقة رقم مختصرة للوحة التحكم: تسمية صغيرة فوق قيمة كبيرة.
+class KpiTile extends StatelessWidget {
+  const KpiTile({
+    super.key,
+    required this.label,
+    required this.value,
+    this.icon,
+    this.hint,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final IconData? icon;
+  final String? hint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 12, height: 1.35, color: AppColors.muted),
+                  ),
+                ),
+                if (icon != null) ...[
+                  const SizedBox(width: 6),
+                  Icon(icon, size: 16, color: AppColors.accent),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                value,
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: AppColors.text,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 3),
+              Text(hint!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.muted)),
+            ],
+          ],
+        ),
       ),
     );
   }

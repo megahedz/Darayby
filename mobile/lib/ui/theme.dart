@@ -1,88 +1,64 @@
 import 'package:flutter/material.dart';
 
-/// ضرايبي design system — v2 «دفتر هادئ».
+/// ضرايبي design system — «واجهة فاتحة وهادئة» حسب مواصفة الواجهة.
 ///
-/// الاتجاه: محاسبة هادئة وواضحة. مساحات بيضاء واسعة، أخضر زمردي غامق كلون
-/// أساسي (أرقام مالية مقروءة على الأبيض)، كحلي داكن للنصوص، وأيقونات خطية
-/// موحّدة داخل بلاطات ناعمة. لا تدرّجات نيون ولا ظلال ثقيلة: التمييز يأتي من
-/// المساحة والوزن الطباعي، لا من الألوان الصاخبة.
+/// الاتجاه: صفحة رمادية فاتحة، بطاقات بيضاء، حدود ناعمة، أخضر زمردي واحد
+/// للتمييز. لا تدرّجات ولا ظلال ثقيلة؛ التمييز من المساحة والوزن الطباعي.
 class AppColors {
   AppColors._();
 
-  /// الأخضر الزمردي الأساسي — الأزرار والتحديد والعناصر النشطة.
-  static const Color primary = Color(0xFF0E7C6B);
+  // ===== ألوان المواصفة =====
+  static const Color bg = Color(0xFFF6F7F9);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color line = Color(0xFFE6E9EE);
+  static const Color lineSoft = Color(0xFFF0F2F5);
+  static const Color text = Color(0xFF1B2430);
+  static const Color text2 = Color(0xFF3B4553);
+  static const Color muted = Color(0xFF5B6573);
+  static const Color accent = Color(0xFF0F6E5C);
+  static const Color accentSoft = Color(0xFFE3F3EF);
+  static const Color amber = Color(0xFFB7791F);
+  static const Color amberSoft = Color(0xFFE3A23B);
+  static const Color okBg = Color(0xFFDDF3E6);
+  static const Color okFg = Color(0xFF0B5B33);
+  static const Color warnBg = Color(0xFFFFE3B0);
+  static const Color warnFg = Color(0xFF7A4300);
+  static const Color neutralBg = Color(0xFFE6E9EE);
+  static const Color neutralFg = Color(0xFF3B4553);
+  static const Color danger = Color(0xFF9B2C2C);
+  static const Color inputBorder = Color(0xFFD5DAE1);
 
-  /// كحلي العناوين والنصوص الأساسية.
-  static const Color navy = Color(0xFF0A2540);
-
-  /// الكحلي الأغمق (خلفيات داكنة، SnackBar).
-  static const Color ink = Color(0xFF071A2B);
-
-  /// التركوازي (لمسات ثانوية).
-  static const Color teal = Color(0xFF12A594);
-
-  /// الأخضر الفاتح (مؤشرات إيجابية على خلفية داكنة).
+  // ===== أسماء قديمة تستخدمها الشاشات (نفس النظام اللوني) =====
+  static const Color primary = accent;
+  static const Color navy = text;
+  static const Color ink = Color(0xFF14202B);
+  static const Color teal = Color(0xFF0B7A66);
   static const Color green = Color(0xFF12B76A);
+  static const Color greenDark = okFg;
+  static const Color red = danger;
+  static const Color purple = Color(0xFF5B4B9E);
+  static const Color background = bg;
+  static const Color textSecondary = muted;
+  static const Color border = line;
+  static const Color borderStrong = inputBorder;
 
-  /// الأخضر الغامق — للنصوص فوق الخلفيات الفاتحة (تباين أعلى).
-  static const Color greenDark = Color(0xFF067647);
-
-  /// الأحمر (مصروفات، أرصدة مستحقة، أفعال خطرة).
-  static const Color red = Color(0xFFD92D20);
-
-  /// البرتقالي (تحذيرات).
-  static const Color amber = Color(0xFFC77700);
-
-  /// البنفسجي (أصول/تصنيفات ثانوية).
-  static const Color purple = Color(0xFF6941C6);
-
-  /// خلفية الشاشات.
-  static const Color background = Color(0xFFF5F7FA);
-
-  /// سطح البطاقات (أبيض نقي ليطفو على الخلفية الرمادية).
-  static const Color surface = Colors.white;
-
-  /// تدرّجات باهتة للأيقونات والشرائح.
-  static const Color blueTint = Color(0xFFE8F1FA);
-  static const Color greenTint = Color(0xFFE4F7EE);
-  static const Color redTint = Color(0xFFFDECEA);
-  static const Color amberTint = Color(0xFFFDF2E2);
-  static const Color purpleTint = Color(0xFFEFEBFB);
-  static const Color tealTint = Color(0xFFE2F6F3);
-  static const Color greyTint = Color(0xFFEFF3F7);
-
-  /// نصوص ثانوية.
-  static const Color textSecondary = Color(0xFF55677A);
-
-  /// حدود الحقول والجداول.
-  static const Color border = Color(0xFFE9EDF3);
-
-  /// حدّ أثقل قليلًا للفواصل داخل الجداول.
-  static const Color borderStrong = Color(0xFFD5DDE7);
+  static const Color blueTint = Color(0xFFEAF1F8);
+  static const Color greenTint = accentSoft;
+  static const Color redTint = Color(0xFFFBEBEA);
+  static const Color amberTint = Color(0xFFFBF1DE);
+  static const Color purpleTint = Color(0xFFEFEDF7);
+  static const Color tealTint = Color(0xFFE6F4F1);
+  static const Color greyTint = Color(0xFFF0F2F5);
 }
 
-/// تدرّجات الهوية — مصدر واحد لكل تدرّج في التطبيق.
+/// لا تدرّجات في هذه الواجهة: الألوان مسطحة، والاسم باقٍ لأن الأزرار
+/// القديمة تستدعيه.
 class AppGradients {
   AppGradients._();
 
-  /// زر أساسي: زمردي غامق → زمردي متوسط (الأبيض عليه مقروء دائمًا).
-  static const List<Color> button = [
-    Color(0xFF0B5F53),
-    Color(0xFF0E8A76),
-  ];
-
-  /// أحمر للأفعال الخطرة (حذف/إزالة).
-  static const List<Color> danger = [
-    Color(0xFFD92D20),
-    Color(0xFFB42318),
-  ];
-
-  /// الهوية: كحلي → تركوازي (لوحة الدرج، البطاقة الرئيسية).
-  static const List<Color> brand = [
-    Color(0xFF0A2540),
-    Color(0xFF0D4E5A),
-    Color(0xFF0E7C6B),
-  ];
+  static const List<Color> button = [AppColors.accent, AppColors.accent];
+  static const List<Color> danger = [AppColors.danger, AppColors.danger];
+  static const List<Color> brand = [AppColors.accent, AppColors.accent];
 
   static const LinearGradient buttonGradient = LinearGradient(
     begin: Alignment.topLeft,
@@ -96,24 +72,25 @@ class AppGradients {
     colors: brand,
   );
 
-  /// ظل خفيف تحت الزر الأساسي (زمردي، شفافية منخفضة).
   static List<BoxShadow> buttonGlow = [
     BoxShadow(
-      color: const Color(0xFF0E7C6B).withOpacity(0.22),
-      blurRadius: 22,
-      offset: const Offset(0, 10),
+      color: AppColors.accent.withOpacity(0.22),
+      blurRadius: 18,
+      offset: const Offset(0, 8),
     ),
   ];
 }
 
-/// مقاسات موحّدة — تُستخدم بدل الأرقام المتناثرة.
 class AppRadius {
   AppRadius._();
-  static const double xs = 12;
-  static const double sm = 16;
-  static const double md = 20;
-  static const double lg = 24;
-  static const double xl = 30;
+  static const double card = 16;
+  static const double ctl = 10;
+  static const double btn = 12;
+  static const double xs = 10;
+  static const double sm = 12;
+  static const double md = 16;
+  static const double lg = 16;
+  static const double xl = 24;
 }
 
 class AppSpace {
@@ -125,149 +102,151 @@ class AppSpace {
   static const double xl = 24;
 }
 
-/// ظلال ناعمة باردة (بدل الأسود/الكحلي القوي).
+/// بطاقات مسطحة بحدود ناعمة — الظل يكاد لا يُرى.
 class AppShadows {
   AppShadows._();
 
   static List<BoxShadow> get card => [
         BoxShadow(
-          color: const Color(0xFF0A2540).withOpacity(0.05),
-          blurRadius: 26,
-          offset: const Offset(0, 10),
+          color: const Color(0xFF1B2430).withOpacity(0.04),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
         ),
       ];
 
   static List<BoxShadow> get soft => [
         BoxShadow(
-          color: const Color(0xFF0A2540).withOpacity(0.03),
-          blurRadius: 16,
-          offset: const Offset(0, 5),
+          color: const Color(0xFF1B2430).withOpacity(0.03),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
         ),
       ];
 }
 
-/// ثيم التطبيق الموحد — كل الشاشات تستخدمه تلقائيًا.
 class AppTheme {
   AppTheme._();
 
-  /// محاذاة النصوص: عربي/RTL مع كحلي داكن.
   static const TextStyle _title = TextStyle(
-    color: AppColors.navy,
-    fontSize: 18,
-    fontWeight: FontWeight.w800,
-    letterSpacing: -0.2,
+    color: AppColors.text,
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
     height: 1.25,
   );
 
   static ThemeData get light {
     final base = ThemeData(
       useMaterial3: true,
-      // خط عربي مضمّن (Cairo) بدل الاعتماد على خط النظام: يضمن نفس الشكل على
-      // أندرويد والويب، ويمنع ظهور النص مربّعات على المتصفح.
-      fontFamily: 'Cairo',
+      fontFamily: 'PlexArabic',
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primary,
+        seedColor: AppColors.accent,
         brightness: Brightness.light,
       ).copyWith(
-        primary: AppColors.primary,
+        primary: AppColors.accent,
         secondary: AppColors.teal,
         surface: AppColors.surface,
-        error: AppColors.red,
-        onSurface: AppColors.navy,
+        error: AppColors.danger,
+        onSurface: AppColors.text,
       ),
-      scaffoldBackgroundColor: AppColors.background,
-      iconTheme: const IconThemeData(color: AppColors.navy, size: 22),
+      scaffoldBackgroundColor: AppColors.bg,
+      iconTheme: const IconThemeData(color: AppColors.text, size: 22),
       appBarTheme: const AppBarTheme(
         centerTitle: true,
         elevation: 0,
         scrolledUnderElevation: 0,
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: AppColors.navy,
-        iconTheme: IconThemeData(color: AppColors.navy, size: 22),
+        foregroundColor: AppColors.text,
+        iconTheme: IconThemeData(color: AppColors.text, size: 22),
         titleTextStyle: _title,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: const BorderSide(color: AppColors.line),
+        ),
         margin: EdgeInsets.zero,
       ),
-      // حقول «معبّأة» بحدود مخفية حتى التركيز: أهدأ بصريًا من صناديق
-      // محيطة بكل حقل، وحدّ التركيز الزمردي يوضح مكان الكتابة بوضوح.
+      // حقول محدودة بحدّ رفيع 1px (حسب المواصفة) بدل الحقول المعبّأة.
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFF3F6FA),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-        prefixIconColor: AppColors.textSecondary,
-        suffixIconColor: AppColors.textSecondary,
-        labelStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
-        floatingLabelStyle: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
+        fillColor: AppColors.surface,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        constraints: const BoxConstraints(minHeight: 46),
+        prefixIconColor: AppColors.muted,
+        suffixIconColor: AppColors.muted,
+        labelStyle: const TextStyle(color: AppColors.muted, fontSize: 13),
+        floatingLabelStyle: const TextStyle(
+            color: AppColors.accent, fontWeight: FontWeight.w600, fontSize: 13),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(AppRadius.ctl),
+          borderSide: const BorderSide(color: AppColors.inputBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(AppRadius.ctl),
+          borderSide: const BorderSide(color: AppColors.inputBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.6),
+          borderRadius: BorderRadius.circular(AppRadius.ctl),
+          borderSide: const BorderSide(color: AppColors.accent, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.red, width: 1.2),
+          borderRadius: BorderRadius.circular(AppRadius.ctl),
+          borderSide: const BorderSide(color: AppColors.danger, width: 1.2),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: const BorderSide(color: AppColors.red, width: 1.6),
+          borderRadius: BorderRadius.circular(AppRadius.ctl),
+          borderSide: const BorderSide(color: AppColors.danger, width: 1.6),
         ),
-        hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
+        hintStyle: const TextStyle(color: AppColors.muted, fontSize: 13.5),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           elevation: 0,
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.accent,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-          minimumSize: const Size(0, 52),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          minimumSize: const Size(0, 50),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.btn)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.navy,
+          foregroundColor: AppColors.accent,
+          backgroundColor: AppColors.surface,
           minimumSize: const Size(0, 50),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          side: const BorderSide(color: AppColors.border, width: 1.2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-          textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+          side: const BorderSide(color: AppColors.accent, width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.btn)),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xs)),
+          foregroundColor: AppColors.accent,
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
-        titleTextStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
-        contentTextStyle: const TextStyle(fontSize: 14, height: 1.6, color: AppColors.textSecondary),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
+        titleTextStyle: const TextStyle(
+            fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text),
+        contentTextStyle:
+            const TextStyle(fontSize: 14, height: 1.6, color: AppColors.text2),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         showDragHandle: true,
-        dragHandleColor: AppColors.borderStrong,
+        dragHandleColor: AppColors.inputBorder,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
         ),
@@ -276,57 +255,59 @@ class AppTheme {
         height: 68,
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.greenTint,
+        indicatorColor: AppColors.accentSoft,
         elevation: 0,
         labelTextStyle: const WidgetStatePropertyAll(
-          TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.navy),
+          TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.text),
         ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.greyTint,
-        selectedColor: AppColors.greenTint,
+        selectedColor: AppColors.accentSoft,
         side: BorderSide.none,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xs)),
-        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
+        labelStyle:
+            const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text),
       ),
       tabBarTheme: TabBarThemeData(
         indicatorSize: TabBarIndicatorSize.tab,
         dividerColor: Colors.transparent,
         indicator: BoxDecoration(
-          color: AppColors.greenTint,
-          borderRadius: BorderRadius.circular(AppRadius.xs),
+          color: AppColors.accentSoft,
+          borderRadius: BorderRadius.circular(AppRadius.ctl),
         ),
-        labelColor: AppColors.primary,
-        unselectedLabelColor: AppColors.textSecondary,
-        labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-        unselectedLabelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        labelColor: AppColors.accent,
+        unselectedLabelColor: AppColors.muted,
+        labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
       ),
       checkboxTheme: CheckboxThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        side: const BorderSide(color: AppColors.borderStrong, width: 1.4),
-        fillColor: const WidgetStatePropertyAll(AppColors.primary),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        side: const BorderSide(color: AppColors.inputBorder, width: 1.4),
+        fillColor: const WidgetStatePropertyAll(AppColors.accent),
       ),
       radioTheme: const RadioThemeData(
-        fillColor: WidgetStatePropertyAll(AppColors.primary),
+        fillColor: WidgetStatePropertyAll(AppColors.accent),
       ),
-      dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),
+      dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1, space: 1),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink,
+        backgroundColor: AppColors.text,
         elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
         contentTextStyle: const TextStyle(fontSize: 13.5, color: Colors.white, height: 1.4),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primary,
-        linearTrackColor: AppColors.greyTint,
+        color: AppColors.accent,
+        linearTrackColor: AppColors.lineSoft,
       ),
       listTileTheme: const ListTileThemeData(
-        iconColor: AppColors.navy,
-        textColor: AppColors.navy,
-        titleTextStyle: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.navy),
-        subtitleTextStyle: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        iconColor: AppColors.text,
+        textColor: AppColors.text,
+        titleTextStyle:
+            TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.text),
+        subtitleTextStyle: TextStyle(fontSize: 12, color: AppColors.muted),
       ),
       drawerTheme: const DrawerThemeData(
         backgroundColor: AppColors.surface,
@@ -334,13 +315,15 @@ class AppTheme {
         width: 288,
       ),
       sliderTheme: const SliderThemeData(
-        activeTrackColor: AppColors.primary,
-        thumbColor: AppColors.primary,
+        activeTrackColor: AppColors.accent,
+        thumbColor: AppColors.accent,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? AppColors.primary : AppColors.borderStrong,
+          (s) => s.contains(WidgetState.selected)
+              ? AppColors.accent
+              : AppColors.inputBorder,
         ),
       ),
     );

@@ -1,0 +1,192 @@
+import 'package:flutter/material.dart';
+
+import '../../core/app_config.dart';
+import '../../core/session.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
+import '../home/home_shell.dart';
+
+/// «المزيد» — كل ما لا يتسع له الشريط السفلي، مقسّمًا إلى مجموعات، مع
+/// الشاشات غير المبنية بعد موسومة بوضوح «شاشة لاحقة».
+class MoreScreen extends StatelessWidget {
+  const MoreScreen({super.key, required this.onOpenSection});
+
+  final ValueChanged<String> onOpenSection;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = AppSession.instance;
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: const AppHeader(title: 'المزيد'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Row(
+              children: [
+                const CircleAvatar(
+                  radius: 22,
+                  backgroundColor: AppColors.accentSoft,
+                  child: Icon(Icons.person_outline_rounded, color: AppColors.accent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(session.userName ?? 'مستخدم',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.text)),
+                      const SizedBox(height: 2),
+                      Text(session.companyName ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+                if (AppConfig.appVersion.isNotEmpty)
+                  StatusPill('إصدار ${AppConfig.appVersion}'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _group(context, 'المحاسبة اليومية', [
+            _MoreItem('المبيعات', Icons.receipt_long_rounded, 'المبيعات'),
+            _MoreItem('المشتريات', Icons.shopping_bag_rounded, 'المشتريات'),
+            _MoreItem('المصروفات', Icons.payments_rounded, 'المصروفات'),
+            _MoreItem('الأصناف', Icons.inventory_2_rounded, 'الأصناف'),
+          ]),
+          const SizedBox(height: 16),
+          _group(context, 'الأموال', [
+            _MoreItem('البنوك والخزينة', Icons.account_balance_rounded, 'البنوك'),
+            _MoreItem('الأصول الثابتة', Icons.apartment_rounded, 'الأصول الثابتة'),
+            _MoreItem('رأس المال والأرصدة الافتتاحية',
+                Icons.account_balance_wallet_rounded, 'رأس المال والأرصدة الافتتاحية'),
+          ]),
+          const SizedBox(height: 16),
+          _group(context, 'الدفاتر والتقارير', [
+            _MoreItem('شجرة الحسابات', Icons.account_tree_rounded, 'شجرة الحسابات'),
+            _MoreItem('التقارير والقوائم المالية', Icons.insights_rounded, 'التقارير'),
+          ]),
+          const SizedBox(height: 16),
+          _group(context, 'النظام', [
+            _MoreItem('الإعدادات والشركة', Icons.settings_rounded, 'الإعدادات'),
+          ]),
+          const SizedBox(height: 16),
+          _group(context, 'لاحقًا', [
+            _MoreItem('قيود اليومية', Icons.menu_book_rounded, null),
+            _MoreItem('الضرائب (قيمة مضافة، خصم وإضافة)', Icons.percent_rounded, null),
+          ]),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: () => AppSession.instance.logout(),
+            icon: const Icon(Icons.logout_rounded, size: 19),
+            label: const Text('تسجيل الخروج'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.danger,
+              side: const BorderSide(color: AppColors.line),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _group(BuildContext context, String title, List<_MoreItem> items) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8, right: 4),
+          child: Text(title,
+              style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.muted)),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 1, indent: 56, color: AppColors.lineSoft),
+                InkWell(
+                  onTap: items[i].section == null
+                      ? null
+                      : () => onOpenSection(items[i].section!),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: items[i].section == null
+                                ? AppColors.lineSoft
+                                : AppColors.accentSoft,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(items[i].icon,
+                              size: 18,
+                              color: items[i].section == null
+                                  ? AppColors.muted
+                                  : AppColors.accent),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            items[i].label,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: items[i].section == null
+                                  ? AppColors.muted
+                                  : AppColors.text,
+                            ),
+                          ),
+                        ),
+                        if (items[i].section == null)
+                          const StatusPill('شاشة لاحقة')
+                        else
+                          const Icon(Icons.chevron_left_rounded,
+                              size: 20, color: AppColors.muted),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MoreItem {
+  const _MoreItem(this.label, this.icon, this.section);
+  final String label;
+  final IconData icon;
+
+  /// null = شاشة لاحقة غير مبنية بعد.
+  final String? section;
+}

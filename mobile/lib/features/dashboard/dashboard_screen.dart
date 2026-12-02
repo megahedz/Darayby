@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
@@ -7,13 +8,11 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../notifications/notifications_sheet.dart';
-import '../operations/quick_actions_sheet.dart';
 import '../reports/export_service.dart';
 import 'dashboard_model.dart';
 
-/// الرئيسية — نفس تخطيط المرجع: اختيار الفترة، 4 بطاقات أرقام الفترة
-/// (مبيعات/مشتريات/مصروفات/صافي الربح)، 4 بطاقات أرصدة (خزينة/بنك/عملاء/
-/// موردين)، ثم رسم بياني للمبيعات آخر 6 أشهر، وأخيرًا العمليات السريعة.
+/// الرئيسية حسب مواصفة الواجهة: تحية، بطاقة صافي الربح باللون الأساسي،
+/// أربع بطاقات أرقام، تذكير بالإقرار الضريبي، ثم آخر العمليات.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -25,9 +24,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   late Future<DashboardData> _future;
 
-  /// بداية الفترة المختارة (null = الشهر الحالي).
   DateTime? _periodStart;
-
   static const _periods = <(String, int?)>[
     ('هذا الشهر', null),
     ('آخر 3 أشهر', 3),
@@ -40,20 +37,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _load();
-    // بعد أي عملية سريعة من البار السفلي: أعد تحميل الأرقام فورًا.
     HomeShell.onSectionRefresh = (_) => _reload();
   }
 
   void _load() {
     setState(() {
-      _future = _api.getDashboard(AppConfig.companyId, periodStart: _periodStart).then(DashboardData.fromJson);
+      _future = _api
+          .getDashboard(AppConfig.companyId, periodStart: _periodStart)
+          .then(DashboardData.fromJson);
     });
   }
 
   void _reload() => _load();
 
-  /// على الشاشة العريضة نحدّ عرض المحتوى ونوسّطه (الهامش الجانبي يكبر وحده)
-  /// بدل أن تتمدد البطاقات على عرض 1440+ فيسبح الرقم في فراغ عريض.
   static double _sideInset(BuildContext context) {
     const maxContentWidth = 1120.0;
     final width = MediaQuery.sizeOf(context).width;
@@ -63,15 +59,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _pickPeriod() async {
     final picked = await showModalBottomSheet<String>(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (label, months) in _periods)
+            for (final (label, _) in _periods)
               ListTile(
                 title: Text(label, textAlign: TextAlign.center),
-                trailing: label == _periodLabel ? const Icon(Icons.check, color: AppColors.primary) : null,
+                trailing:
+                    label == _periodLabel ? const Icon(Icons.check, color: AppColors.accent) : null,
                 onTap: () => Navigator.of(ctx).pop(label),
               ),
           ],
@@ -79,8 +75,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
     if (picked == null || picked == _periodLabel) return;
-    final found = _periods.firstWhere((p) => p.$1 == picked);
-    final months = found.$2;
+    final months = _periods.firstWhere((p) => p.$1 == picked).$2;
     setState(() {
       _periodLabel = picked;
       _periodStart = months == null ? null : _monthsAgo(months);
@@ -100,14 +95,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final userName = AppSession.instance.userName ?? '';
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg,
       appBar: AppHeader(
         title: 'ضرايبي',
         actions: [
           IconButton(
             tooltip: 'التنبيهات',
-            icon: const Icon(Icons.notifications_outlined, color: AppColors.navy),
+            icon: const Icon(Icons.notifications_outlined),
             onPressed: () => showNotificationsSheet(context),
           ),
         ],
@@ -119,96 +115,68 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            // Friendly Arabic message, not the raw exception (spec §49).
-            return _ErrorState(onRetry: _reload);
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('تعذر تحميل البيانات. تأكد من الاتصال وحاول مرة أخرى.',
+                      style: TextStyle(color: AppColors.muted)),
+                  const SizedBox(height: 12),
+                  FilledButton(onPressed: _reload, child: const Text('إعادة المحاولة')),
+                ],
+              ),
+            );
           }
           final data = snapshot.data!;
           return RefreshIndicator(
             onRefresh: () async => _reload(),
-            color: AppColors.primary,
+            color: AppColors.accent,
             child: ListView(
-              padding: EdgeInsets.symmetric(horizontal: 16 + _sideInset(context), vertical: 16),
+              padding: EdgeInsets.symmetric(
+                  horizontal: 16 + _sideInset(context), vertical: 16),
               children: [
-                // ===== البطاقة الرئيسية: صافي الربح للفترة =====
-                _PeriodHero(
+                Text(
+                  userName.isEmpty ? 'أهلاً بك' : 'أهلاً يا $userName',
+                  style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  AppSession.instance.companyName ?? '',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                ),
+                const SizedBox(height: 16),
+                _ProfitHero(
+                  data: data,
                   periodLabel: _periodLabel,
-                  netProfit: data.netProfit,
-                  sales: data.periodSales,
-                  purchases: data.periodPurchases,
-                  expenses: data.periodExpenses,
                   onTapPeriod: _pickPeriod,
                 ),
-                const SizedBox(height: 20),
-
-                // ===== الأرصدة =====
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatCard(
-                        label: 'رصيد الخزينة',
-                        value: AppFmt.num(data.cashBalance),
-                        icon: Icons.savings_rounded,
-                        background: AppColors.purpleTint,
-                        iconColor: AppColors.purple,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatCard(
-                        label: 'رصيد البنك',
-                        value: AppFmt.num(data.bankBalance),
-                        icon: Icons.account_balance_rounded,
-                        background: AppColors.blueTint,
-                        iconColor: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatCard(
-                        label: 'أرصدة العملاء (لنا)',
-                        value: AppFmt.num(data.receivableFromCustomers),
-                        icon: Icons.groups_rounded,
-                        background: AppColors.tealTint,
-                        iconColor: AppColors.teal,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatCard(
-                        label: 'أرصدة الموردين (علينا)',
-                        value: AppFmt.num(data.payableToSuppliers),
-                        icon: Icons.storefront_rounded,
-                        background: AppColors.amberTint,
-                        iconColor: AppColors.amber,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // ===== رسم المبيعات =====
+                const SizedBox(height: 14),
+                _KpiGrid(data: data),
+                const SizedBox(height: 14),
+                _TaxReminder(vatDue: data.vatDue),
+                const SizedBox(height: 14),
                 SectionCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SectionHeader('المبيعات خلال الأشهر الماضية'),
-                      SalesBarChart(data: data.salesSeries),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                // ===== عمليات سريعة =====
-                SectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeader('عمليات سريعة'),
-                      _QuickActionsGrid(onDone: _reload),
+                      const SectionHeader('آخر العمليات'),
+                      if (data.recentOperations.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: Text('لا توجد عمليات بعد — ابدأ من زر +',
+                                style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                          ),
+                        )
+                      else
+                        for (var i = 0; i < data.recentOperations.length; i++) ...[
+                          if (i > 0)
+                            const Divider(height: 18, color: AppColors.lineSoft),
+                          _OperationRow(operation: data.recentOperations[i]),
+                        ],
                     ],
                   ),
                 ),
@@ -222,23 +190,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-/// البطاقة الرئيسية في الرئيسية: صافي ربح الفترة بحجم كبير، والفترة
-/// قابلة للتغيير من شريحة داخل البطاقة، وتحتها الأرقام الثلاثة الموجبة/السالبة.
-class _PeriodHero extends StatelessWidget {
-  const _PeriodHero({
+class _ProfitHero extends StatelessWidget {
+  const _ProfitHero({
+    required this.data,
     required this.periodLabel,
-    required this.netProfit,
-    required this.sales,
-    required this.purchases,
-    required this.expenses,
     required this.onTapPeriod,
   });
 
+  final DashboardData data;
   final String periodLabel;
-  final num netProfit;
-  final num sales;
-  final num purchases;
-  final num expenses;
   final VoidCallback onTapPeriod;
 
   @override
@@ -246,15 +206,8 @@ class _PeriodHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(
-        gradient: AppGradients.brandGradient,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.28),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        color: AppColors.accent,
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,54 +220,54 @@ class _PeriodHero extends StatelessWidget {
               const Spacer(),
               InkWell(
                 onTap: onTapPeriod,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white.withOpacity(0.18)),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.calendar_today_rounded, size: 12, color: Colors.white),
-                      const SizedBox(width: 6),
+                      const Icon(Icons.calendar_today_rounded, size: 11, color: Colors.white),
+                      const SizedBox(width: 5),
                       Text(periodLabel,
                           style: const TextStyle(
-                              fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
-                      const SizedBox(width: 2),
-                      const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.white),
+                              fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white)),
+                      const Icon(Icons.keyboard_arrow_down_rounded,
+                          size: 15, color: Colors.white),
                     ],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
             child: Text(
-              AppFmt.money(netProfit),
+              AppFmt.money(data.netProfit),
+              textDirection: TextDirection.ltr,
               style: const TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.8,
-                color: Colors.white,
-              ),
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.6,
+                  color: Colors.white,
+                  fontFeatures: [FontFeature.tabularFigures()]),
             ),
           ),
-          const SizedBox(height: 16),
-          Container(height: 1, color: Colors.white.withOpacity(0.14)),
+          const SizedBox(height: 14),
+          Container(height: 1, color: Colors.white.withOpacity(0.16)),
           const SizedBox(height: 12),
           Row(
             children: [
-              _HeroMetric(label: 'المبيعات', value: sales),
-              _heroDivider(),
-              _HeroMetric(label: 'المشتريات', value: purchases),
-              _heroDivider(),
-              _HeroMetric(label: 'المصروفات', value: expenses),
+              _heroMetric('المبيعات', data.periodSales),
+              _divider(),
+              _heroMetric('المشتريات', data.periodPurchases),
+              _divider(),
+              _heroMetric('المصروفات', data.periodExpenses),
             ],
           ),
         ],
@@ -322,37 +275,131 @@ class _PeriodHero extends StatelessWidget {
     );
   }
 
-  Widget _heroDivider() => Container(
+  Widget _divider() => Container(
         width: 1,
         height: 26,
         margin: const EdgeInsets.symmetric(horizontal: 10),
-        color: Colors.white.withOpacity(0.14),
+        color: Colors.white.withOpacity(0.16),
+      );
+
+  Widget _heroMetric(String label, double value) => Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: Colors.white.withOpacity(0.72))),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(AppFmt.num(value),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+            ),
+          ],
+        ),
       );
 }
 
-class _HeroMetric extends StatelessWidget {
-  const _HeroMetric({required this.label, required this.value});
-  final String label;
-  final num value;
+class _KpiGrid extends StatelessWidget {
+  const _KpiGrid({required this.data});
+  final DashboardData data;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
+    final tiles = <Widget>[
+      KpiTile(
+        label: 'الخزينة والبنوك',
+        value: AppFmt.num(data.liquidity),
+        icon: Icons.account_balance_wallet_outlined,
+        hint: 'الخزينة + البنك',
+      ),
+      KpiTile(
+        label: 'مستحق عند العملاء',
+        value: AppFmt.num(data.receivableFromCustomers),
+        icon: Icons.groups_outlined,
+      ),
+      KpiTile(
+        label: 'مستحق للموردين',
+        value: AppFmt.num(data.payableToSuppliers),
+        icon: Icons.local_shipping_outlined,
+      ),
+      KpiTile(
+        label: 'ض.ق.م المستحقة',
+        value: AppFmt.num(data.vatDue),
+        icon: Icons.percent_rounded,
+        hint: 'مخرجات − مدخلات',
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 700 ? 4 : 2;
+        final spacing = 10.0;
+        final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [for (final t in tiles) SizedBox(width: width, child: t)],
+        );
+      },
+    );
+  }
+}
+
+class _TaxReminder extends StatelessWidget {
+  const _TaxReminder({required this.vatDue});
+  final double vatDue;
+
+  static const _months = [
+    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final prevMonth = DateTime(now.year, now.month - 1, 1);
+    final dueDate = DateTime(now.year, now.month + 1, 0);
+    final dueLabel =
+        '${dueDate.day} ${_months[dueDate.month - 1]} ${dueDate.year}';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warnBg,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, color: Colors.white.withOpacity(0.7))),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              AppFmt.num(value),
-              style: const TextStyle(
-                  fontSize: 14.5, fontWeight: FontWeight.w800, color: Colors.white),
+          const Icon(Icons.event_note_rounded, size: 20, color: AppColors.warnFg),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'إقرار القيمة المضافة عن ${_months[prevMonth.month - 1]}',
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.warnFg),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'المستحق ${AppFmt.money(vatDue)} — آخر موعد $dueLabel. راجع الفواتير قبل التقديم.',
+                  style: const TextStyle(
+                      fontSize: 11.5, height: 1.5, color: AppColors.warnFg),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'المواعيد الفعلية تُضبط من إعدادات الشركة.',
+                  style: TextStyle(fontSize: 10.5, color: AppColors.warnFg),
+                ),
+              ],
             ),
           ),
         ],
@@ -361,133 +408,71 @@ class _HeroMetric extends StatelessWidget {
   }
 }
 
-class _QuickActionsGrid extends StatelessWidget {
-  const _QuickActionsGrid({required this.onDone});
-  final VoidCallback onDone;
-
-  // لون مميز لكل عملية — تمايز بصري أسرع من لون موحد.
-  // (label, icon, bg, fg) — parallel lists بدل records لتفادي أي اختلاف إصدار.
-  static const _labels = ['بيع', 'شراء', 'قبض من عميل', 'دفع لمورد', 'مصروف', 'إيداع رأس مال', 'سحب شخصي', 'تحويل بين الحسابات'];
-  static const _icons = [
-    Icons.point_of_sale_rounded,
-    Icons.shopping_bag_rounded,
-    Icons.south_west_rounded,
-    Icons.north_east_rounded,
-    Icons.receipt_long_rounded,
-    Icons.account_balance_wallet_rounded,
-    Icons.atm_rounded,
-    Icons.swap_horiz_rounded,
-  ];
-  static const _bgs = [
-    AppColors.greenTint,
-    AppColors.blueTint,
-    AppColors.tealTint,
-    AppColors.amberTint,
-    AppColors.redTint,
-    AppColors.purpleTint,
-    AppColors.greyTint,
-    AppColors.blueTint,
-  ];
-  static const _fgs = [
-    AppColors.greenDark,
-    AppColors.primary,
-    AppColors.teal,
-    AppColors.amber,
-    AppColors.red,
-    AppColors.purple,
-    AppColors.navy,
-    AppColors.primary,
-  ];
+class _OperationRow extends StatelessWidget {
+  const _OperationRow({required this.operation});
+  final RecentOperation operation;
 
   @override
   Widget build(BuildContext context) {
-    // Wrap ببلاطات ثابتة العرض بدل GridView: خلايا الشبكة تتسع مع عرض البطاقة
-    // فتترك فراغًا رأسيًا ضخمًا على الويب، أما البلاكات فتبقى بارتفاع محتواها
-    // وتلتفّ تلقائيًا (4 في الهاتف، 8 في صف واحد على الشاشة العريضة).
-    return Wrap(
-      spacing: 12,
-      runSpacing: 16,
+    return Row(
       children: [
-        for (var i = 0; i < _labels.length; i++)
-          SizedBox(
-            width: 104,
-            child: PressableScale(
-              onTap: () => showQuickActionSheet(context, action: _labels[i], onDone: onDone),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: AppColors.accentSoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(Icons.receipt_long_rounded, size: 17, color: AppColors.accent),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(operation.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Row(
                 children: [
-                  _QuickActionTile(icon: _icons[i], tint: _bgs[i], color: _fgs[i]),
-                  const SizedBox(height: 8),
-                  Text(_labels[i],
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      style: const TextStyle(
-                          fontSize: 11.5, height: 1.25, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                  Text(operation.date,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(fontSize: 10.5, color: AppColors.muted)),
+                  const SizedBox(width: 6),
+                  StatusPill(operation.kindLabel),
                 ],
               ),
-            ),
+            ],
           ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          AppFmt.num(operation.amount),
+          textDirection: TextDirection.ltr,
+          style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+              fontFeatures: [FontFeature.tabularFigures()]),
+        ),
       ],
     );
   }
 }
 
-/// بلاطة العملية السريعة: مربّع ناعم بلون باهت واحد (بدون تدرّجات أو
-/// حدود) وأيقونة ممتلئة بلون العملية — أهدأ وأقرب لمظهر التطبيقات الحديثة.
-class _QuickActionTile extends StatelessWidget {
-  const _QuickActionTile({required this.icon, required this.tint, required this.color});
-
-  final IconData icon;
-  final Color tint;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: BorderRadius.circular(19),
-      ),
-      child: Icon(icon, size: 26, color: color),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.onRetry});
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('تعذر تحميل البيانات. تأكد من الاتصال وحاول مرة أخرى.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary)),
-          const SizedBox(height: 12),
-          GradientButton(onPressed: onRetry, child: const Text('إعادة المحاولة')),
-        ],
-      ),
-    );
-  }
-}
-
 // ======================================================================
-// Phase 6: backup & restore (spec §59/§60) — now reachable from الإعدادات
+// backup & restore (spec §59/§60) — reachable from الإعدادات
 // ======================================================================
 
 /// Bottom sheet with: download a full backup (JSON, shareable anywhere),
-/// and restore from a previously saved backup file (replace mode, with a
-/// typed confirmation because it overwrites everything).
+/// and restore from a previously saved backup file (destructive, typed
+/// confirmation).
 Future<void> showBackupSheet(BuildContext context) async {
   final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   await showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (sheetContext) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -496,19 +481,21 @@ Future<void> showBackupSheet(BuildContext context) async {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text('النسخ الاحتياطي والاستعادة',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            const Text('خذ نسخة كاملة من بيانات مشروعك، أو استعد نسخة سابقة. الاستعادة تستبدل كل البيانات الحالية.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+            const Text(
+                'خذ نسخة كاملة من بيانات مشروعك، أو استعد نسخة سابقة. الاستعادة تستبدل كل البيانات الحالية.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.5)),
             const SizedBox(height: 16),
-            GradientButton.icon(
-              icon: const Icon(Icons.download_outlined),
+            FilledButton.icon(
+              icon: const Icon(Icons.download_outlined, size: 19),
               label: const Text('تنزيل نسخة احتياطية'),
               onPressed: () async {
                 Navigator.of(sheetContext).pop();
                 final messenger = ScaffoldMessenger.of(context);
                 try {
-                  messenger.showSnackBar(const SnackBar(content: Text('جارٍ تجهيز النسخة الاحتياطية…')));
+                  messenger.showSnackBar(
+                      const SnackBar(content: Text('جارٍ تجهيز النسخة الاحتياطية…')));
                   final file = await api.downloadBackup();
                   if (!context.mounted) return;
                   await shareBackupFile(context, file.bytes, file.fileName);
@@ -523,7 +510,7 @@ Future<void> showBackupSheet(BuildContext context) async {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              icon: const Icon(Icons.restore),
+              icon: const Icon(Icons.restore, size: 19),
               label: const Text('استعادة من ملف'),
               onPressed: () async {
                 Navigator.of(sheetContext).pop();
@@ -546,36 +533,32 @@ Future<void> _restoreFromPicker(BuildContext context, ApiClient api) async {
   if (picked == null || picked.files.single.bytes == null) return;
   if (!context.mounted) return;
 
-  // Replace mode is destructive — require an explicit typed confirmation.
   String restoreText = '';
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => Directionality(
       textDirection: TextDirection.rtl,
       child: AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('تأكيد الاستعادة'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('سيتم استبدال كل بيانات المشروع الحالية ببيانات النسخة الاحتياطية. لا يمكن التراجع عن هذه الخطوة.'),
+            const Text(
+                'سيتم استبدال كل بيانات المشروع الحالية ببيانات النسخة الاحتياطية. لا يمكن التراجع عن هذه الخطوة.'),
             const SizedBox(height: 12),
             TextField(
-              keyboardType: TextInputType.text,
-              decoration: const InputDecoration(
-                labelText: 'اكتب «استعادة» للتأكيد',
-              ),
+              decoration: const InputDecoration(labelText: 'اكتب «استعادة» للتأكيد'),
               onChanged: (v) => restoreText = v,
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('إلغاء')),
-          GradientButton(
+          TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء')),
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(restoreText.trim() == 'استعادة'),
-            compact: true,
-            height: 40,
             child: const Text('استعادة'),
           ),
         ],
