@@ -22,7 +22,7 @@ const RESOURCES = {"assets/assets/fonts/ibm-plex-sans-arabic-semibold.ttf": "81e
 "main.dart.js": "30fc281818671cea6939c627316245f3",
 "index.html": "21e61b1b781dc6ced64a549f30f6ed49",
 "/": "21e61b1b781dc6ced64a549f30f6ed49",
-"version.json": "6ef5ea6440e70dcbf3c8c26a0581f280",
+"version.json": "8d90355d5a5d0e6c5a283f27b18ab58d",
 "icons/Icon-192.png": "ea6cb9c17bd8fa666dc02260f9520684",
 "icons/Icon-maskable-192.png": "aa59906f7e48d86a9ce78a14d7e178f8",
 "icons/Icon-maskable-512.png": "baaf8eae05119763cb9d05a854252f90",
@@ -42,7 +42,7 @@ const RESOURCES = {"assets/assets/fonts/ibm-plex-sans-arabic-semibold.ttf": "81e
 "canvaskit/canvaskit.js.symbols": "58832fbed59e00d2190aa295c4d70360",
 "manifest.json": "c8d7896b02b143830e400595815ce9a7",
 "flutter.js": "888483df48293866f9f41d3d9274a779",
-"flutter_bootstrap.js": "ea429364840c08ceb50120aa831653ec",
+"flutter_bootstrap.js": "6e83e1ce412e143b7ffe8836af9f2017",
 "apple-touch-icon.png": "b1ec81b64edfe42c85d331a15ee88d00"};
 // The application shell files that are downloaded before a service worker can
 // start.
