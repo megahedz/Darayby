@@ -1,0 +1,994 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/api_client.dart';
+import '../../core/app_config.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
+import '../home/home_shell.dart';
+
+String _money(Object? raw) {
+  final value = double.tryParse('$raw'.replaceAll(',', '')) ?? 0;
+  return NumberFormat('#,##0.00', 'en').format(value);
+}
+
+/// «الأجور والمرتبات» — بطاقة الشهر الحالي، إجمالي الضريبة والتأمينات،
+/// قائمة الموظفين، والوصول لكشف المرتبات وإقرار المرتبات والمعدلات.
+/// البيانات متاحة للمالك والمحاسب فقط (السيرفر يرفض غيرهم).
+class PayrollScreen extends StatefulWidget {
+  const PayrollScreen({super.key, this.onOpenSection});
+
+  final ValueChanged<String>? onOpenSection;
+
+  @override
+  State<PayrollScreen> createState() => _PayrollScreenState();
+}
+
+class _PayrollScreenState extends State<PayrollScreen> {
+  final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  List<dynamic> _employees = const [];
+  List<dynamic> _runs = const [];
+  Map<String, dynamic>? _settings;
+  bool _loading = true;
+  String? _error;
+
+  String get _period => DateFormat('yyyy-MM').format(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final employees = await _api.getEmployees(AppConfig.companyId);
+      final runs = await _api.getPayrollRuns(AppConfig.companyId);
+      final settings =
+          await _api.getPayrollSettings(AppConfig.companyId, DateTime.now().year);
+      if (!mounted) return;
+      setState(() {
+        _employees = employees;
+        _runs = runs;
+        _settings = settings;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'بيانات المرتبات متاحة للمالك والمحاسب فقط، أو تعذر الاتصال.';
+      });
+    }
+  }
+
+  Map<String, dynamic>? get _currentRun {
+    for (final r in _runs) {
+      if (r is Map<String, dynamic> && r['period'] == _period) return r;
+    }
+    return null;
+  }
+
+  Future<void> _openRun(Map<String, dynamic> run) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PayrollRunScreen(runId: run['id'] as int, period: run['period'] as String),
+    ));
+    _load();
+  }
+
+  Future<void> _createRun() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final run = await _api.createPayrollRun(AppConfig.companyId, _period);
+      if (!mounted) return;
+      await _openRun(run);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('تعذر إنشاء الكشف — تأكد إن فيه موظفين نشطين.')));
+    }
+  }
+
+  Future<void> _editEmployee([Map<String, dynamic>? employee]) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => EmployeeSheet(employee: employee),
+    );
+    if (saved == true) _load();
+  }
+
+  Future<void> _openSettings() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => PayrollSettingsSheet(settings: _settings ?? const {}),
+    );
+    if (saved == true) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final run = _currentRun;
+    final unconfirmed = _settings != null && _settings!['confirmed_at'] == null;
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: AppHeader(
+        title: 'الأجور والمرتبات',
+        showBack: true,
+        actions: [
+          IconButton(
+            tooltip: 'معدلات السنة',
+            onPressed: _openSettings,
+            icon: const Icon(Icons.tune_rounded, size: 20),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _editEmployee(),
+        backgroundColor: AppColors.accent,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.person_add_alt_1_rounded),
+        label: const Text('موظف جديد'),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(_error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.muted)),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+                    children: [
+                      if (unconfirmed)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: _Banner(
+                              text: 'المعدلات الافتراضية — راجعها قبل الاعتماد',
+                              tone: PillTone.warn),
+                        ),
+                      _hero(run),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _Stat(
+                              label: 'الموظفون',
+                              value: '${_employees.length}',
+                              icon: Icons.groups_rounded,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _Stat(
+                              label: 'ضريبة الشهر',
+                              value: _money(run?['tax_total'] ?? 0),
+                              icon: Icons.percent_rounded,
+                              hint: run == null ? 'لا يوجد كشف بعد' : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const SectionHeader('الموظفون'),
+                      SectionCard(
+                        child: Column(
+                          children: [
+                            if (_employees.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 14),
+                                child: Text('لا يوجد موظفون بعد — أضف أول موظف.',
+                                    style: TextStyle(color: AppColors.muted)),
+                              ),
+                            for (final e in _employees)
+                              if (e is Map<String, dynamic>)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(e['full_name'] as String? ?? '',
+                                      style: const TextStyle(
+                                          fontSize: 14, fontWeight: FontWeight.w600)),
+                                  subtitle: Text(
+                                      '${e['job_title'] ?? 'بدون مسمى'} · تأميني ${e['insurance_no'] ?? '—'}',
+                                      style: const TextStyle(
+                                          fontSize: 12, color: AppColors.muted)),
+                                  trailing: const Icon(Icons.edit_outlined,
+                                      size: 18, color: AppColors.muted),
+                                  onTap: () => _editEmployee(e),
+                                ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const SectionHeader('كشوف المرتبات'),
+                      for (final r in _runs)
+                        if (r is Map<String, dynamic>)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(AppRadius.card),
+                              onTap: () => _openRun(r),
+                              child: SectionCard(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('كشف ${r['period']}',
+                                              style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w700)),
+                                          const SizedBox(height: 2),
+                                          Text('صافي ${_money(r['net_total'])} ج.م · ${r['lines']} موظف',
+                                              style: const TextStyle(
+                                                  fontSize: 12, color: AppColors.muted)),
+                                        ],
+                                      ),
+                                    ),
+                                    StatusPill(
+                                      (r['status'] as String? ?? 'draft') == 'draft'
+                                          ? 'مسودة'
+                                          : (r['status'] == 'paid' ? 'مدفوع' : 'معتمد'),
+                                      tone: r['status'] == 'draft'
+                                          ? PillTone.warn
+                                          : (r['status'] == 'paid'
+                                              ? PillTone.ok
+                                              : PillTone.neutral),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      if (_runs.isEmpty)
+                        const SectionCard(
+                          child: Text('لا توجد كشوف بعد.',
+                              style: TextStyle(color: AppColors.muted)),
+                        ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: widget.onOpenSection == null
+                            ? null
+                            : () => widget.onOpenSection!('الإقرارات الضريبية'),
+                        icon: const Icon(Icons.description_outlined, size: 18),
+                        label: const Text('إقرار المرتبات (نموذج القطاع الخاص)'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                          foregroundColor: AppColors.accent,
+                          side: const BorderSide(color: AppColors.accent, width: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+    );
+  }
+
+  Widget _hero(Map<String, dynamic>? run) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.accent,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('كشف مرتبات $_period',
+              style: const TextStyle(
+                  fontSize: 13, color: Colors.white70, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(run == null ? 'لم يُنشأ بعد' : 'صافي ${_money(run['net_total'])} ج.م',
+              style: const TextStyle(
+                  fontSize: 22, color: Colors.white, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          if (run == null)
+            OutlinedButton.icon(
+              onPressed: _createRun,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('إنشاء كشف الشهر'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white70),
+              ),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: () => _openRun(run),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: const Text('فتح الكشف'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white70),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value, required this.icon, this.hint});
+  final String label;
+  final String value;
+  final IconData icon;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          IconTile(icon: icon, background: AppColors.accentSoft, color: AppColors.accent, size: 38),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                const SizedBox(height: 2),
+                Text(value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.text)),
+                if (hint != null)
+                  Text(hint!,
+                      style: const TextStyle(fontSize: 10.5, color: AppColors.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.text, required this.tone});
+  final String text;
+  final PillTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (tone) {
+      PillTone.ok => (AppColors.okBg, AppColors.okFg),
+      PillTone.warn => (AppColors.warnBg, AppColors.warnFg),
+      PillTone.neutral => (AppColors.neutralBg, AppColors.neutralFg),
+    };
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.ctl)),
+      child: Text(text,
+          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg)),
+    );
+  }
+}
+
+/// تعريف موظف — الحقول التي يحتاجها إقرار المرتبات + هيكل الأجر الشهري.
+class EmployeeSheet extends StatefulWidget {
+  const EmployeeSheet({super.key, this.employee});
+
+  final Map<String, dynamic>? employee;
+
+  @override
+  State<EmployeeSheet> createState() => _EmployeeSheetState();
+}
+
+class _EmployeeSheetState extends State<EmployeeSheet> {
+  final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  late final TextEditingController _name;
+  late final TextEditingController _code;
+  late final TextEditingController _nationalId;
+  late final TextEditingController _phone;
+  late final TextEditingController _job;
+  late final TextEditingController _insuranceNo;
+  final List<(TextEditingController, TextEditingController)> _components = [];
+  String _nationality = '01';
+  String _treatment = '01';
+  String _uhi = '01';
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.employee ?? const <String, dynamic>{};
+    _name = TextEditingController(text: e['full_name'] as String? ?? '');
+    _code = TextEditingController(text: e['code'] as String? ?? '');
+    _nationalId = TextEditingController(text: e['national_id'] as String? ?? '');
+    _phone = TextEditingController(text: e['phone'] as String? ?? '');
+    _job = TextEditingController(text: e['job_title'] as String? ?? '');
+    _insuranceNo = TextEditingController(text: e['insurance_no'] as String? ?? '');
+    _nationality = e['nationality_code'] as String? ?? '01';
+    _treatment = e['tax_treatment_code'] as String? ?? '01';
+    _uhi = e['uhi_status'] as String? ?? '01';
+    for (final c in (e['components'] as List<dynamic>? ?? const [])) {
+      if (c is Map<String, dynamic>) {
+        _components.add((
+          TextEditingController(text: c['name_ar'] as String? ?? ''),
+          TextEditingController(text: c['amount'] as String? ?? '0'),
+        ));
+      }
+    }
+    if (_components.isEmpty) {
+      _components.add((
+        TextEditingController(text: 'أجر أساسي'),
+        TextEditingController(text: '0'),
+      ));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _components) {
+      c.$1.dispose();
+      c.$2.dispose();
+    }
+    _name.dispose();
+    _code.dispose();
+    _nationalId.dispose();
+    _phone.dispose();
+    _job.dispose();
+    _insuranceNo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('اسم الموظف مطلوب')));
+      return;
+    }
+    final id = _nationalId.text.trim();
+    if (id.isNotEmpty && !(id.length == 14 && int.tryParse(id) != null)) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('الرقم القومي لازم يكون 14 رقمًا')));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _api.saveEmployee(
+        companyId: AppConfig.companyId,
+        employeeId: widget.employee?['id'] as int?,
+        body: {
+          'full_name': name,
+          'code': _code.text.trim(),
+          'nationality_code': _nationality,
+          'national_id': id,
+          'phone': _phone.text.trim(),
+          'job_title': _job.text.trim(),
+          'tax_treatment_code': _treatment,
+          'uhi_status': _uhi,
+          'insurance_no': _insuranceNo.text.trim(),
+          'components': [
+            for (var i = 0; i < _components.length; i++)
+              if (_components[i].$1.text.trim().isNotEmpty)
+                {
+                  'name_ar': _components[i].$1.text.trim(),
+                  'kind': 'earning',
+                  'column_code': i == 0 ? 'AB' : 'AC',
+                  'amount': _components[i].$2.text.trim().isEmpty
+                      ? '0'
+                      : _components[i].$2.text.trim(),
+                  'taxable': true,
+                  'insurable': i == 0,
+                },
+          ],
+        },
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('تعذر حفظ الموظف. راجع البيانات وحاول مرة أخرى.')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.employee == null ? 'موظف جديد' : 'تعديل موظف',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'اسم الموظف'),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _code,
+                    decoration: const InputDecoration(labelText: 'كود الموظف'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _nationalId,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'الرقم القومي (14)'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'الهاتف'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _job,
+                    decoration: const InputDecoration(labelText: 'المسمى الوظيفي'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _insuranceNo,
+              decoration: const InputDecoration(labelText: 'الرقم التأميني'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _nationality,
+              decoration: const InputDecoration(labelText: 'الجنسية ونوع العقد'),
+              items: const [
+                DropdownMenuItem(value: '01', child: Text('01 مصري بعقد')),
+                DropdownMenuItem(value: '02', child: Text('02 أجنبي بعقد')),
+                DropdownMenuItem(value: '03', child: Text('03 مصري بدون عقد')),
+                DropdownMenuItem(value: '04', child: Text('04 أجنبي بدون عقد')),
+                DropdownMenuItem(value: '05', child: Text('05 مصري عمالة يومية')),
+              ],
+              onChanged: (v) => setState(() => _nationality = v ?? '01'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _treatment,
+              decoration: const InputDecoration(labelText: 'معاملة الضريبة'),
+              items: const [
+                DropdownMenuItem(value: '01', child: Text('01 عمالة دائمة')),
+                DropdownMenuItem(value: '02', child: Text('02 ضريبة قطعية 10%')),
+                DropdownMenuItem(value: '03', child: Text('03 منتدبة/معارة')),
+                DropdownMenuItem(value: '04', child: Text('04 ذوو احتياجات خاصة')),
+                DropdownMenuItem(value: '05', child: Text('05 أمراض مزمنة')),
+                DropdownMenuItem(value: '06', child: Text('06 (من دليل المصلحة)')),
+                DropdownMenuItem(value: '07', child: Text('07 (من دليل المصلحة)')),
+                DropdownMenuItem(value: '08', child: Text('08 (من دليل المصلحة)')),
+              ],
+              onChanged: (v) => setState(() => _treatment = v ?? '01'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _uhi,
+              decoration: const InputDecoration(labelText: 'التأمين الصحي الشامل'),
+              items: const [
+                DropdownMenuItem(value: '01', child: Text('01 خاضعة')),
+                DropdownMenuItem(value: '02', child: Text('02 غير خاضعة')),
+              ],
+              onChanged: (v) => setState(() => _uhi = v ?? '01'),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('هيكل الأجر الشهري',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                ),
+                TextButton.icon(
+                  onPressed: () => setState(() => _components.add((
+                        TextEditingController(text: 'بدل'),
+                        TextEditingController(text: '0'),
+                      ))),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('بند'),
+                ),
+              ],
+            ),
+            for (var i = 0; i < _components.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _components[i].$1,
+                        decoration: const InputDecoration(labelText: 'البند'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _components[i].$2,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'المبلغ'),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _components.length == 1
+                          ? null
+                          : () => setState(() {
+                                _components[i].$1.dispose();
+                                _components[i].$2.dispose();
+                                _components.removeAt(i);
+                              }),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            const Text(
+              'الحساب تقريبي لحين اعتماد معدلات السنة من الإعدادات.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            GradientButton(
+              onPressed: _saving ? null : _save,
+              loading: _saving,
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// معدلات السنة: الأجر التأميني، النسب، الإعفاء، الشرائح — قابلة للتعديل
+/// وتُعتمد بزر واحد (حتى ذلك الحين تظهر لافتة «راجع المعدلات»).
+class PayrollSettingsSheet extends StatefulWidget {
+  const PayrollSettingsSheet({super.key, required this.settings});
+  final Map<String, dynamic> settings;
+
+  @override
+  State<PayrollSettingsSheet> createState() => _PayrollSettingsSheetState();
+}
+
+class _PayrollSettingsSheetState extends State<PayrollSettingsSheet> {
+  final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  late final Map<String, TextEditingController> _fields;
+  bool _saving = false;
+
+  static const _labels = <String, String>{
+    'insurable_min': 'الحد الأدنى لأجر التأمين',
+    'insurable_max': 'الحد الأقصى لأجر التأمين',
+    'employee_si_rate': 'نسبة العامل في التأمينات %',
+    'employer_si_rate': 'نسبة صاحب العمل %',
+    'personal_exemption': 'الإعفاء الشخصي السنوي',
+    'flat_tax_rate': 'نسبة الضريبة القطعية %',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _fields = {
+      for (final key in _labels.keys)
+        key: TextEditingController(text: '${widget.settings[key] ?? ''}'),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in _fields.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save({bool confirm = false}) async {
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _api.savePayrollSettings(
+        AppConfig.companyId,
+        DateTime.now().year,
+        {
+          for (final entry in _fields.entries) entry.key: entry.value.text.trim(),
+          if (confirm) 'confirm': true,
+        },
+      );
+      if (mounted) Navigator.of(context).pop(true);
+      messenger.showSnackBar(SnackBar(
+          content: Text(confirm ? 'تم اعتماد معدلات السنة' : 'تم حفظ المعدلات')));
+    } catch (_) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('تعذر حفظ المعدلات. حاول مرة أخرى.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('معدلات ${DateTime.now().year}',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            const Text(
+              'القيم الافتراضية من إعلان التأمينات — راجعها قبل الاعتماد.',
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+            const SizedBox(height: 14),
+            for (final entry in _labels.entries) ...[
+              TextField(
+                controller: _fields[entry.key],
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: entry.value),
+              ),
+              const SizedBox(height: 10),
+            ],
+            GradientButton(
+              onPressed: _saving ? null : () => _save(confirm: true),
+              loading: _saving,
+              child: const Text('اعتماد المعدلات'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// كشف المرتبات: سطر لكل موظف مع كل خطوة، تعديل أيام العمل في المسودة،
+/// ثم اعتماد الكشف (يقيد القيد) وصرف المرتبات.
+class PayrollRunScreen extends StatefulWidget {
+  const PayrollRunScreen({super.key, required this.runId, required this.period});
+  final int runId;
+  final String period;
+
+  @override
+  State<PayrollRunScreen> createState() => _PayrollRunScreenState();
+}
+
+class _PayrollRunScreenState extends State<PayrollRunScreen> {
+  final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  Map<String, dynamic>? _run;
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final run = await _api.getPayrollRun(AppConfig.companyId, widget.runId);
+      if (!mounted) return;
+      setState(() {
+        _run = run;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _approve() async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _api.approvePayrollRun(AppConfig.companyId, widget.runId);
+      messenger.showSnackBar(const SnackBar(content: Text('تم اعتماد الكشف وترحيل القيد')));
+      await _load();
+    } catch (_) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('تعذر اعتماد الكشف. راجع البيانات.')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pay() async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _api.payPayrollRun(AppConfig.companyId, widget.runId);
+      messenger.showSnackBar(const SnackBar(content: Text('تم صرف المرتبات')));
+      await _load();
+    } catch (_) {
+      messenger.showSnackBar(
+          const SnackBar(content: Text('تعذر صرف المرتبات. حاول مرة أخرى.')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editDays(Map<String, dynamic> line) async {
+    final controller = TextEditingController(text: '${line['days_worked'] ?? 30}');
+    final days = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('أيام عمل ${line['employee_name'] ?? ''}'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'عدد الأيام (حتى 30)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(int.tryParse(controller.text.trim())),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (days == null) return;
+    try {
+      await _api.updatePayrollLine(
+        companyId: AppConfig.companyId,
+        runId: widget.runId,
+        lineId: line['id'] as int,
+        body: {'days_worked': days},
+      );
+      await _load();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('تعذر تعديل السطر.')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final run = _run;
+    final status = run?['status'] as String? ?? 'draft';
+    final lines = (run?['lines'] as List<dynamic>?) ?? const [];
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: AppHeader(title: 'كشف مرتبات ${widget.period}', showBack: true),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : run == null
+              ? const Center(child: Text('تعذر تحميل الكشف.'))
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                  children: [
+                    SectionCard(
+                      child: Row(
+                        children: [
+                          Expanded(child: _Cell('الإجمالي', _money(run['gross_total']))),
+                          Expanded(child: _Cell('تأمينات العامل', _money(run['employee_si_total']))),
+                          Expanded(child: _Cell('ضريبة', _money(run['tax_total']))),
+                          Expanded(child: _Cell('الصافي', _money(run['net_total']))),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final line in lines)
+                      if (line is Map<String, dynamic>)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            onTap: status == 'draft' ? () => _editDays(line) : null,
+                            child: SectionCard(
+                              padding: const EdgeInsets.all(13),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(line['employee_name'] as String? ?? '',
+                                            style: const TextStyle(
+                                                fontSize: 14, fontWeight: FontWeight.w700)),
+                                      ),
+                                      Text('${line['days_worked']} يوم',
+                                          style: const TextStyle(
+                                              fontSize: 11.5, color: AppColors.muted)),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Expanded(child: _Cell('إجمالي', _money(line['gross']))),
+                                      Expanded(child: _Cell('تأمينات', _money(line['employee_si']))),
+                                      Expanded(child: _Cell('ضريبة', _money(line['tax']))),
+                                      Expanded(child: _Cell('صافي', _money(line['net_pay']))),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'الحساب تقريبي — الضريبة على أساس سنوي مع الإعفاء الشخصي وشرائح السنة.',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+                    ),
+                    const SizedBox(height: 12),
+                    if (status == 'draft')
+                      GradientButton(
+                        onPressed: _busy ? null : _approve,
+                        loading: _busy,
+                        child: const Text('اعتماد الكشف وترحيل القيد'),
+                      )
+                    else if (status == 'approved')
+                      GradientButton(
+                        onPressed: _busy ? null : _pay,
+                        loading: _busy,
+                        child: const Text('صرف المرتبات'),
+                      )
+                    else
+                      const _Banner(text: 'تم صرف مرتبات هذا الشهر ✓', tone: PillTone.ok),
+                  ],
+                ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  const _Cell(this.label, this.value);
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        const SizedBox(height: 2),
+        Text(value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+      ],
+    );
+  }
+}

@@ -1,0 +1,320 @@
+"""
+Excel export of the four tax returns (FEATURE_TAX_RETURNS_PAYROLL.md §3).
+
+Layout of every generated file — the ETA template convention:
+    row 1 = Arabic headers
+    row 2 = system field codes
+    row 3.. = data (one row per document line / deduction / employee)
+
+The official .xlsx templates were not part of the repository, so the header
+rows come from the mapping tables in `tax_returns.py` (the same codes and
+Arabic labels quoted in the spec). When a template file is dropped into
+`backend/app/report_templates/`, `template_headers()` loads rows 1–2 from it
+and those win — the data mapping stays identical.
+"""
+from __future__ import annotations
+
+import io
+import zipfile
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Optional
+
+from sqlalchemy.orm import Session
+
+from app.models.tax import TaxReturnExport
+from app.accounting.erp_posting import money
+from app.accounting.tax_returns import (
+    PAYROLL_COLUMNS, RETURN_LABELS, WHT41_COLUMNS, VAT_PURCHASES_COLUMNS,
+    VAT_SALES_COLUMNS, TaxReturnError, is_locked, payroll_preview, vat_preview,
+    wht_preview,
+)
+
+TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "report_templates"
+
+TEMPLATE_FILES = {
+    "vat-sales": ("vat_sales_template.xlsx", "مستندات المبيعات"),
+    "vat-purchases": ("vat_purchases_template.xlsx", "Purchase Final"),
+    "wht-41": ("form41_wht_template.xlsx", "Sheet1"),
+    "payroll": ("payroll_private_sector_template.xlsx", "نموذج القطاع الخاص"),
+}
+
+
+class TaxExportError(TaxReturnError):
+    """Export refused (blocking errors or a locked period)."""
+
+
+# ======================================================================
+# Minimal xlsx writer (same dependency-free approach as exports.build_xlsx)
+# ======================================================================
+def _esc(v: Any) -> str:
+    s = "" if v is None else str(v)
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;"))
+
+
+def _col(idx: int) -> str:
+    out = ""
+    idx += 1
+    while idx:
+        idx, rem = divmod(idx - 1, 26)
+        out = chr(65 + rem) + out
+    return out
+
+
+def _sheet_name(name: str) -> str:
+    cleaned = "".join(c for c in name if c not in r"[]:*?/\\")
+    return (cleaned or "ورقة")[:31]
+
+
+def _cell(v: Any, ref: str) -> str:
+    if isinstance(v, Decimal):
+        return f'<c r="{ref}" s="4"><v>{v}</v></c>'
+    if isinstance(v, bool):
+        return f'<c r="{ref}" t="inlineStr" s="2"><is><t>{_esc("نعم" if v else "لا")}</t></is></c>'
+    if isinstance(v, int):
+        return f'<c r="{ref}" s="4"><v>{v}</v></c>'
+    if isinstance(v, date):
+        return f'<c r="{ref}" t="inlineStr" s="2"><is><t>{v.strftime("%d.%m.%Y")}</t></is></c>'
+    return f'<c r="{ref}" t="inlineStr" s="2"><is><t>{_esc(v)}</t></is></c>'
+
+
+STYLES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    '<fills count="3"><fill><patternFill patternType="none"/></fill>'
+    '<fill><patternFill patternType="gray125"/></fill>'
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE3F3EF"/><bgColor indexed="64"/></patternFill></fill></fills>'
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="5">'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1">'
+    '<alignment horizontal="center" vertical="center"/></xf>'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">'
+    '<alignment horizontal="right"/></xf>'
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1">'
+    '<alignment horizontal="right"/></xf>'
+    '</cellXfs>'
+    '</styleSheet>'
+)
+
+
+def build_xlsx(sheet: str, headers_ar: list[str], codes: list[str],
+               rows: list[list[Any]]) -> bytes:
+    """One sheet with the ETA two-row header and the data from row 3."""
+    xml_rows: list[str] = []
+    xml_rows.append('<row r="1">' + "".join(
+        f'<c r="{_col(i)}1" t="inlineStr" s="1"><is><t>{_esc(h)}</t></is></c>'
+        for i, h in enumerate(headers_ar)) + '</row>')
+    xml_rows.append('<row r="2">' + "".join(
+        f'<c r="{_col(i)}2" t="inlineStr" s="1"><is><t>{_esc(c)}</t></is></c>'
+        for i, c in enumerate(codes)) + '</row>')
+    for ri, row in enumerate(rows, start=3):
+        cells = "".join(
+            _cell(v, f"{_col(ci)}{ri}") for ci, v in enumerate(row))
+        xml_rows.append(f'<row r="{ri}">{cells}</row>')
+
+    cols = "".join(
+        f'<col min="{i + 1}" max="{i + 1}" width="{max(12.0, min(40.0, len(_esc(h)) * 1.6 + 6)):.1f}" customWidth="1"/>'
+        for i, h in enumerate(headers_ar))
+
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheetViews><sheetView rightToLeft="1" workbookViewId="0">'
+        '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+        '<sheetFormatPr defaultRowHeight="17"/>'
+        f'<cols>{cols}</cols>'
+        f'<sheetData>{"".join(xml_rows)}</sheetData>'
+        '</worksheet>'
+    )
+    name = _sheet_name(sheet)
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '</Types>'
+    )
+    root_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets><sheet name="{_esc(name)}" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '</Relationships>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types)
+        z.writestr("_rels/.rels", root_rels)
+        z.writestr("xl/workbook.xml", workbook)
+        z.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        z.writestr("xl/styles.xml", STYLES)
+        z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+    return buf.getvalue()
+
+
+# ======================================================================
+# Template headers (when the official files exist)
+# ======================================================================
+def template_headers(return_key: str) -> Optional[tuple[str, list[str], list[str]]]:
+    """(sheet_name, row1, row2) from the official template, or None.
+
+    openpyxl is an optional dependency: the export falls back to the mapping
+    tables when it (or the template file) is missing, so the feature never
+    dead-ends on a missing package.
+    """
+    file_name, sheet = TEMPLATE_FILES[return_key]
+    path = TEMPLATE_DIR / file_name
+    if not path.exists():
+        return None
+    try:
+        import openpyxl  # type: ignore
+    except ImportError:
+        return None
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    ws = wb[sheet] if sheet in wb.sheetnames else wb[wb.sheetnames[0]]
+    row1 = [("" if c is None else str(c)) for c in next(ws.iter_rows(min_row=1, max_row=1, values_only=True))]
+    row2 = [("" if c is None else str(c)) for c in next(ws.iter_rows(min_row=2, max_row=2, values_only=True))]
+    wb.close()
+    return ws.title, row1, row2
+
+
+# ======================================================================
+# Row builders
+# ======================================================================
+def _payroll_rows(db: Session, preview: dict, fill_computed: bool) -> list[list[Any]]:
+    rows: list[list[Any]] = []
+    for entry in preview["rows"]:
+        emp = entry["employee"]
+        line = entry["line"]
+        by_column: dict[str, Decimal] = {}
+        for item in entry["items"]:
+            if item.column_code:
+                by_column[item.column_code] = by_column.get(item.column_code, Decimal("0.00")) + money(item.amount)
+        out: list[Any] = []
+        for _code, _label, key in PAYROLL_COLUMNS:
+            if key is None:
+                out.append("")
+            elif key.startswith("employee."):
+                out.append(getattr(emp, key.split(".", 1)[1], ""))
+            elif key == "line.days_worked":
+                out.append(line.days_worked)
+            elif key == "line.gross":
+                out.append(money(line.gross))
+            elif key.startswith("items."):
+                out.append(money(by_column.get(key.split(".", 1)[1], Decimal("0.00"))))
+            else:
+                out.append("")
+        if fill_computed:
+            # A, X, AZ, BA, BO, BV, CC and the employer shares.
+            def put(code: str, value) -> None:
+                idx = next(i for i, (c, _l, _k) in enumerate(PAYROLL_COLUMNS) if c == code)
+                out[idx] = value
+            put("A", len(rows) + 1)
+            put("X", money(line.insurable_wage))
+            put("AZ", money(line.gross))
+            put("BA", money(line.employee_si))
+            put("BO", money(line.employee_si + line.uhi_employee + line.tax
+                           + line.martyrs_fund + line.other_deductions))
+            put("BV", money(line.tax))
+            put("CC", money(line.net_pay))
+            put("CP", money(line.employer_si))
+            put("CQ", money(line.uhi_employer))
+        rows.append(out)
+    return rows
+
+
+def _wht_rows(preview: dict, fill_computed: bool) -> list[list[Any]]:
+    rows = []
+    for row in preview["rows"]:
+        row = list(row)
+        if not fill_computed:
+            # A, F, G, M, N, O stay empty — the portal fills them.
+            row[0] = ""
+            row[5] = ""
+            row[6] = ""
+            row[12] = ""
+            row[13] = ""
+            row[14] = ""
+        rows.append(row)
+    return rows
+
+
+# ======================================================================
+# Public export
+# ======================================================================
+def preview_for(db: Session, company_id: int, period: str, return_key: str) -> dict:
+    if return_key == "vat-sales":
+        return vat_preview(db, company_id, period, "vat-sales")
+    if return_key == "vat-purchases":
+        return vat_preview(db, company_id, period, "vat-purchases")
+    if return_key == "wht-41":
+        return wht_preview(db, company_id, period)
+    if return_key == "payroll":
+        return payroll_preview(db, company_id, period)
+    raise TaxExportError("نوع إقرار غير معروف.")
+
+
+def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str,
+                      *, fill_computed: bool = False) -> tuple[str, bytes, dict]:
+    """(file_name, xlsx bytes, preview) — refuses blocked or locked returns."""
+    preview = preview_for(db, company_id, period, return_key)
+    if preview["blocking"]:
+        raise TaxExportError(
+            f"في {preview['blocking']} خطأ مانع — صلحه قبل التصدير.")
+    if is_locked(db, company_id, return_key, period):
+        raise TaxExportError("الفترة مقفولة بعد التقديم.")
+
+    columns = preview["columns"]
+    headers_ar = [c["label"] for c in columns]
+    codes = [c["code"] for c in columns]
+    sheet = RETURN_LABELS[return_key]
+
+    if return_key == "payroll":
+        rows = _payroll_rows(db, preview, fill_computed)
+    elif return_key == "wht-41":
+        rows = _wht_rows(preview, fill_computed)
+    else:
+        rows = [list(r) for r in preview["rows"]]
+
+    tpl = template_headers(return_key)
+    if tpl is not None:
+        sheet, tpl_row1, tpl_row2 = tpl
+        n = max(len(rows[0]) if rows else 0, len(codes))
+        headers_ar = (tpl_row1 + [""] * n)[:n]
+        codes = (tpl_row2 + [""] * n)[:n]
+
+    content = build_xlsx(sheet, headers_ar, codes, rows)
+    file_name = f"{return_key}-{period}.xlsx"
+    totals = preview["totals"]
+    record = TaxReturnExport(
+        company_id=company_id, return_key=return_key, period=period,
+        file_name=file_name, row_count=int(totals.get("rows", len(rows))),
+        total_net=money(totals.get("net", totals.get("gross", 0)) or 0),
+        total_tax=money(totals.get("tax", totals.get("withheld", 0)) or 0),
+        fill_computed=fill_computed, content=content,
+    )
+    db.add(record)
+    db.flush()
+    return file_name, content, preview

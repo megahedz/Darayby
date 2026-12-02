@@ -35,6 +35,11 @@ class SalesInvoice(Base, TimestampMixin, CompanyScopedMixin):
     withholding_kind = Column(String(20), nullable=True)      # supply / service / consult
     withholding_rate = Column(Numeric(5, 2), nullable=False, default=0)   # 1 / 3 / 5
     withholding_amount = Column(Numeric(18, 2), nullable=False, default=0)
+    # بيانات الإقرار الضريبي (مستندات المبيعات).
+    tax_doc_type = Column(Integer, nullable=False, default=1)       # 1/2/3/5/6/7/8
+    tax_type = Column(Integer, nullable=False, default=1)           # 1 سلع عامة / 2 سلع جدول
+    schedule_type = Column(Integer, nullable=False, default=0)      # 0/1/2
+    statement_type = Column(Integer, nullable=False, default=3)     # 3/4/5
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_sales_invoice_number_per_company"),
@@ -52,6 +57,12 @@ class SalesInvoiceItem(Base, TimestampMixin):
     unit_price = Column(Numeric(18, 2), nullable=False)
     discount = Column(Numeric(18, 2), nullable=False, default=0)
     line_total = Column(Numeric(18, 2), nullable=False)
+    # حقول الإقرار الضريبي (لا تؤثر على القيد؛ تُغذّي التصدير فقط).
+    product_code = Column(String(50), nullable=True)
+    unit_of_measure = Column(String(30), nullable=True)
+    tax_rate = Column(Numeric(5, 2), nullable=False, default=14)
+    commodity_type_code = Column(String(10), nullable=True)
+    statement_type = Column(Integer, nullable=True)   # 3 سلعة / 4 خدمة / 5 تسويات
 
 
 class PurchaseInvoice(Base, TimestampMixin, CompanyScopedMixin):
@@ -75,6 +86,15 @@ class PurchaseInvoice(Base, TimestampMixin, CompanyScopedMixin):
     # رقم فاتورة المورد الأصلية (اختياري) — يُدخله المستخدم عند تسجيل الشراء
     # لمطابقة فاتورة المورد الورقية في كشف حسابه.
     supplier_invoice_no = Column(String(50), nullable=True)
+    # بيانات الإقرار الضريبي (مستندات المشتريات) — النوع الضريبي دائمًا 1.
+    tax_doc_type = Column(Integer, nullable=False, default=1)       # 1/2/3/4
+    tax_type = Column(Integer, nullable=False, default=1)
+    schedule_type = Column(Integer, nullable=False, default=0)
+    statement_type = Column(Integer, nullable=False, default=1)     # 1/2/5
+    destination = Column(String(20), nullable=False, default="inventory")  # inventory / expense
+    # بيانات نموذج 41 على سند الصرف/الشراء.
+    wht_nature_code = Column(Integer, nullable=True)          # 1..20
+    wht_deduction_type_code = Column(Integer, nullable=True)  # 1..6
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_purchase_invoice_number_per_company"),
@@ -91,6 +111,12 @@ class PurchaseInvoiceItem(Base, TimestampMixin):
     quantity = Column(Numeric(18, 3), nullable=False, default=1)
     unit_cost = Column(Numeric(18, 2), nullable=False)
     line_total = Column(Numeric(18, 2), nullable=False)
+    product_code = Column(String(50), nullable=True)
+    unit_of_measure = Column(String(30), nullable=True)
+    tax_rate = Column(Numeric(5, 2), nullable=False, default=14)
+    commodity_type_code = Column(String(10), nullable=True)
+    statement_type = Column(Integer, nullable=True)
+    discount_amount = Column(Numeric(18, 2), nullable=False, default=0)
 
 
 class PaymentDirection(str, enum.Enum):

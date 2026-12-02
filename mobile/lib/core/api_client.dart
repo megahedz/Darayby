@@ -161,6 +161,9 @@ class ApiClient {
     String? taxId,
     String? notes,
     double openingBalance = 0,
+    String? taxRegNo,
+    String? taxFileNo,
+    String? nationalIdOrPassport,
   }) {
     return _post('/companies/$companyId/customers', {
       'name': name,
@@ -169,6 +172,10 @@ class ApiClient {
       if (country != null && country.isNotEmpty) 'country': country,
       if (taxId != null && taxId.isNotEmpty) 'tax_id': taxId,
       if (notes != null && notes.isNotEmpty) 'notes': notes,
+      if (taxRegNo != null && taxRegNo.isNotEmpty) 'tax_reg_no': taxRegNo,
+      if (taxFileNo != null && taxFileNo.isNotEmpty) 'tax_file_no': taxFileNo,
+      if (nationalIdOrPassport != null && nationalIdOrPassport.isNotEmpty)
+        'national_id_or_passport': nationalIdOrPassport,
       'opening_balance': openingBalance.toString(),
     }, useQueryParams: true);
   }
@@ -273,6 +280,10 @@ class ApiClient {
     String? taxId,
     String? notes,
     double openingBalance = 0,
+    String? taxRegNo,
+    String? taxFileNo,
+    String? nationalIdOrPassport,
+    String? activity,
   }) {
     return _post('/companies/$companyId/suppliers', {
       'name': name,
@@ -281,6 +292,11 @@ class ApiClient {
       if (country != null && country.isNotEmpty) 'country': country,
       if (taxId != null && taxId.isNotEmpty) 'tax_id': taxId,
       if (notes != null && notes.isNotEmpty) 'notes': notes,
+      if (taxRegNo != null && taxRegNo.isNotEmpty) 'tax_reg_no': taxRegNo,
+      if (taxFileNo != null && taxFileNo.isNotEmpty) 'tax_file_no': taxFileNo,
+      if (nationalIdOrPassport != null && nationalIdOrPassport.isNotEmpty)
+        'national_id_or_passport': nationalIdOrPassport,
+      if (activity != null && activity.isNotEmpty) 'activity': activity,
       'opening_balance': openingBalance.toString(),
     }, useQueryParams: true);
   }
@@ -326,6 +342,10 @@ class ApiClient {
     List<Map<String, dynamic>>? items,
     String? withholdingKind,
     double? withholdingRate,
+    int taxDocType = 1,
+    int taxType = 1,
+    int scheduleType = 0,
+    int statementType = 3,
   }) {
     return _post('/companies/$companyId/operations/sale', {
       'amount': amount.toString(),
@@ -337,6 +357,10 @@ class ApiClient {
       if (withholdingKind != null && withholdingKind.isNotEmpty)
         'withholding_kind': withholdingKind,
       if (withholdingRate != null) 'withholding_rate': withholdingRate.toString(),
+      'tax_doc_type': taxDocType.toString(),
+      'tax_type': taxType.toString(),
+      'schedule_type': scheduleType.toString(),
+      'statement_type': statementType.toString(),
     }, useQueryParams: true);
   }
 
@@ -356,6 +380,10 @@ class ApiClient {
     String? withholdingKind,
     double? withholdingRate,
     String? supplierInvoiceNo,
+    int taxDocType = 1,
+    int statementType = 1,
+    int? whtNatureCode,
+    int? whtDeductionTypeCode,
   }) {
     return _post('/companies/$companyId/operations/purchase', {
       'amount': amount.toString(),
@@ -370,6 +398,11 @@ class ApiClient {
       if (withholdingRate != null) 'withholding_rate': withholdingRate.toString(),
       if (supplierInvoiceNo != null && supplierInvoiceNo.trim().isNotEmpty)
         'supplier_invoice_no': supplierInvoiceNo.trim(),
+      'tax_doc_type': taxDocType.toString(),
+      'statement_type': statementType.toString(),
+      if (whtNatureCode != null) 'wht_nature_code': whtNatureCode.toString(),
+      if (whtDeductionTypeCode != null)
+        'wht_deduction_type_code': whtDeductionTypeCode.toString(),
     }, useQueryParams: true);
   }
 
@@ -675,7 +708,128 @@ class ApiClient {
     _checkOk(res);
   }
 
+  // ---------------------------------------------------------------- tax returns (0.9.8)
+  /// حالة الإقرارات الأربعة لشهر معيّن (YYYY-MM).
+  Future<Map<String, dynamic>> getTaxReturns(int companyId, String period) async {
+    return (await _get('/companies/$companyId/tax-returns?period=$period'))
+        as Map<String, dynamic>;
+  }
+
+  /// صفوف الإقرار كما ستُصدَّر + لوحة التحقق + المطابقة مع الدفاتر.
+  Future<Map<String, dynamic>> getTaxReturnPreview(
+      int companyId, String returnKey, String period) async {
+    return (await _get('/companies/$companyId/tax-returns/$returnKey/preview?period=$period'))
+        as Map<String, dynamic>;
+  }
+
+  /// تصدير Excel بنموذج المصلحة (يرفضه السيرفر لو فيه خطأ مانع).
+  Future<BackupFile> exportTaxReturn({
+    required String returnKey,
+    required String period,
+    bool fillComputed = false,
+  }) async {
+    final cid = AppSession.instance.companyId;
+    final res = await _send(() => http.post(
+          Uri.parse('$baseUrl/companies/$cid/tax-returns/$returnKey/export'
+              '?period=$period&fill_computed=$fillComputed'),
+          headers: _headers,
+        ));
+    _checkOk(res);
+    return BackupFile(bytes: res.bodyBytes, fileName: '$returnKey-$period.xlsx');
+  }
+
+  Future<Map<String, dynamic>> submitTaxReturn(String returnKey, String period) {
+    final cid = AppSession.instance.companyId;
+    return _post('/companies/$cid/tax-returns/$returnKey/submit',
+        {'period': period}, useQueryParams: true);
+  }
+
+  Future<Map<String, dynamic>> unlockTaxReturn(String returnKey, String period) {
+    final cid = AppSession.instance.companyId;
+    return _post('/companies/$cid/tax-returns/$returnKey/unlock',
+        {'period': period}, useQueryParams: true);
+  }
+
+  Future<Map<String, dynamic>> getTaxLookups(int companyId) async {
+    return (await _get('/companies/$companyId/tax-lookups')) as Map<String, dynamic>;
+  }
+
+  // ---------------------------------------------------------------- payroll (0.9.8)
+  Future<List<dynamic>> getEmployees(int companyId) async {
+    return (await _get('/companies/$companyId/employees')) as List<dynamic>;
+  }
+
+  Future<Map<String, dynamic>> saveEmployee({
+    required int companyId,
+    int? employeeId,
+    required Map<String, dynamic> body,
+  }) async {
+    final path = employeeId == null
+        ? '/companies/$companyId/employees'
+        : '/companies/$companyId/employees/$employeeId';
+    return _postJson(employeeId == null ? 'POST' : 'PUT', path, body);
+  }
+
+  Future<Map<String, dynamic>> getPayrollSettings(int companyId, int year) async {
+    return (await _get('/companies/$companyId/payroll/settings/$year'))
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> savePayrollSettings(
+      int companyId, int year, Map<String, dynamic> body) async {
+    return _postJson('PUT', '/companies/$companyId/payroll/settings/$year', body);
+  }
+
+  Future<List<dynamic>> getPayrollRuns(int companyId) async {
+    return (await _get('/companies/$companyId/payroll/runs')) as List<dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createPayrollRun(int companyId, String period) {
+    return _post('/companies/$companyId/payroll/runs',
+        {'period': period}, useQueryParams: true);
+  }
+
+  Future<Map<String, dynamic>> getPayrollRun(int companyId, int runId) async {
+    return (await _get('/companies/$companyId/payroll/runs/$runId'))
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updatePayrollLine({
+    required int companyId,
+    required int runId,
+    required int lineId,
+    required Map<String, dynamic> body,
+  }) async {
+    return _postJson(
+        'PUT', '/companies/$companyId/payroll/runs/$runId/lines/$lineId', body);
+  }
+
+  Future<Map<String, dynamic>> approvePayrollRun(int companyId, int runId) {
+    return _post('/companies/$companyId/payroll/runs/$runId/approve', const {},
+        useQueryParams: true);
+  }
+
+  Future<Map<String, dynamic>> payPayrollRun(int companyId, int runId,
+      {String method = 'bank'}) {
+    return _post('/companies/$companyId/payroll/runs/$runId/pay',
+        {'method': method}, useQueryParams: true);
+  }
+
   // ---------------------------------------------------------------- internals
+
+  /// POST/PUT with a JSON body (the payroll and employee endpoints take
+  /// structured payloads, unlike the query-param write endpoints above).
+  Future<Map<String, dynamic>> _postJson(
+      String method, String path, Map<String, dynamic> body) async {
+    final res = await _send(() async {
+      final req = http.Request(method, Uri.parse('$baseUrl$path'));
+      req.headers.addAll({..._headers, 'Content-Type': 'application/json'});
+      req.body = jsonEncode(body);
+      return http.Response.fromStream(await req.send());
+    });
+    _checkOk(res);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
   Future<dynamic> _get(String path, {String? cacheKey}) async {
     try {
       final res = await _send(() => http.get(Uri.parse('$baseUrl$path'), headers: _headers));

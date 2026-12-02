@@ -11,7 +11,7 @@ const RESOURCES = {"assets/assets/fonts/ibm-plex-sans-arabic-semibold.ttf": "81e
 "assets/assets/fonts/cairo-v31-arabic_latin-600.ttf": "1f0fed9315f63bac118280f9980195b1",
 "assets/assets/icon/icon.png": "9befae8b6bb5a2e7b7e67c5a472f5b59",
 "assets/assets/icon/icon_foreground.png": "6b1885bc5af4c5bd78ab7efb13a07f2c",
-"assets/fonts/MaterialIcons-Regular.otf": "32421d9ccd5590d6b0b77cd565a8b1d3",
+"assets/fonts/MaterialIcons-Regular.otf": "9b2ce69b1808d9989d04655137f0de1d",
 "assets/FontManifest.json": "27f09e078a529ab74d4e4d06924db12a",
 "assets/shaders/ink_sparkle.frag": "ecc85a2e95f5e9f53123dcaf8cb9b6ce",
 "assets/AssetManifest.json": "b04617100fabf96fc79fb1cecb228be2",
@@ -19,10 +19,10 @@ const RESOURCES = {"assets/assets/fonts/ibm-plex-sans-arabic-semibold.ttf": "81e
 "assets/AssetManifest.bin.json": "068da69164516d9ff99dcfbc5e6219e3",
 "assets/NOTICES": "f68cdbb273d9d3d1b71e8f874685c75f",
 "assets/AssetManifest.bin": "ac07dba2c67e8458908d775d89b5274f",
-"main.dart.js": "30fc281818671cea6939c627316245f3",
+"main.dart.js": "b12c30fcbd36d953b2109a3f59f01319",
 "index.html": "21e61b1b781dc6ced64a549f30f6ed49",
 "/": "21e61b1b781dc6ced64a549f30f6ed49",
-"version.json": "8d90355d5a5d0e6c5a283f27b18ab58d",
+"version.json": "fc53e097ec6007ab62d25af45aff7a10",
 "icons/Icon-192.png": "ea6cb9c17bd8fa666dc02260f9520684",
 "icons/Icon-maskable-192.png": "aa59906f7e48d86a9ce78a14d7e178f8",
 "icons/Icon-maskable-512.png": "baaf8eae05119763cb9d05a854252f90",
@@ -42,7 +42,7 @@ const RESOURCES = {"assets/assets/fonts/ibm-plex-sans-arabic-semibold.ttf": "81e
 "canvaskit/canvaskit.js.symbols": "58832fbed59e00d2190aa295c4d70360",
 "manifest.json": "c8d7896b02b143830e400595815ce9a7",
 "flutter.js": "888483df48293866f9f41d3d9274a779",
-"flutter_bootstrap.js": "6e83e1ce412e143b7ffe8836af9f2017",
+"flutter_bootstrap.js": "b8ce44ebd1d5cc9348a8b8e5f801b14b",
 "apple-touch-icon.png": "b1ec81b64edfe42c85d331a15ee88d00"};
 // The application shell files that are downloaded before a service worker can
 // start.

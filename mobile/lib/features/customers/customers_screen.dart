@@ -174,6 +174,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   final _addressController = TextEditingController();
   final _countryController = TextEditingController();
   final _taxIdController = TextEditingController();
+  // حقول الإقرارات الضريبية (مستندات المبيعات).
+  final _taxFileController = TextEditingController();
+  final _nationalIdController = TextEditingController();
   final _notesController = TextEditingController();
   final _openingBalanceController = TextEditingController(text: '0');
   bool _saving = false;
@@ -196,6 +199,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         address: _addressController.text.trim(),
         country: _countryController.text.trim(),
         taxId: _taxIdController.text.trim(),
+        taxRegNo: _taxIdController.text.trim(),
+        taxFileNo: _taxFileController.text.trim(),
+        nationalIdOrPassport: _nationalIdController.text.trim(),
         notes: _notesController.text.trim(),
         openingBalance: double.tryParse(_openingBalanceController.text.trim()) ?? 0,
       );
@@ -293,6 +299,23 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               decoration: const InputDecoration(
                 labelText: 'الرقم الضريبي',
                 prefixIcon: Icon(Icons.badge_outlined, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _taxFileController,
+              decoration: const InputDecoration(
+                labelText: 'رقم الملف الضريبي',
+                prefixIcon: Icon(Icons.folder_shared_outlined, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _nationalIdController,
+              decoration: const InputDecoration(
+                labelText: 'الرقم القومي (للأفراد)',
+                helperText: '14 رقمًا — مطلوب لمستهلكي القطاع النهائي',
+                prefixIcon: Icon(Icons.person_pin_outlined, size: 20),
               ),
             ),
             const SizedBox(height: 12),

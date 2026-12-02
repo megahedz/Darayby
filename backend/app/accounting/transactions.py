@@ -73,6 +73,35 @@ def _validate_products(db: Session, company_id: int, items: list[dict],
     return resolved
 
 
+def _apply_tax_fields(invoice, tax: Optional[dict]) -> None:
+    """Copy the ETA declaration fields onto an invoice header (report data only)."""
+    if not tax:
+        return
+    for key in ("tax_doc_type", "tax_type", "schedule_type", "statement_type",
+                "destination", "wht_nature_code", "wht_deduction_type_code"):
+        value = tax.get(key)
+        if value is not None and value != "":
+            setattr(invoice, key, value)
+
+
+def _line_tax_fields(raw: Optional[dict]) -> dict:
+    """Per-line declaration fields (product code, UoM, rate, commodity type…)."""
+    if not raw:
+        return {}
+    out: dict = {}
+    if raw.get("product_code"):
+        out["product_code"] = str(raw["product_code"])[:50]
+    if raw.get("unit_of_measure"):
+        out["unit_of_measure"] = str(raw["unit_of_measure"])[:30]
+    if raw.get("tax_rate") not in (None, ""):
+        out["tax_rate"] = Decimal(str(raw["tax_rate"]))
+    if raw.get("commodity_type_code") not in (None, ""):
+        out["commodity_type_code"] = str(raw["commodity_type_code"])[:10]
+    if raw.get("statement_type") not in (None, ""):
+        out["statement_type"] = int(raw["statement_type"])
+    return out
+
+
 def record_sale(
     db: Session, *, company_id: int, entry_date: date, amount: Decimal,
     is_credit: bool, method: str = "cash", customer_id: Optional[int] = None,
@@ -80,6 +109,7 @@ def record_sale(
     items: Optional[list[dict]] = None,
     withholding_kind: Optional[str] = None,
     withholding_rate: Optional[Decimal] = None,
+    tax: Optional[dict] = None,
 ) -> SalesInvoice:
     """
     One sale = invoice + (optional) invoice items + stock consumption +
@@ -126,15 +156,18 @@ def record_sale(
         withholding_amount=wh_amount,
         status=DocumentStatus.CONFIRMED,
     )
+    _apply_tax_fields(invoice, tax)
     db.add(invoice)
     db.flush()
 
     cogs_amount = Decimal("0")
-    for product, quantity, unit_price, item_desc in resolved_items:
+    for idx, (product, quantity, unit_price, item_desc) in enumerate(resolved_items):
+        raw_item = items[idx] if items and idx < len(items) else None
         db.add(SalesInvoiceItem(
             sales_invoice_id=invoice.id, product_id=product.id if product else None,
             description=item_desc or None, quantity=quantity, unit_price=unit_price,
             line_total=money(quantity * unit_price),
+            **_line_tax_fields(raw_item),
         ))
         # Stock is consumed even when inventory_enabled is off at company level:
         # if the user picked a product, stock correctness is the source of COGS.
@@ -167,6 +200,7 @@ def record_purchase(
     withholding_kind: Optional[str] = None,
     withholding_rate: Optional[Decimal] = None,
     supplier_invoice_no: Optional[str] = None,
+    tax: Optional[dict] = None,
 ) -> PurchaseInvoice:
     """
     No items  → behaves exactly as before: one amount, debited to Inventory
@@ -216,14 +250,19 @@ def record_purchase(
         supplier_invoice_no=supplier_invoice_no.strip()[:50] if supplier_invoice_no and supplier_invoice_no.strip() else None,
         status=DocumentStatus.CONFIRMED,
     )
+    _apply_tax_fields(invoice, tax)
     db.add(invoice)
     db.flush()
 
-    for product, quantity, unit_cost, item_desc in resolved_items:
+    for idx, (product, quantity, unit_cost, item_desc) in enumerate(resolved_items):
+        raw_item = items[idx] if items and idx < len(items) else None
         db.add(PurchaseInvoiceItem(
             purchase_invoice_id=invoice.id, product_id=product.id if product else None,
             description=item_desc or None, quantity=quantity, unit_cost=unit_cost,
             line_total=money(quantity * unit_cost),
+            discount_amount=(money(raw_item["discount_amount"])
+                             if raw_item and raw_item.get("discount_amount") not in (None, "") else Decimal("0.00")),
+            **_line_tax_fields(raw_item),
         ))
         # In catalog_mode or for free-text service lines (product=None) the
         # purchase books straight to COGS — no stock is received.

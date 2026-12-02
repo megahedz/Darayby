@@ -10,5 +10,13 @@ from .documents import (
     ExpenseCategory, Expense,
 )
 from .misc import AuditLog, AppSetting
+from .tax import (
+    VatCommodityCode, VatScheduleGood, WhtTransactionNature, WhtDeductionType,
+    WhtDeduction, TaxReturnExport, TaxPeriodLock,
+)
+from .payroll import (
+    Employee, EmployeeSalaryComponent, PayrollSettings, PayrollTaxBracket,
+    PayrollRun, PayrollLine, PayrollLineItem,
+)
 from .operations import FinancialYear, FixedAsset, BankAccount, CashTransaction, BankTransaction
 from .attachments import Attachment, MAX_ATTACHMENT_BYTES, ALLOWED_CONTENT_TYPES

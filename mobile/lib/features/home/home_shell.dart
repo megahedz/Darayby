@@ -18,6 +18,8 @@ import '../assets/fixed_assets_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 import '../more/more_screen.dart';
+import '../taxes/taxes_screen.dart';
+import '../payroll/payroll_screen.dart';
 import '../operations/new_operation_sheet.dart';
 
 /// الهيكل الرئيسي: شريط سفلي بخمس خانات وزر + كبير في الوسط على الموبايل،
@@ -49,6 +51,8 @@ class HomeShell extends StatefulWidget {
     AppDrawerGroup('الدفاتر والتقارير', [
       ('شجرة الحسابات', Icons.account_tree_rounded),
       ('التقارير', Icons.insights_rounded),
+      ('الإقرارات الضريبية', Icons.percent_rounded),
+      ('الأجور والمرتبات', Icons.badge_rounded),
     ]),
     AppDrawerGroup('النظام', [
       ('الإعدادات', Icons.settings_rounded),
@@ -180,6 +184,10 @@ class _HomeShellState extends State<HomeShell> {
         return const ChartOfAccountsScreen();
       case 'التقارير':
         return const ReportsScreen();
+      case 'الإقرارات الضريبية':
+        return const TaxesScreen();
+      case 'الأجور والمرتبات':
+        return PayrollScreen(onOpenSection: _go);
       case 'الإعدادات':
         return const SettingsScreen();
       case 'المزيد':

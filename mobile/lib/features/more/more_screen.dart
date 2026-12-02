@@ -79,6 +79,8 @@ class MoreScreen extends StatelessWidget {
           _group(context, 'الدفاتر والتقارير', [
             _MoreItem('شجرة الحسابات', Icons.account_tree_rounded, 'شجرة الحسابات'),
             _MoreItem('التقارير والقوائم المالية', Icons.insights_rounded, 'التقارير'),
+            _MoreItem('الإقرارات الضريبية', Icons.percent_rounded, 'الإقرارات الضريبية'),
+            _MoreItem('الأجور والمرتبات', Icons.badge_rounded, 'الأجور والمرتبات'),
           ]),
           const SizedBox(height: 16),
           _group(context, 'النظام', [
@@ -87,7 +89,6 @@ class MoreScreen extends StatelessWidget {
           const SizedBox(height: 16),
           _group(context, 'لاحقًا', [
             _MoreItem('قيود اليومية', Icons.menu_book_rounded, null),
-            _MoreItem('الضرائب (قيمة مضافة، خصم وإضافة)', Icons.percent_rounded, null),
           ]),
           const SizedBox(height: 18),
           OutlinedButton.icon(

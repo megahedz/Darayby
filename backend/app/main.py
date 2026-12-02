@@ -30,6 +30,7 @@ from app.models.base import Base, engine, SessionLocal, IS_POSTGRES, database_di
 from app.models import Company, Customer, Supplier, Product, Account
 from app.models.company import User, CompanyUser
 from app.models.journal import JournalEntry, JournalEntryLine
+from app.models.misc import AuditLog, AppSetting
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
 from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
 from app.schema_upgrade import ensure_schema_columns
@@ -123,6 +124,9 @@ def on_startup():
                 # شجرة ERP (0.9.7): تُضاف/تُكمل لكل شركة — idempotent ولا تلمس
                 # قيودًا ولا تحذف حسابات قديمة عليها حركة.
                 seed_erp_chart(db, cid)
+            # قوائم أكواد هيئة الضرائب (نوع السلعة/نموذج 41) — عامة وidempotent.
+            from app.accounting.tax_returns import seed_lookups
+            seed_lookups(db)
             db.commit()
     except Exception as e:  # pragma: no cover - never block boot on back-fill
         print(f"[startup] account back-fill skipped: {e}")
@@ -147,7 +151,9 @@ def on_startup():
 
 def _friendly_error(e: Exception, db: Session):
     db.rollback()
-    if isinstance(e, AccountingError):
+    from app.accounting.tax_returns import TaxReturnError
+    from app.accounting.payroll import PayrollError
+    if isinstance(e, (AccountingError, TaxReturnError, PayrollError)):
         raise HTTPException(400, str(e))
     raise HTTPException(400, "تعذر تنفيذ العملية. تأكد من صحة البيانات وحاول مرة أخرى.")
 
@@ -573,13 +579,22 @@ def create_customer(
     address: Optional[str] = None, country: Optional[str] = None,
     tax_id: Optional[str] = None, notes: Optional[str] = None,
     opening_balance: Decimal = Decimal("0"),
+    tax_reg_no: Optional[str] = None, tax_file_no: Optional[str] = None,
+    national_id_or_passport: Optional[str] = None,
+    party_type: str = "company", withholding_deducted: bool = False,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
+    # بيانات الإقرارات الضريبية (9 أرقام عند وجودها) — تُتحقق هنا لا في الواجهة.
+    if tax_reg_no and not (len(tax_reg_no.strip()) == 9 and tax_reg_no.strip().isdigit()):
+        raise HTTPException(400, "الرقم الضريبي لازم يكون 9 أرقام.")
     customer = Customer(
         company_id=company_id, name=name, phone=phone,
         address=(address or None), country=(country or None),
         tax_id=(tax_id or None), notes=(notes or None),
-        opening_balance=opening_balance)
+        opening_balance=opening_balance,
+        tax_reg_no=(tax_reg_no or None), tax_file_no=(tax_file_no or None),
+        national_id_or_passport=(national_id_or_passport or None),
+        party_type=party_type, withholding_deducted=withholding_deducted)
     db.add(customer)
     db.commit()
     return {"id": customer.id, "name": customer.name}
@@ -590,7 +605,10 @@ def list_customers(company_id: int, db: Session = Depends(get_db)):
     customers = db.query(Customer).filter(Customer.company_id == company_id).all()
     return [{"id": c.id, "name": c.name, "phone": c.phone,
              "address": c.address, "country": c.country,
-             "tax_id": c.tax_id, "notes": c.notes} for c in customers]
+             "tax_id": c.tax_id, "notes": c.notes,
+             "tax_reg_no": c.tax_reg_no, "tax_file_no": c.tax_file_no,
+             "national_id_or_passport": c.national_id_or_passport,
+             "party_type": c.party_type} for c in customers]
 
 
 @scoped.get("/customers/balances")
@@ -669,13 +687,23 @@ def create_supplier(
     address: Optional[str] = None, country: Optional[str] = None,
     tax_id: Optional[str] = None, notes: Optional[str] = None,
     opening_balance: Decimal = Decimal("0"),
+    tax_reg_no: Optional[str] = None, tax_file_no: Optional[str] = None,
+    national_id_or_passport: Optional[str] = None,
+    party_type: str = "company", withholding_deducted: bool = False,
+    bank_details: Optional[str] = None, activity: Optional[str] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
+    if tax_reg_no and not (len(tax_reg_no.strip()) == 9 and tax_reg_no.strip().isdigit()):
+        raise HTTPException(400, "الرقم الضريبي لازم يكون 9 أرقام.")
     supplier = Supplier(
         company_id=company_id, name=name, phone=phone,
         address=(address or None), country=(country or None),
         tax_id=(tax_id or None), notes=(notes or None),
-        opening_balance=opening_balance)
+        opening_balance=opening_balance,
+        tax_reg_no=(tax_reg_no or None), tax_file_no=(tax_file_no or None),
+        national_id_or_passport=(national_id_or_passport or None),
+        party_type=party_type, withholding_deducted=withholding_deducted,
+        bank_details=(bank_details or None), activity=(activity or None))
     db.add(supplier)
     db.commit()
     return {"id": supplier.id, "name": supplier.name}
@@ -686,7 +714,10 @@ def list_suppliers(company_id: int, db: Session = Depends(get_db)):
     suppliers = db.query(Supplier).filter(Supplier.company_id == company_id).all()
     return [{"id": s.id, "name": s.name, "phone": s.phone,
              "address": s.address, "country": s.country,
-             "tax_id": s.tax_id, "notes": s.notes} for s in suppliers]
+             "tax_id": s.tax_id, "notes": s.notes,
+             "tax_reg_no": s.tax_reg_no, "tax_file_no": s.tax_file_no,
+             "national_id_or_passport": s.national_id_or_passport,
+             "party_type": s.party_type} for s in suppliers]
 
 
 @scoped.get("/suppliers/{supplier_id}/statement")
@@ -816,6 +847,8 @@ def op_sale(
     items_json: Optional[str] = None,
     withholding_kind: Optional[str] = None,
     withholding_rate: Optional[Decimal] = None,
+    tax_doc_type: int = 1, tax_type: int = 1, schedule_type: int = 0,
+    statement_type: int = 3,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """One sale. When product_id+quantity are given, the invoice records the
@@ -835,10 +868,16 @@ def op_sale(
             if unit_price is not None:
                 item["unit_price"] = unit_price
             items = [item]
+        # الفترة المقفولة بعد التقديم لا تُعدل — التصحيح بقيد عكس أو إشعار.
+        from app.accounting.tax_returns import ensure_not_locked
+        ensure_not_locked(db, company_id, date.today().strftime("%Y-%m"))
         invoice = record_sale(db, company_id=company_id, entry_date=date.today(), amount=amount,
                                is_credit=is_credit, method=method, customer_id=customer_id,
                                vat_amount=vat_amount, items=items,
-                               withholding_kind=withholding_kind, withholding_rate=withholding_rate)
+                               withholding_kind=withholding_kind, withholding_rate=withholding_rate,
+                               tax={"tax_doc_type": tax_doc_type, "tax_type": tax_type,
+                                    "schedule_type": schedule_type,
+                                    "statement_type": statement_type})
         db.commit()
         return {"invoice_number": invoice.invoice_number, "invoice_id": invoice.id,
                 "withholding_amount": str(invoice.withholding_amount), "status": "ok"}
@@ -868,6 +907,11 @@ def _parse_items_json(raw: str) -> list[dict]:
                 "quantity": Decimal(str(r["quantity"])),
                 "unit_price": Decimal(str(r["unit_price"])),
             }
+            # حقول الإقرار الضريبي لكل بند (اختيارية — تُغذّي التصدير فقط).
+            for key in ("product_code", "unit_of_measure", "tax_rate",
+                        "commodity_type_code", "statement_type", "discount_amount"):
+                if r.get(key) not in (None, ""):
+                    row[key] = r[key]
             if raw_pid is not None and str(raw_pid).strip() not in ("", "None", "null"):
                 row["product_id"] = int(raw_pid)
                 if desc:
@@ -896,6 +940,9 @@ def op_purchase(
     withholding_kind: Optional[str] = None,
     withholding_rate: Optional[Decimal] = None,
     supplier_invoice_no: Optional[str] = None,
+    tax_doc_type: int = 1, statement_type: int = 1,
+    destination: str = "inventory",
+    wht_nature_code: Optional[int] = None, wht_deduction_type_code: Optional[int] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """One purchase. With product_id+quantity, stock is received at
@@ -915,12 +962,19 @@ def op_purchase(
             goes_to_inventory = True  # a named product physically arrives → inventory
             items = [{"product_id": product_id, "quantity": quantity,
                       "unit_price": (amount / quantity).quantize(Decimal("0.01"))}]
+        from app.accounting.tax_returns import ensure_not_locked
+        ensure_not_locked(db, company_id, date.today().strftime("%Y-%m"))
         invoice = record_purchase(db, company_id=company_id, entry_date=date.today(), amount=amount,
                                    is_credit=is_credit, method=method, supplier_id=supplier_id,
                                    vat_amount=vat_amount, goes_to_inventory=goes_to_inventory,
                                    items=items,
                                    withholding_kind=withholding_kind, withholding_rate=withholding_rate,
-                                   supplier_invoice_no=supplier_invoice_no)
+                                   supplier_invoice_no=supplier_invoice_no,
+                                   tax={"tax_doc_type": tax_doc_type, "tax_type": 1,
+                                        "schedule_type": 0, "statement_type": statement_type,
+                                        "destination": destination,
+                                        "wht_nature_code": wht_nature_code,
+                                        "wht_deduction_type_code": wht_deduction_type_code})
         db.commit()
         return {"invoice_number": invoice.invoice_number, "invoice_id": invoice.id,
                 "withholding_amount": str(invoice.withholding_amount), "status": "ok"}
@@ -1690,6 +1744,661 @@ def restore_company(
             "message": "تمت الاستعادة بنجاح"}
 
 
+
+
+# ======================================================================
+# الإقرارات الضريبية + الأجور والمرتبات (0.9.8)
+# ======================================================================
+def _money_json(value):
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _money_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_money_json(v) for v in value]
+    return value
+
+
+def _employee_payload(emp) -> dict:
+    return {
+        "id": emp.id, "code": emp.code, "full_name": emp.full_name,
+        "nationality_code": emp.nationality_code, "national_id": emp.national_id,
+        "passport_no": emp.passport_no, "new_passport_no": emp.new_passport_no,
+        "phone": emp.phone, "work_permit_status": emp.work_permit_status,
+        "work_permit_no": emp.work_permit_no, "job_title": emp.job_title,
+        "branch_name": emp.branch_name, "tax_treatment_code": emp.tax_treatment_code,
+        "original_employer_tax_reg_no": emp.original_employer_tax_reg_no,
+        "insurance_status_code": emp.insurance_status_code,
+        "insurance_no": emp.insurance_no,
+        "insurance_start_date": emp.insurance_start_date.isoformat() if emp.insurance_start_date else None,
+        "previous_period_instalment": str(emp.previous_period_instalment),
+        "end_of_service_date": emp.end_of_service_date.isoformat() if emp.end_of_service_date else None,
+        "insurance_end_date": emp.insurance_end_date.isoformat() if emp.insurance_end_date else None,
+        "hire_date": emp.hire_date.isoformat() if emp.hire_date else None,
+        "uhi_status": emp.uhi_status, "non_working_wives": emp.non_working_wives,
+        "dependents": emp.dependents, "bank_account": emp.bank_account,
+        "is_active": emp.is_active, "notes": emp.notes,
+        "components": [
+            {"id": c.id, "name_ar": c.name_ar, "kind": c.kind,
+             "column_code": c.column_code, "amount": str(c.amount),
+             "taxable": c.taxable, "insurable": c.insurable}
+            for c in sorted(emp.components, key=lambda c: (c.position, c.id or 0))
+        ],
+    }
+
+
+def _payroll_preview_json(preview: dict) -> dict:
+    out = {k: v for k, v in preview.items() if k != "rows"}
+    rows = []
+    for entry in preview["rows"]:
+        emp, line = entry["employee"], entry["line"]
+        rows.append({
+            "employee_id": emp.id, "employee_name": emp.full_name,
+            "employee_code": emp.code, "line_id": line.id,
+            "days_worked": line.days_worked,
+            "gross": str(line.gross), "insurable_wage": str(line.insurable_wage),
+            "employee_si": str(line.employee_si), "employer_si": str(line.employer_si),
+            "uhi_employee": str(line.uhi_employee), "uhi_employer": str(line.uhi_employer),
+            "taxable": str(line.taxable), "tax": str(line.tax),
+            "martyrs_fund": str(line.martyrs_fund),
+            "other_deductions": str(line.other_deductions),
+            "net_pay": str(line.net_pay),
+            "breakdown": line.breakdown,
+            "items": [
+                {"name_ar": i.name_ar, "kind": i.kind, "column_code": i.column_code,
+                 "amount": str(i.amount), "taxable": i.taxable, "insurable": i.insurable}
+                for i in entry["items"]
+            ],
+        })
+    out["rows"] = rows
+    out["totals"] = _money_json(preview["totals"])
+    return _money_json(out)
+
+
+def _preview_json(preview: dict) -> dict:
+    if preview["return_key"] == "payroll":
+        return _payroll_preview_json(preview)
+    return _money_json(preview)
+
+
+def _require_payroll(membership: CompanyUser) -> None:
+    """Payroll data (salaries, national IDs) is owner + accountant only."""
+    if membership.role not in ("owner", "accountant"):
+        raise HTTPException(403, "بيانات المرتبات متاحة للمالك والمحاسب فقط.")
+
+
+@scoped.get("/tax-returns")
+def tax_returns_list(
+    company_id: int, period: str = Query(...),
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    """حالة الإقرارات الأربعة لشهر معيّن."""
+    from app.accounting.tax_returns import returns_status, TaxReturnError
+    try:
+        return {"period": period, "returns": returns_status(db, company_id, period)}
+    except TaxReturnError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+
+
+@scoped.get("/tax-returns/{return_key}/preview")
+def tax_return_preview(
+    company_id: int, return_key: str, period: str = Query(...),
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    from app.accounting.tax_exports import preview_for
+    if return_key == "payroll":
+        _require_payroll(membership)
+    try:
+        preview = preview_for(db, company_id, period, return_key)
+        db.commit()
+        return _preview_json(preview)
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.post("/tax-returns/{return_key}/export")
+def tax_return_export(
+    company_id: int, return_key: str, period: str = Query(...),
+    fill_computed: bool = False,
+    membership: CompanyUser = Depends(RoleChecker("export")),
+    db: Session = Depends(get_db),
+):
+    """تصدير Excel بنموذج المصلحة — يُرفض لو فيه خطأ مانع أو الفترة مقفولة."""
+    from app.accounting.tax_exports import build_return_xlsx
+    if return_key == "payroll":
+        _require_payroll(membership)
+    try:
+        file_name, content, _preview = build_return_xlsx(
+            db, company_id, period, return_key, fill_computed=fill_computed)
+        db.commit()
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+        )
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.post("/tax-returns/{return_key}/submit")
+def tax_return_submit(
+    company_id: int, return_key: str, period: str = Query(...),
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    """«تم التقديم وقفل الفترة» — يُسجَّل مع من قام به."""
+    from app.accounting.tax_returns import lock_period
+    if membership.role != "owner":
+        raise HTTPException(403, "قفل الفترة يحتاج صلاحية المالك.")
+    if return_key == "payroll":
+        _require_payroll(membership)
+    try:
+        lock = lock_period(db, company_id, return_key, period, membership.user_id)
+        db.add(AuditLog(company_id=company_id, user_id=membership.user_id,
+                        action="tax_return_submit", entity_type="tax_return_lock",
+                        entity_id=lock.id, new_value=f"{return_key}:{period}"))
+        db.commit()
+        return {"status": "ok", "locked": True}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.post("/tax-returns/{return_key}/unlock")
+def tax_return_unlock(
+    company_id: int, return_key: str, period: str = Query(...),
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    """فتح الفترة — للمالك فقط، ويسجّل في سجل التدقيق."""
+    from app.accounting.tax_returns import unlock_period
+    if membership.role != "owner":
+        raise HTTPException(403, "فتح الفترة يحتاج صلاحية المالك.")
+    try:
+        unlock_period(db, company_id, return_key, period, membership.user_id)
+        db.add(AuditLog(company_id=company_id, user_id=membership.user_id,
+                        action="tax_return_unlock", entity_type="tax_return_lock",
+                        new_value=f"{return_key}:{period}"))
+        db.commit()
+        return {"status": "ok", "locked": False}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.get("/tax-lookups")
+def tax_lookups(
+    company_id: int,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    """قوائم الأكواد التي تحتاجها شاشات الإقرارات."""
+    from app.models.tax import (
+        VatCommodityCode, WhtDeductionType, WhtTransactionNature,
+    )
+    from app.accounting.tax_returns import seed_lookups
+    seed_lookups(db)
+    db.commit()
+    return {
+        "commodity_codes": [
+            {"code": c.code, "name_ar": c.name_ar, "applies_to": c.applies_to}
+            for c in db.query(VatCommodityCode).filter(VatCommodityCode.is_active.is_(True))
+            .order_by(VatCommodityCode.code).all()
+        ],
+        "wht_natures": [
+            {"code": n.code, "name_ar": n.name_ar}
+            for n in db.query(WhtTransactionNature).order_by(WhtTransactionNature.code).all()
+        ],
+        "wht_deduction_types": [
+            {"code": t.code, "name_ar": t.name_ar,
+             "default_rate": str(t.default_rate) if t.default_rate is not None else None}
+            for t in db.query(WhtDeductionType).order_by(WhtDeductionType.code).all()
+        ],
+    }
+
+
+@scoped.patch("/wht-deductions/{deduction_id}")
+def update_wht_deduction(
+    company_id: int, deduction_id: int, payload: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    """تعديل أكواد سطر نموذج 41 — فقط قبل تقديم الفترة."""
+    from app.models.tax import WhtDeduction
+    from app.accounting.tax_returns import is_locked
+    row = (
+        db.query(WhtDeduction)
+        .filter(WhtDeduction.id == deduction_id, WhtDeduction.company_id == company_id)
+        .one_or_none()
+    )
+    if row is None:
+        raise HTTPException(404, "السطر غير موجود.")
+    if is_locked(db, company_id, "wht-41", row.period):
+        raise HTTPException(400, "الفترة مقفولة — التصحيح بقيد عكس.")
+    for key in ("transaction_nature_code", "deduction_type_code", "tax_office_name",
+                "tax_office_code", "payee_name", "payee_address"):
+        if key in payload:
+            setattr(row, key, payload[key] if payload[key] != "" else None)
+    db.commit()
+    return {"status": "ok"}
+
+
+# ---------------------------------------------------------------- payroll
+@scoped.get("/payroll/settings/{year}")
+def payroll_settings_get(
+    company_id: int, year: int,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    from app.accounting.payroll import get_settings
+    _require_payroll(membership)
+    s = get_settings(db, company_id, year)
+    db.commit()
+    return {
+        "year": s.year, "insurable_min": str(s.insurable_min),
+        "insurable_max": str(s.insurable_max),
+        "employee_si_rate": str(s.employee_si_rate),
+        "employer_si_rate": str(s.employer_si_rate),
+        "uhi_employee_rate": str(s.uhi_employee_rate),
+        "uhi_employer_rate": str(s.uhi_employer_rate),
+        "personal_exemption": str(s.personal_exemption),
+        "flat_tax_rate": str(s.flat_tax_rate), "stamp_duty": str(s.stamp_duty),
+        "martyrs_rate": str(s.martyrs_rate), "disability_rate": str(s.disability_rate),
+        "max_days": s.max_days,
+        "confirmed_at": s.confirmed_at.isoformat() if s.confirmed_at else None,
+        "brackets": [
+            {"up_to": str(b.up_to) if b.up_to is not None else None, "rate": str(b.rate)}
+            for b in sorted(s.brackets, key=lambda b: (b.position, b.id or 0))
+        ],
+    }
+
+
+@scoped.put("/payroll/settings/{year}")
+def payroll_settings_put(
+    company_id: int, year: int, payload: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("manage_settings")),
+    db: Session = Depends(get_db),
+):
+    """تعديل معدلات السنة — كل قيمة بمصدرها في الواجهة، والقيم غير مُفترضة."""
+    from app.accounting.payroll import get_settings
+    from app.models.payroll import PayrollTaxBracket
+    _require_payroll(membership)
+    s = get_settings(db, company_id, year)
+    numeric = ("insurable_min", "insurable_max", "employee_si_rate", "employer_si_rate",
+               "uhi_employee_rate", "uhi_employer_rate", "personal_exemption",
+               "flat_tax_rate", "stamp_duty", "martyrs_rate", "disability_rate")
+    for key in numeric:
+        if key in payload and payload[key] not in (None, ""):
+            setattr(s, key, Decimal(str(payload[key])))
+    if payload.get("max_days") not in (None, ""):
+        s.max_days = int(payload["max_days"])
+    if isinstance(payload.get("brackets"), list) and payload["brackets"]:
+        db.query(PayrollTaxBracket).filter(PayrollTaxBracket.settings_id == s.id).delete()
+        for i, b in enumerate(payload["brackets"]):
+            up_to = b.get("up_to")
+            db.add(PayrollTaxBracket(
+                settings_id=s.id, position=i,
+                up_to=Decimal(str(up_to)) if up_to not in (None, "") else None,
+                rate=Decimal(str(b.get("rate") or 0)),
+            ))
+    if payload.get("confirm") in (True, "true", 1, "1"):
+        s.confirmed_by = membership.user_id
+        s.confirmed_at = date.today()
+    db.commit()
+    return {"status": "ok"}
+
+
+@scoped.get("/employees")
+def employees_list(
+    company_id: int,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import Employee
+    _require_payroll(membership)
+    rows = (
+        db.query(Employee)
+        .filter(Employee.company_id == company_id)
+        .order_by(Employee.full_name)
+        .all()
+    )
+    return [_employee_payload(e) for e in rows]
+
+
+@scoped.post("/employees")
+def employee_create(
+    company_id: int, payload: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import Employee, EmployeeSalaryComponent
+    _require_payroll(membership)
+    if not str(payload.get("full_name") or "").strip():
+        raise HTTPException(400, "اسم الموظف مطلوب.")
+    national_id = str(payload.get("national_id") or "").strip()
+    nationality = str(payload.get("nationality_code") or "01")
+    if nationality in ("01", "03", "05") and national_id and not (
+            len(national_id) == 14 and national_id.isdigit()):
+        raise HTTPException(400, "الرقم القومي لازم يكون 14 رقمًا.")
+    if nationality in ("02", "04") and not str(payload.get("passport_no") or "").strip():
+        raise HTTPException(400, "رقم الجواز مطلوب لغير المصريين.")
+    emp = Employee(company_id=company_id, full_name=str(payload["full_name"]).strip())
+    _fill_employee(emp, payload)
+    db.add(emp)
+    db.flush()
+    _replace_components(db, emp, payload.get("components") or [])
+    db.commit()
+    return _employee_payload(emp)
+
+
+def _fill_employee(emp, payload: dict) -> None:
+    text_fields = ("code", "nationality_code", "national_id", "passport_no",
+                   "new_passport_no", "phone", "work_permit_status", "work_permit_no",
+                   "job_title", "branch_name", "tax_treatment_code",
+                   "original_employer_tax_reg_no", "insurance_status_code",
+                   "insurance_no", "uhi_status", "bank_account", "notes")
+    for key in text_fields:
+        if key in payload:
+            value = payload[key]
+            setattr(emp, key, str(value).strip() if value not in (None, "") else None)
+    date_fields = ("insurance_start_date", "end_of_service_date", "insurance_end_date", "hire_date")
+    for key in date_fields:
+        if key in payload:
+            value = payload[key]
+            setattr(emp, key, date.fromisoformat(value) if value else None)
+    if "previous_period_instalment" in payload and payload["previous_period_instalment"] not in (None, ""):
+        emp.previous_period_instalment = Decimal(str(payload["previous_period_instalment"]))
+    for key in ("non_working_wives", "dependents"):
+        if payload.get(key) not in (None, ""):
+            setattr(emp, key, int(payload[key]))
+    if "is_active" in payload:
+        emp.is_active = bool(payload["is_active"])
+
+
+def _replace_components(db: Session, emp, components: list) -> None:
+    from app.models.payroll import EmployeeSalaryComponent
+    emp.components.clear()
+    db.flush()
+    for i, c in enumerate(components):
+        if not str(c.get("name_ar") or "").strip():
+            continue
+        db.add(EmployeeSalaryComponent(
+            employee_id=emp.id, name_ar=str(c["name_ar"]).strip(),
+            kind=c.get("kind") or "earning", column_code=c.get("column_code"),
+            amount=Decimal(str(c.get("amount") or 0)),
+            taxable=bool(c.get("taxable", True)), insurable=bool(c.get("insurable", True)),
+            position=i,
+        ))
+    db.flush()
+
+
+@scoped.put("/employees/{employee_id}")
+def employee_update(
+    company_id: int, employee_id: int, payload: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import Employee
+    _require_payroll(membership)
+    emp = (
+        db.query(Employee)
+        .filter(Employee.id == employee_id, Employee.company_id == company_id)
+        .one_or_none()
+    )
+    if emp is None:
+        raise HTTPException(404, "الموظف غير موجود.")
+    if payload.get("full_name"):
+        emp.full_name = str(payload["full_name"]).strip()
+    _fill_employee(emp, payload)
+    if "components" in payload:
+        _replace_components(db, emp, payload["components"] or [])
+    db.commit()
+    return _employee_payload(emp)
+
+
+@scoped.delete("/employees/{employee_id}")
+def employee_delete(
+    company_id: int, employee_id: int,
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import Employee
+    _require_payroll(membership)
+    emp = (
+        db.query(Employee)
+        .filter(Employee.id == employee_id, Employee.company_id == company_id)
+        .one_or_none()
+    )
+    if emp is None:
+        raise HTTPException(404, "الموظف غير موجود.")
+    emp.is_active = False
+    db.commit()
+    return {"status": "ok"}
+
+
+@scoped.get("/payroll/runs")
+def payroll_runs_list(
+    company_id: int,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import PayrollRun
+    _require_payroll(membership)
+    rows = (
+        db.query(PayrollRun)
+        .filter(PayrollRun.company_id == company_id)
+        .order_by(PayrollRun.period.desc())
+        .all()
+    )
+    return [
+        {"id": r.id, "period": r.period, "status": r.status,
+         "gross_total": str(r.gross_total), "net_total": str(r.net_total),
+         "tax_total": str(r.tax_total), "lines": len(r.lines)}
+        for r in rows
+    ]
+
+
+@scoped.post("/payroll/runs")
+def payroll_run_create(
+    company_id: int, period: str = Query(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    from app.accounting.payroll import create_run
+    _require_payroll(membership)
+    try:
+        run = create_run(db, company_id, period)
+        db.commit()
+        return {"id": run.id, "period": run.period, "status": run.status}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.get("/payroll/runs/{run_id}")
+def payroll_run_get(
+    company_id: int, run_id: int,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import PayrollLine, PayrollRun
+    _require_payroll(membership)
+    run = (
+        db.query(PayrollRun)
+        .filter(PayrollRun.id == run_id, PayrollRun.company_id == company_id)
+        .one_or_none()
+    )
+    if run is None:
+        raise HTTPException(404, "الكشف غير موجود.")
+    from app.models.payroll import Employee
+    employees = {
+        e.id: e for e in db.query(Employee).filter(Employee.company_id == company_id).all()
+    }
+    lines = []
+    for line in sorted(run.lines, key=lambda l: l.id):
+        emp = employees.get(line.employee_id)
+        lines.append({
+            "id": line.id, "employee_id": line.employee_id,
+            "employee_name": emp.full_name if emp else "",
+            "days_worked": line.days_worked,
+            "gross": str(line.gross), "insurable_wage": str(line.insurable_wage),
+            "employee_si": str(line.employee_si), "employer_si": str(line.employer_si),
+            "uhi_employee": str(line.uhi_employee), "uhi_employer": str(line.uhi_employer),
+            "taxable": str(line.taxable), "tax": str(line.tax),
+            "martyrs_fund": str(line.martyrs_fund),
+            "other_deductions": str(line.other_deductions), "net_pay": str(line.net_pay),
+            "breakdown": line.breakdown,
+            "items": [
+                {"name_ar": i.name_ar, "kind": i.kind, "column_code": i.column_code,
+                 "amount": str(i.amount), "taxable": i.taxable, "insurable": i.insurable}
+                for i in sorted(line.items, key=lambda i: i.id)
+            ],
+        })
+    return {
+        "id": run.id, "period": run.period, "status": run.status,
+        "gross_total": str(run.gross_total), "net_total": str(run.net_total),
+        "tax_total": str(run.tax_total),
+        "employee_si_total": str(run.employee_si_total),
+        "employer_si_total": str(run.employer_si_total),
+        "journal_entry_id": run.journal_entry_id, "lines": lines,
+    }
+
+
+@scoped.put("/payroll/runs/{run_id}/lines/{line_id}")
+def payroll_line_update(
+    company_id: int, run_id: int, line_id: int, payload: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    """تعديل أيام العمل/بنود سطر قبل الاعتماد — إعادة الحساب فورًا."""
+    from app.models.payroll import PayrollLine, PayrollLineItem, PayrollRun
+    from app.accounting.payroll import recalc_line
+    _require_payroll(membership)
+    run = (
+        db.query(PayrollRun)
+        .filter(PayrollRun.id == run_id, PayrollRun.company_id == company_id)
+        .one_or_none()
+    )
+    if run is None:
+        raise HTTPException(404, "الكشف غير موجود.")
+    line = (
+        db.query(PayrollLine)
+        .filter(PayrollLine.id == line_id, PayrollLine.run_id == run.id)
+        .one_or_none()
+    )
+    if line is None:
+        raise HTTPException(404, "السطر غير موجود.")
+    try:
+        if payload.get("days_worked") not in (None, ""):
+            line.days_worked = int(payload["days_worked"])
+        if isinstance(payload.get("items"), list):
+            db.query(PayrollLineItem).filter(PayrollLineItem.line_id == line.id).delete()
+            for item in payload["items"]:
+                db.add(PayrollLineItem(
+                    line_id=line.id, name_ar=str(item.get("name_ar") or "بند"),
+                    kind=item.get("kind") or "earning",
+                    column_code=item.get("column_code"),
+                    amount=Decimal(str(item.get("amount") or 0)),
+                    taxable=bool(item.get("taxable", True)),
+                    insurable=bool(item.get("insurable", True)),
+                ))
+            db.flush()
+        db.refresh(line)
+        recalc_line(db, line)
+        db.commit()
+        return {"status": "ok", "net_pay": str(line.net_pay)}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.post("/payroll/runs/{run_id}/approve")
+def payroll_run_approve(
+    company_id: int, run_id: int,
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import PayrollRun
+    from app.accounting.payroll import approve_run
+    _require_payroll(membership)
+    run = (
+        db.query(PayrollRun)
+        .filter(PayrollRun.id == run_id, PayrollRun.company_id == company_id)
+        .one_or_none()
+    )
+    if run is None:
+        raise HTTPException(404, "الكشف غير موجود.")
+    try:
+        approve_run(db, run, membership.user_id)
+        db.commit()
+        return {"status": run.status, "journal_entry_id": run.journal_entry_id}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.post("/payroll/runs/{run_id}/pay")
+def payroll_run_pay(
+    company_id: int, run_id: int, method: str = "bank",
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import PayrollRun
+    from app.accounting.payroll import pay_run
+    _require_payroll(membership)
+    run = (
+        db.query(PayrollRun)
+        .filter(PayrollRun.id == run_id, PayrollRun.company_id == company_id)
+        .one_or_none()
+    )
+    if run is None:
+        raise HTTPException(404, "الكشف غير موجود.")
+    try:
+        pay_run(db, run, method=method)
+        db.commit()
+        return {"status": run.status}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.get("/payroll/runs/{run_id}/payslip/{employee_id}")
+def payroll_payslip(
+    company_id: int, run_id: int, employee_id: int,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    from app.models.payroll import Employee, PayrollLine, PayrollRun
+    _require_payroll(membership)
+    run = (
+        db.query(PayrollRun)
+        .filter(PayrollRun.id == run_id, PayrollRun.company_id == company_id)
+        .one_or_none()
+    )
+    if run is None:
+        raise HTTPException(404, "الكشف غير موجود.")
+    line = (
+        db.query(PayrollLine)
+        .filter(PayrollLine.run_id == run.id, PayrollLine.employee_id == employee_id)
+        .one_or_none()
+    )
+    if line is None:
+        raise HTTPException(404, "لا يوجد سطر للموظف في هذا الكشف.")
+    emp = db.get(Employee, employee_id)
+    return {
+        "period": run.period, "status": run.status,
+        "employee": _employee_payload(emp), "line": {
+            "days_worked": line.days_worked, "gross": str(line.gross),
+            "insurable_wage": str(line.insurable_wage),
+            "employee_si": str(line.employee_si), "employer_si": str(line.employer_si),
+            "uhi_employee": str(line.uhi_employee), "taxable": str(line.taxable),
+            "tax": str(line.tax),
+            "martyrs_fund": str(line.martyrs_fund),
+            "other_deductions": str(line.other_deductions),
+            "net_pay": str(line.net_pay), "breakdown": line.breakdown,
+        },
+        "items": [
+            {"name_ar": i.name_ar, "kind": i.kind, "amount": str(i.amount)}
+            for i in sorted(line.items, key=lambda i: i.id)
+        ],
+    }
 
 
 app.include_router(auth_router)

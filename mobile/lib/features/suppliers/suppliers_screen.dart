@@ -173,6 +173,8 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
   final _addressController = TextEditingController();
   final _countryController = TextEditingController();
   final _taxIdController = TextEditingController();
+  final _taxFileController = TextEditingController();
+  final _nationalIdController = TextEditingController();
   final _notesController = TextEditingController();
   final _openingBalanceController = TextEditingController(text: '0');
   bool _saving = false;
@@ -196,6 +198,9 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
         address: _addressController.text.trim(),
         country: _countryController.text.trim(),
         taxId: _taxIdController.text.trim(),
+        taxRegNo: _taxIdController.text.trim(),
+        taxFileNo: _taxFileController.text.trim(),
+        nationalIdOrPassport: _nationalIdController.text.trim(),
         notes: _notesController.text.trim(),
         openingBalance: double.tryParse(_openingBalanceController.text.trim()) ?? 0,
       );
@@ -291,6 +296,22 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
               decoration: const InputDecoration(
                 labelText: 'الرقم الضريبي',
                 prefixIcon: Icon(Icons.badge_outlined, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _taxFileController,
+              decoration: const InputDecoration(
+                labelText: 'رقم الملف الضريبي',
+                prefixIcon: Icon(Icons.folder_shared_outlined, size: 20),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _nationalIdController,
+              decoration: const InputDecoration(
+                labelText: 'الرقم القومي (للأفراد)',
+                prefixIcon: Icon(Icons.person_pin_outlined, size: 20),
               ),
             ),
             const SizedBox(height: 12),

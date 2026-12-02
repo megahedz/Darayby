@@ -38,7 +38,7 @@ def company(db):
 
 def test_list_accounts_returns_the_whole_tree_with_roles(db, company):
     rows = list_accounts(company.id, db)
-    assert len(rows) == 202
+    assert len(rows) == 206
     by_code = {r["code"]: r for r in rows}
     cash = by_code["111010"]
     assert cash["system_role"] == "CASH"

@@ -61,6 +61,11 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   bool _isCredit = false;
   String _method = 'cash';
   double _vatRate = 0;
+  // بيانات الإقرار الضريبي (مستندات المبيعات) — تُغذّي تصدير Excel فقط.
+  int _taxDocType = 1;
+  int _taxType = 1;
+  int _scheduleType = 0;
+  int _statementType = 3;
   final List<_InvoiceItem> _items = [_InvoiceItem()];
   double _paid = 0;
   bool _saving = false;
@@ -165,6 +170,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 'quantity': i.quantity,
                 'unit_price': i.effectivePrice,
                 if (i.description.trim().isNotEmpty) 'description': i.description.trim(),
+                // نوع السلعة الافتراضي «3 سلع» — يُعدَّل من دليل المصلحة لاحقًا.
+                'commodity_type_code': '3',
+                'statement_type': _statementType,
+                'tax_rate': _vatRate,
               })
           .toList();
       final res = await _api.postSale(
@@ -177,6 +186,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         items: items.isEmpty ? null : items,
         withholdingKind: _withholdingKind,
         withholdingRate: _withholdingKind == null ? null : _whRates[_withholdingKind!],
+        taxDocType: _taxDocType,
+        taxType: _taxType,
+        scheduleType: _scheduleType,
+        statementType: _statementType,
       );
       final num = res['invoice_number'];
       final invoiceId = res['invoice_id'] as int?;
@@ -194,6 +207,98 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _taxDeclarationCard() {
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('بيانات الإقرار الضريبي',
+              style: TextStyle(
+                  fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _LabeledField(
+                  label: 'نوع المستند',
+                  child: DropdownButton<int>(
+                    value: _taxDocType,
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('فاتورة', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 2, child: Text('إشعار إضافة', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 3, child: Text('إشعار خصم', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 5, child: Text('مستهلك نهائي محلي', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 6, child: Text('جهة حكومية', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 7, child: Text('مستهلك أجنبي فرد', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 8, child: Text('مستهلك أجنبي اعتباري', style: TextStyle(fontSize: 12.5))),
+                    ],
+                    onChanged: (v) => setState(() => _taxDocType = v ?? 1),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _LabeledField(
+                  label: 'نوع البيان',
+                  child: DropdownButton<int>(
+                    value: _statementType,
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 3, child: Text('سلعة', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 4, child: Text('خدمة', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 5, child: Text('تسويات', style: TextStyle(fontSize: 12.5))),
+                    ],
+                    onChanged: (v) => setState(() => _statementType = v ?? 3),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _LabeledField(
+                  label: 'نوع الضريبة',
+                  child: DropdownButton<int>(
+                    value: _taxType,
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('سلع عامة', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 2, child: Text('سلع جدول', style: TextStyle(fontSize: 12.5))),
+                    ],
+                    onChanged: (v) => setState(() => _taxType = v ?? 1),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _LabeledField(
+                  label: 'نوع الجدول',
+                  child: DropdownButton<int>(
+                    value: _scheduleType,
+                    isExpanded: true,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('لا يوجد', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 1, child: Text('جدول أول', style: TextStyle(fontSize: 12.5))),
+                      DropdownMenuItem(value: 2, child: Text('جدول ثان', style: TextStyle(fontSize: 12.5))),
+                    ],
+                    onChanged: (v) => setState(() => _scheduleType = v ?? 0),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   void _toast(String msg) {
@@ -401,6 +506,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 14),
+          _taxDeclarationCard(),
           const SizedBox(height: 14),
 
           // ===== الإجماليات =====

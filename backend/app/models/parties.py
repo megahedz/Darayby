@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, Text
+from sqlalchemy import Column, Integer, String, Numeric, Text, Boolean
 from .base import Base, TimestampMixin, CompanyScopedMixin
 
 
@@ -11,8 +11,16 @@ class Customer(Base, TimestampMixin, CompanyScopedMixin):
     address = Column(String(255), nullable=True)
     country = Column(String(80), nullable=True)
     tax_id = Column(String(50), nullable=True)
+    # بيانات الإقرارات الضريبية (نموذج مستندات المبيعات).
+    tax_reg_no = Column(String(20), nullable=True)          # 9 digits when present
+    tax_file_no = Column(String(30), nullable=True)         # رقم الملف الضريبي
+    national_id_or_passport = Column(String(30), nullable=True)
+    is_foreign = Column(Boolean, nullable=False, default=False)
     opening_balance = Column(Numeric(18, 2), nullable=False, default=0)  # what they owed before day 1
     credit_limit = Column(Numeric(18, 2), nullable=True)
+    payment_term_days = Column(Integer, nullable=True)
+    party_type = Column(String(10), nullable=False, default="company")  # company / individual
+    withholding_deducted = Column(Boolean, nullable=False, default=False)  # يخصم خصم وإضافة
     notes = Column(Text, nullable=True)
 
 
@@ -25,5 +33,14 @@ class Supplier(Base, TimestampMixin, CompanyScopedMixin):
     address = Column(String(255), nullable=True)
     country = Column(String(80), nullable=True)
     tax_id = Column(String(50), nullable=True)
+    tax_reg_no = Column(String(20), nullable=True)
+    tax_file_no = Column(String(30), nullable=True)
+    national_id_or_passport = Column(String(30), nullable=True)
+    is_foreign = Column(Boolean, nullable=False, default=False)
     opening_balance = Column(Numeric(18, 2), nullable=False, default=0)
+    payment_term_days = Column(Integer, nullable=True)
+    party_type = Column(String(10), nullable=False, default="company")
+    withholding_deducted = Column(Boolean, nullable=False, default=False)  # نخصم منه خصم وإضافة
+    bank_details = Column(String(255), nullable=True)
+    activity = Column(String(150), nullable=True)   # نشاط المورد
     notes = Column(Text, nullable=True)

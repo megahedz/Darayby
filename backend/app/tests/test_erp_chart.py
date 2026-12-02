@@ -58,15 +58,15 @@ def _chart(db, company_id):
 # ----------------------------------------------------------------------
 # Seeding + structure
 # ----------------------------------------------------------------------
-def test_chart_has_202_accounts_and_is_valid(db, company):
+def test_chart_has_206_accounts_and_is_valid(db, company):
     accounts = _chart(db, company.id)
-    assert len(ERP_ACCOUNTS) == 202
-    assert len(accounts) == 202
+    assert len(ERP_ACCOUNTS) == 206
+    assert len(accounts) == 206
     assert chart_problems(db, company.id) == []
 
     # codes unique, every parent exists, headers have no role/subledger
     codes = {a.code for a in accounts.values()}
-    assert len(codes) == 202
+    assert len(codes) == 206
     for row in ERP_ACCOUNTS:
         if row.parent_code:
             assert row.parent_code in codes, row.code
