@@ -27,8 +27,9 @@ from app.models.operations import (
 )
 
 from app.models.base import Base, engine, SessionLocal, IS_POSTGRES, database_diagnostics
-from app.models import Company, Customer, Supplier, Product
+from app.models import Company, Customer, Supplier, Product, Account
 from app.models.company import User, CompanyUser
+from app.models.journal import JournalEntry, JournalEntryLine
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
 from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
 from app.schema_upgrade import ensure_schema_columns
@@ -407,7 +408,162 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
         "المصروفات": str(pl_period["operating_expenses"]), "صافي_الربح": str(pl_period["net_profit"]),
         "العملة": "ج.م",
         "مبيعات_آخر_6أشهر": monthly_sales_series(db, company_id, months=6),
+        "الضريبة_المستحقة": str(_vat_due(db, company_id)),
+        "آخر_العمليات": _recent_entries(db, company_id),
     }
+
+
+def _vat_due(db: Session, company_id: int) -> Decimal:
+    """صافي ض.ق.م المستحق: مخرجات ناقص مدخلات، من الشجرة القديمة والجديدة.
+
+    الشركات التي بدأت على الشجرة القديمة (4 أرقام) قيودها هناك، والجديدة
+    (6 أرقام) في حسابات الأدوار — نجمع الاثنين كي لا يظهر الرقم صفرًا بعد
+    الترحيل التدريجي.
+    """
+    total = (
+        party_ledger_balance(db, company_id, SystemAccountCode.OUTPUT_VAT_PAYABLE.value)
+        - party_ledger_balance(db, company_id, SystemAccountCode.INPUT_VAT_RECEIVABLE.value)
+    )
+    try:
+        from app.accounting.erp_reports import vat_summary
+        total += vat_summary(db, company_id)["net_vat_due"]
+    except Exception:
+        # شركة لم تُزرع لها شجرة الأدوار بعد — الرقم القديم يكفي.
+        pass
+    return total
+
+
+_RECENT_KIND_LABELS = {
+    "sale": "بيع", "purchase": "شراء", "customer_payment": "قبض",
+    "supplier_payment": "دفع", "expense": "مصروف", "capital": "رأس مال",
+    "owner_withdrawal": "سحب شخصي", "transfer": "تحويل",
+    "depreciation": "إهلاك", "opening_balance": "أرصدة افتتاحية",
+    "vat_settlement": "تسوية ض.ق.م",
+}
+
+
+def _recent_entries(db: Session, company_id: int, limit: int = 5) -> list[dict]:
+    """آخر القيود اليومية للعرض في الرئيسية — التاريخ والبيان والمبلغ والنوع."""
+    entries = (
+        db.query(JournalEntry)
+        .filter(JournalEntry.company_id == company_id)
+        .order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
+        .limit(limit).all()
+    )
+    return [{
+        "id": e.id, "date": e.entry_date.isoformat(),
+        "description": e.description,
+        "amount": str(sum((line.debit for line in e.lines), Decimal("0.00"))),
+        "kind": e.reference_type,
+        "kind_label": _RECENT_KIND_LABELS.get(e.reference_type, "قيد"),
+        "status": "مرحّل",
+    } for e in entries]
+
+
+# ---------------------------------------------------------------- chart of accounts
+@scoped.get("/accounts")
+def list_accounts(company_id: int, db: Session = Depends(get_db)):
+    """شجرة الحسابات كاملة بالترتيب الشجري وبيانات الأدوار والترحيل.
+
+    الواجهة تعرضها كشجرة (level) وتُظهر: رئيسي / يقبل الترحيل / من دفتر
+    العملاء — والأرصدة من نفس مصدر التقارير (account_totals).
+    """
+    from app.models.accounts import AccountType
+    from app.accounting.erp_reports import account_totals
+
+    accounts = (
+        db.query(Account)
+        .filter(Account.company_id == company_id)
+        .order_by(Account.code).all()
+    )
+    balances = {r["account_id"]: r["balance"] for r in account_totals(db, company_id)}
+    codes = {a.id: a.code for a in accounts}
+    types = {t.id: t.code for t in db.query(AccountType).all()}
+    return [{
+        "id": a.id, "code": a.code, "name_ar": a.name_ar, "name_en": a.name_en,
+        "parent_code": codes.get(a.parent_id), "level": a.level or 1,
+        "normal_balance": a.normal_balance, "is_contra": bool(a.is_contra),
+        "statement": a.statement, "is_postable": bool(a.is_postable),
+        "subledger": a.subledger or "NONE",
+        "allow_manual_posting": bool(a.allow_manual_posting),
+        "system_role": a.system_role, "tax_deductible": a.tax_deductible,
+        "account_type": types.get(a.account_type_id),
+        "balance": str(balances.get(a.id, Decimal("0.00"))),
+    } for a in accounts]
+
+
+# ---------------------------------------------------------------- opening balances
+@scoped.post("/opening-balances")
+def post_opening_balances(
+    company_id: int,
+    cash: Decimal = Decimal("0"), bank: Decimal = Decimal("0"),
+    customers: Decimal = Decimal("0"), inventory: Decimal = Decimal("0"),
+    fixed_assets: Decimal = Decimal("0"), suppliers: Decimal = Decimal("0"),
+    capital: Decimal = Decimal("0"),
+    fixed_assets_account: Optional[str] = None,
+    entry_date: Optional[date] = None,
+    record: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """قيْد واحد للأرصدة الافتتاحية عند بداية العمل على البرنامج.
+
+    لا يُعاد ترحيل قيود قديمة ولا تُفتح الأرصدة مرتين: القيد يُرفض لو كان
+    مسجلًا بالفعل (التعديل لاحقًا يكون بقيد عكس، لا بحذف).
+    """
+    from app.accounting.erp_posting import ErpLine, ErpPostingError, opening_balance
+
+    existing = db.query(JournalEntry).filter(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "opening_balance",
+    ).first()
+    if existing is not None:
+        raise HTTPException(400, "الأرصدة الافتتاحية مسجلة بالفعل. أي تعديل بعد الترحيل يكون بقيد عكس.")
+
+    def amount(value: Decimal, label: str) -> Decimal:
+        if value < 0:
+            raise HTTPException(400, f"{label}: الأرصدة الافتتاحية لا تكون سالبة.")
+        return value.quantize(Decimal("0.01"))
+
+    cash = amount(cash, "الخزينة")
+    bank = amount(bank, "البنك")
+    customers = amount(customers, "العملاء")
+    inventory = amount(inventory, "المخزون")
+    fixed_assets = amount(fixed_assets, "الأصول الثابتة")
+    suppliers = amount(suppliers, "الموردون")
+    capital = amount(capital, "رأس المال")
+    entry_date = entry_date or date.today()
+    fixed_assets_account = (fixed_assets_account or "").strip()
+
+    lines: list[ErpLine] = []
+    if cash: lines.append(ErpLine(role="CASH", debit=cash))
+    if bank: lines.append(ErpLine(role="BANK", debit=bank))
+    if customers: lines.append(ErpLine(role="AR_CONTROL", debit=customers))
+    if inventory: lines.append(ErpLine(role="INVENTORY", debit=inventory))
+    if fixed_assets:
+        if not fixed_assets_account:
+            raise HTTPException(400, "اختر حساب الأصول الثابتة (صافي) قبل الحفظ.")
+        lines.append(ErpLine(code=fixed_assets_account, debit=fixed_assets))
+    if suppliers: lines.append(ErpLine(role="AP_CONTROL", credit=suppliers))
+    if capital: lines.append(ErpLine(role="OWNER_CAPITAL", credit=capital))
+
+    debit_total = sum((l.debit for l in lines), Decimal("0.00"))
+    credit_total = sum((l.credit for l in lines), Decimal("0.00"))
+    if debit_total != credit_total:
+        difference = debit_total - credit_total
+        raise HTTPException(
+            400,
+            f"الأرصدة غير متوازنة: الفرق {difference} ج.م. "
+            "عدّل رأس المال أو الأرصدة حتى يصبح الفرق صفرًا.",
+        )
+    if debit_total == 0:
+        raise HTTPException(400, "أدخل رصيدًا واحدًا على الأقل.")
+
+    try:
+        entry = opening_balance(db, company_id=company_id, entry_date=entry_date, lines=lines)
+    except ErpPostingError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"journal_entry_id": entry.id, "status": "ok", "total": str(debit_total)}
 
 
 # ---------------------------------------------------------------- customers
