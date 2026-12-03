@@ -67,15 +67,61 @@ from urllib.parse import quote
 
 app = FastAPI(title="ضرايبي API")
 
-# كورس: تطبيق الويب (على نطاق مختلف) وأي عميل يستطيع استدعاء الـ API بحرية؛
-# التوكن يبقى هو الحماية الحقيقية لكل نقطة نهاية.
+# ----------------------------------------------------------- CORS (patch 2 §3)
+# قائمة الأصول المسموح لها بالاتصال من المتصفح تُقرأ من ALLOWED_ORIGINS
+# (مفصولة بفواصل). تطبيق الموبايل لا يحتاج CORS أصلًا (لا يرسل Origin)،
+# وتطبيق الويب يُقدَّم من نفس نطاق الخادم — فالقائمة تخص أي واجهة منشورة
+# على نطاق آخر فقط. الوضع التطويري يسمح بـ localhost تلقائيًا.
+#
+# ملاحظة أمنية مقصودة: غياب ALLOWED_ORIGINS في الإنتاج لا يوقف الإقلاع
+# (المستخدم قد يفقد الوصول لحساباته بالكامل) — ولكن لا يُسمح حينها بأي
+# أصل خارجي، ويُطبع تحذير واضح في سجل النشر.
+def allowed_origins() -> list[str]:
+    raw = os.environ.get("ALLOWED_ORIGINS", "")
+    return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+
+
+ALLOWED_ORIGINS = allowed_origins()
+IS_PRODUCTION = os.environ.get("HESABATAK_ENV") == "production"
+if IS_PRODUCTION and not ALLOWED_ORIGINS:
+    print(
+        "[startup] ⚠️ ALLOWED_ORIGINS is not set: no browser origin outside "
+        "this host may call the API. Set it on Render (comma separated), e.g. "
+        "https://your-web-app.example"
+    )
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    # الوضع التطويري فقط: أي منفذ على هذا الجهاز (Flutter web dev server).
+    allow_origin_regex=None if IS_PRODUCTION
+    else r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# رؤوس أمان ثابتة على كل رد JSON (لا تُضاف لملفات الويب الثابتة ولا
+# لملفات التصدير/النسخ التي ينزّلها المستخدم بـ content-type آخر).
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Cache-Control": "no-store",
+}
+
+
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static"):
+        return response  # ملفات واجهة الويب نفسها — لا تُعامل كرد API
+    content_type = response.headers.get("content-type", "")
+    if content_type.startswith("application/json"):
+        for name, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+    return response
 
 
 @app.get("/health")

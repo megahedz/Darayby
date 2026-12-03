@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/friendly_error.dart';
+import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../customers/customers_screen.dart';
@@ -67,6 +69,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   DateTime _date = DateTime.now();
   String _invoiceNumber = '…';
   List<dynamic> _customers = const [];
+  // حالة تحميل العملاء: «مفيش عملاء» تظهر فقط بعد نجاح الطلب بقائمة فاضية.
+  bool _customersLoading = false;
+  bool _customersLoaded = false;
+  String? _customersError;
   List<dynamic> _products = const [];
   int? _customerId;
   bool _isCredit = false;
@@ -108,13 +114,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   Future<void> _load() async {
     // كل طلب لوحده: فشل الأصناف أو الإعدادات ما لازمش يمنع قائمة العملاء من
-    // الظهور — وإلا القائمة تفضل فاضية وتبدو كأنها «مش بتفتح».
-    List<dynamic>? customers;
+    // الظهور. وفشل العملاء نفسه لا يُخفى — سبب عربي واضح + «إعادة المحاولة».
+    await _refreshCustomers();
     List<dynamic>? products;
     Map<String, dynamic>? settings;
-    try {
-      customers = await _api.getCustomers(AppConfig.companyId);
-    } catch (_) {}
     try {
       products = await _api.getProducts(AppConfig.companyId);
     } catch (_) {}
@@ -123,7 +126,6 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      if (customers != null) _customers = customers;
       if (products != null) _products = products;
       if (settings != null) {
         _vatRate = settings['vat_enabled'] == true
@@ -133,6 +135,36 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       }
       _invoiceNumber = 'تلقائي';
     });
+  }
+
+  /// تحميل العملاء (مرة أولى أو إعادة محاولة) — سبب أي فشل (انقطاع/401/5xx)
+  /// يظهر تحت الحقل بدل ما القائمة تبدو فاضية كأنها «مفيش عملاء».
+  Future<void> _refreshCustomers() async {
+    if (mounted) {
+      setState(() {
+        _customersLoading = true;
+        _customersError = null;
+      });
+    }
+    try {
+      final list = await _api.getCustomers(AppConfig.companyId);
+      if (!mounted) return;
+      setState(() {
+        _customers = list;
+        _customersLoaded = true;
+        _customersLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        // القائمة القديمة (الكاش) تبقى كما هي — الخطأ ما يفضّيهاش.
+        _customersError = loadErrorMessage(e, 'العملاء');
+        _customersLoading = false;
+      });
+      if (e is ApiException && e.statusCode == 401) {
+        AppSession.instance.logout();
+      }
+    }
   }
 
   /// توحيد الاسم للمقارنة: المسافات والألف/الياء/التاء المربوطة/التطويل —
@@ -624,7 +656,29 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               onChanged: (v) => setState(() => _customerId = v),
             ),
           ),
-          if (_customers.isEmpty)
+          if (_customersLoading && _customers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (_customersError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(_customersError!,
+                        style: const TextStyle(fontSize: 12, color: AppColors.danger)),
+                  ),
+                  TextButton(
+                    onPressed: _customersLoading ? null : _refreshCustomers,
+                    child: const Text('إعادة المحاولة'),
+                  ),
+                ],
+              ),
+            ),
+          // «مفيش عملاء» فقط بعد نجاح الطلب بقائمة فاضية — مش عند فشل التحميل.
+          if (_customersError == null && _customersLoaded && _customers.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: TextButton.icon(

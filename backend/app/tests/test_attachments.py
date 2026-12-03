@@ -34,9 +34,13 @@ def test_health_endpoint_open_and_fast():
     assert res.json()["status"] == "ok"
 
 
-def test_cors_headers_present():
-    res = client.get("/health", headers={"Origin": "https://example.github.io"})
-    assert res.headers.get("access-control-allow-origin") == "*"
+def test_cors_only_allows_configured_origins():
+    """قائمة أصول مسموحة (ALLOWED_ORIGINS) بدل \"*\": الأصل الخارجي غير
+    المسجّل لا يحصل على رأس CORS — والـ localhost مسموح في التطوير فقط."""
+    foreign = client.get("/health", headers={"Origin": "https://example.github.io"})
+    assert "access-control-allow-origin" not in foreign.headers
+    local = client.get("/health", headers={"Origin": "http://localhost:3000"})
+    assert local.headers.get("access-control-allow-origin") == "http://localhost:3000"
 
 
 def test_upload_image_to_customer_and_download():

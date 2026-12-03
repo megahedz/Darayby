@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/friendly_error.dart';
+import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -62,6 +64,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   final _supplierInvoiceController = TextEditingController();
   DateTime _date = DateTime.now();
   List<dynamic> _suppliers = const [];
+  // حالة تحميل الموردين: «مفيش موردين» تظهر فقط بعد نجاح الطلب بقائمة فاضية.
+  bool _suppliersLoading = false;
+  bool _suppliersLoaded = false;
+  String? _suppliersError;
   List<dynamic> _products = const [];
   int? _supplierId;
   bool _isCredit = false;
@@ -104,13 +110,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
   Future<void> _load() async {
     // كل طلب لوحده: فشل الأصناف أو الإعدادات ما لازمش يمنع قائمة الموردين من
-    // الظهور — وإلا القائمة تفضل فاضية وتبدو كأنها «مش بتفتح».
-    List<dynamic>? suppliers;
+    // الظهور. وفشل الموردين نفسه لا يُخفى — سبب عربي واضح + «إعادة المحاولة».
+    await _refreshSuppliers();
     List<dynamic>? products;
     Map<String, dynamic>? settings;
-    try {
-      suppliers = await _api.getSuppliers(AppConfig.companyId);
-    } catch (_) {}
     try {
       products = await _api.getProducts(AppConfig.companyId);
     } catch (_) {}
@@ -119,7 +122,6 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      if (suppliers != null) _suppliers = suppliers;
       if (products != null) _products = products;
       if (settings != null) {
         _vatRate = settings['vat_enabled'] == true
@@ -185,13 +187,34 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     });
   }
 
-  /// إعادة تحميل الموردين — عشان المورد الجديد يظهر في القائمة فورًا.
+  /// إعادة تحميل الموردين — عشان المورد الجديد يظهر فورًا، وسبب أي فشل
+  /// (انقطاع/401/5xx) يظهر تحت الحقل بدل ما القائمة تبدو فاضية.
   Future<void> _refreshSuppliers() async {
+    if (mounted) {
+      setState(() {
+        _suppliersLoading = true;
+        _suppliersError = null;
+      });
+    }
     try {
       final list = await _api.getSuppliers(AppConfig.companyId);
       if (!mounted) return;
-      setState(() => _suppliers = list);
-    } catch (_) {}
+      setState(() {
+        _suppliers = list;
+        _suppliersLoaded = true;
+        _suppliersLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        // القائمة القديمة (الكاش) تبقى كما هي — الخطأ ما يفضّيهاش.
+        _suppliersError = loadErrorMessage(e, 'الموردين');
+        _suppliersLoading = false;
+      });
+      if (e is ApiException && e.statusCode == 401) {
+        AppSession.instance.logout();
+      }
+    }
   }
 
   Future<void> _addSupplier() async {
@@ -704,7 +727,29 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               ],
             ),
           ),
-          if (_suppliers.isEmpty)
+          if (_suppliersLoading && _suppliers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (_suppliersError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(_suppliersError!,
+                        style: const TextStyle(fontSize: 12, color: AppColors.danger)),
+                  ),
+                  TextButton(
+                    onPressed: _suppliersLoading ? null : _refreshSuppliers,
+                    child: const Text('إعادة المحاولة'),
+                  ),
+                ],
+              ),
+            ),
+          // «مفيش موردين» فقط بعد نجاح الطلب بقائمة فاضية — مش عند فشل التحميل.
+          if (_suppliersError == null && _suppliersLoaded && _suppliers.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: TextButton.icon(

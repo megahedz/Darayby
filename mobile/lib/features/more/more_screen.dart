@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_config.dart';
 import '../../core/session.dart';
+import '../../core/support.dart';
+import '../../core/support.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -87,6 +89,12 @@ class MoreScreen extends StatelessWidget {
             _MoreItem('الإعدادات والشركة', Icons.settings_rounded, 'الإعدادات'),
           ]),
           const SizedBox(height: 16),
+          _group(context, 'المساعدة', [
+            _MoreItem('تواصل معنا على واتساب — $supportPhoneDisplay',
+                Icons.support_agent_rounded, null,
+                onTap: () => _contactSupport(context)),
+          ]),
+          const SizedBox(height: 16),
           _group(context, 'لاحقًا', [
             _MoreItem('قيود اليومية', Icons.menu_book_rounded, null),
           ]),
@@ -103,6 +111,16 @@ class MoreScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// واتساب الدعم — ولو الفتحة فشلت نعرض الرقم نفسه للمستخدم.
+  static Future<void> _contactSupport(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await openWhatsAppSupport();
+    if (!ok) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('تعذر فتح واتساب — اكتب الرقم: $supportPhoneDisplay')));
+    }
   }
 
   Widget _group(BuildContext context, String title, List<_MoreItem> items) {
@@ -130,9 +148,10 @@ class MoreScreen extends StatelessWidget {
                 if (i > 0)
                   const Divider(height: 1, indent: 56, color: AppColors.lineSoft),
                 InkWell(
-                  onTap: items[i].section == null
-                      ? null
-                      : () => onOpenSection(items[i].section!),
+                  onTap: items[i].onTap ??
+                      (items[i].section == null
+                          ? null
+                          : () => onOpenSection(items[i].section!)),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                     child: Row(
@@ -141,16 +160,16 @@ class MoreScreen extends StatelessWidget {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: items[i].section == null
-                                ? AppColors.lineSoft
-                                : AppColors.accentSoft,
+                            color: items[i].enabled
+                                ? AppColors.accentSoft
+                                : AppColors.lineSoft,
                             borderRadius: BorderRadius.circular(9),
                           ),
                           child: Icon(items[i].icon,
                               size: 18,
-                              color: items[i].section == null
-                                  ? AppColors.muted
-                                  : AppColors.accent),
+                              color: items[i].enabled
+                                  ? AppColors.accent
+                                  : AppColors.muted),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -159,13 +178,13 @@ class MoreScreen extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: items[i].section == null
-                                  ? AppColors.muted
-                                  : AppColors.text,
+                              color: items[i].enabled
+                                  ? AppColors.text
+                                  : AppColors.muted,
                             ),
                           ),
                         ),
-                        if (items[i].section == null)
+                        if (!items[i].enabled)
                           const StatusPill('شاشة لاحقة')
                         else
                           const Icon(Icons.chevron_left_rounded,
@@ -184,10 +203,15 @@ class MoreScreen extends StatelessWidget {
 }
 
 class _MoreItem {
-  const _MoreItem(this.label, this.icon, this.section);
+  const _MoreItem(this.label, this.icon, this.section, {this.onTap});
   final String label;
   final IconData icon;
 
-  /// null = شاشة لاحقة غير مبنية بعد.
+  /// null = شاشة لاحقة غير مبنية بعد (أو عنصر له إجراء مباشر مثل واتساب).
   final String? section;
+
+  /// إجراء مباشر بدل فتح قسم — مثل فتح محادثة واتساب الدعم.
+  final VoidCallback? onTap;
+
+  bool get enabled => section != null || onTap != null;
 }

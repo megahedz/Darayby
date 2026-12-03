@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
+import '../../core/support.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../dashboard/dashboard_screen.dart' show showBackupSheet;
@@ -127,6 +128,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .showSnackBar(const SnackBar(content: Text('تعذر حفظ الإعدادات. حاول مرة أخرى.')));
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// فتح محادثة واتساب الدعم — ولو الجهاز ما قدرش يفتحها نعرض الرقم نفسه
+  /// بدل ما الفتحة تفشل بصمت.
+  Future<void> _openWhatsApp() async {
+    final version = AppConfig.appVersion;
+    final ok = await openWhatsAppSupport(
+      message: 'السلام عليكم، محتاج مساعدة في تطبيق ضرايبي'
+          '${version.isEmpty ? '' : ' (إصدار $version)'}.',
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح واتساب — اكتب الرقم: $supportPhoneDisplay')),
+      );
     }
   }
 
@@ -346,6 +362,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onPressed: () => showBackupSheet(context),
                               icon: const Icon(Icons.backup_outlined, size: 20),
                               label: const Text('إدارة النسخة الاحتياطية'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // ===== الدعم على واتساب =====
+                      SectionCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Row(
+                              children: [
+                                IconTile(
+                                  icon: Icons.support_agent_rounded,
+                                  background: AppColors.greenTint,
+                                  color: AppColors.greenDark,
+                                  size: 40,
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text('الدعم والمساعدة',
+                                      style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.navy)),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'لو واجهت مشكلة أو عندك اقتراح، كلّمنا على واتساب — '
+                              '$supportPhoneDisplay',
+                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _openWhatsApp,
+                              icon: const Icon(Icons.chat_rounded, size: 20),
+                              label: const Text('تواصل معنا على واتساب'),
                             ),
                           ],
                         ),

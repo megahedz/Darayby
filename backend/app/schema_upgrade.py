@@ -38,6 +38,12 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("tax_card_no", "VARCHAR(50)", None),
         ("withholding_enabled", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
     ],
+    # وصف الصنف الحر (أُضيف للنموذج بعد أول نشر ولم يُضف لهذا الملحق، فظل
+    # عمودًا مفقودًا في Postgres الإنتاجي: كل SELECT/INSERT على products كان
+    # يفشل ويرجع 500 عند حفظ فاتورة بصنف جديد مكتوب يدويًا.
+    "products": [
+        ("description", "TEXT", None),
+    ],
     "sales_invoices": [
         ("withholding_kind", "VARCHAR(20)", None),
         ("withholding_rate", "NUMERIC(5,2)", "0"),
@@ -154,6 +160,59 @@ def ensure_schema_columns(bind: Engine | None = None) -> list[str]:
                 ddl = f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"
                 if default is not None:
                     ddl += f" DEFAULT {default} NOT NULL"
-                conn.execute(text(ddl))
-                added.append(f"{table}.{name}")
+                if _alter(conn, ddl):
+                    added.append(f"{table}.{name}")
+        added += _add_model_columns_missing_from_db(conn, inspector, bind)
+    return added
+
+
+def _alter(conn, ddl: str) -> bool:
+    """Run one ADD COLUMN. A column another instance already added (two
+    deploys booting at the same second on Postgres) must not kill startup —
+    every other error still does."""
+    try:
+        conn.execute(text(ddl))
+        return True
+    except Exception as e:  # pragma: no cover - depends on deploy timing
+        message = str(e).lower()
+        if "duplicate" in message or "already exists" in message:
+            print(f"[startup] schema: skipped (already applied) {ddl}")
+            return False
+        raise
+
+
+def _add_model_columns_missing_from_db(conn, inspector, bind: Engine) -> list[str]:
+    """Safety net: a model column that NEW_COLUMNS forgot is invisible in the
+    live database and every SELECT/INSERT/RETURNING of that model then fails
+    (the mobile app saw HTTP 500 when saving an invoice with a new item name,
+    because `products.description` was never added to the curated list).
+
+    The column is added with the type the model declares, NULLable — Postgres
+    adds such a column without rewriting the table, and existing rows read as
+    NULL instead of breaking the whole table. A loud line in the deploy log
+    asks for a curated DEFAULT in NEW_COLUMNS when one is needed.
+    """
+    from app import models as _models  # noqa: F401 — register every mapped table
+    from app.models.base import Base
+    # مفتّش جديد: مفتّش الدالة الأساسية يخزّن نتيجة get_columns قبل الـALTER،
+    # فإعادة استخدامه تجعل الطبقة الآمنة تظن العمود ناقصًا وتضيفه مرتين.
+    inspector = inspect(bind)
+    added: list[str] = []
+    for table in Base.metadata.sorted_tables:
+        if not inspector.has_table(table.name):
+            continue
+        existing = {c["name"] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing:
+                continue
+            sql_type = column.type.compile(dialect=bind.dialect)
+            if not _alter(
+                conn, f"ALTER TABLE {table.name} ADD COLUMN {column.name} {sql_type}"
+            ):
+                continue
+            print(
+                f"[startup] schema safety net added {table.name}.{column.name} "
+                f"({sql_type}) — add it to NEW_COLUMNS with the correct DEFAULT"
+            )
+            added.append(f"{table.name}.{column.name}")
     return added

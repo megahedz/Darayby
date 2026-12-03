@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/friendly_error.dart';
 import '../../ui/attachment_field.dart';
 import '../../ui/theme.dart';
 import '../customers/customer_model.dart';
@@ -82,6 +83,8 @@ class _InvoiceFormState extends State<_InvoiceForm> {
   bool _saving = false;
   List<dynamic> _parties = [];
   bool _loadingParties = false;
+  // سبب فشل تحميل الطرف الآخر — يظهر بدل ما القائمة تبدو فاضية.
+  String? _partiesError;
 
   // المرفقات: بعد نجاح الحفظ نجمع id الفاتورة ونحوّل النموذج لوضع الإرفاق.
   int? _savedDocId;
@@ -89,15 +92,23 @@ class _InvoiceFormState extends State<_InvoiceForm> {
 
   bool get _isSale => widget.kind == _InvoiceKind.sale;
 
-  Future<void> _loadPartiesIfNeeded() async {
-    if (!_isCredit || _parties.isNotEmpty) return;
-    setState(() => _loadingParties = true);
+  Future<void> _loadPartiesIfNeeded({bool force = false}) async {
+    if (!_isCredit) return;
+    if (!force && _parties.isNotEmpty) return;
+    setState(() {
+      _loadingParties = true;
+      _partiesError = null;
+    });
     try {
-      _parties = _isSale
+      final list = _isSale
           ? await _api.getCustomers(AppConfig.companyId)
           : await _api.getSuppliers(AppConfig.companyId);
-    } catch (_) {
-      _parties = [];
+      if (!mounted) return;
+      setState(() => _parties = list);
+    } catch (e) {
+      // الخطأ لا يفضّي القائمة المحمّلة قبل كده ولا يُخفى: يظهر سببه.
+      if (!mounted) return;
+      setState(() => _partiesError = loadErrorMessage(e, _isSale ? 'العملاء' : 'الموردين'));
     } finally {
       if (mounted) setState(() => _loadingParties = false);
     }
@@ -204,6 +215,19 @@ class _InvoiceFormState extends State<_InvoiceForm> {
             const SizedBox(height: 12),
             if (_loadingParties)
               const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+            else if (_partiesError != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(_partiesError!,
+                        style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+                  ),
+                  TextButton(
+                    onPressed: () => _loadPartiesIfNeeded(force: true),
+                    child: const Text('إعادة المحاولة'),
+                  ),
+                ],
+              )
             else if (_parties.isEmpty)
               Text(_isSale ? 'لا يوجد عملاء بعد — أضف عميلًا أولًا من شاشة العملاء' : 'لا يوجد موردون بعد — أضف موردًا أولًا من شاشة الموردين',
                   style: const TextStyle(color: Colors.redAccent))
@@ -271,6 +295,8 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
   bool _saving = false;
   List<dynamic> _parties = [];
   bool _loadingParties = true;
+  // سبب فشل التحميل — يظهر مع «إعادة المحاولة» بدل قائمة فاضية مضللة.
+  String? _partiesError;
 
   // المرفقات: بعد نجاح الحفظ نجمع id الدفعة ونحوّل النموذج لوضع الإرفاق.
   int? _savedPaymentId;
@@ -284,12 +310,21 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
   }
 
   Future<void> _loadParties() async {
+    if (mounted) {
+      setState(() {
+        _loadingParties = true;
+        _partiesError = null;
+      });
+    }
     try {
-      _parties = _isCustomer
+      final list = _isCustomer
           ? await _api.getCustomers(AppConfig.companyId)
           : await _api.getSuppliers(AppConfig.companyId);
-    } catch (_) {
-      _parties = [];
+      if (mounted) setState(() => _parties = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _partiesError =
+          loadErrorMessage(e, _isCustomer ? 'العملاء' : 'الموردين'));
     } finally {
       if (mounted) setState(() => _loadingParties = false);
     }
@@ -373,6 +408,19 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
           const SizedBox(height: 16),
           if (_loadingParties)
             const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+          else if (_partiesError != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(_partiesError!,
+                      style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+                ),
+                TextButton(
+                  onPressed: _loadParties,
+                  child: const Text('إعادة المحاولة'),
+                ),
+              ],
+            )
           else if (_parties.isEmpty)
             Text(_isCustomer ? 'لا يوجد عملاء بعد — أضف عميلًا أولًا من شاشة العملاء' : 'لا يوجد موردون بعد — أضف موردًا أولًا من شاشة الموردين',
                 style: const TextStyle(color: Colors.redAccent))
