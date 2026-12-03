@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../customers/customers_screen.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 
@@ -92,27 +93,32 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   }
 
   Future<void> _load() async {
+    // كل طلب لوحده: فشل الأصناف أو الإعدادات ما لازمش يمنع قائمة العملاء من
+    // الظهور — وإلا القائمة تفضل فاضية وتبدو كأنها «مش بتفتح».
+    List<dynamic>? customers;
+    List<dynamic>? products;
+    Map<String, dynamic>? settings;
     try {
-      final results = await Future.wait([
-        _api.getCustomers(AppConfig.companyId),
-        _api.getProducts(AppConfig.companyId),
-        _api.getSettings(AppConfig.companyId),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _customers = results[0] as List<dynamic>;
-        _products = results[1] as List<dynamic>;
-        final settings = results[2] as Map<String, dynamic>;
+      customers = await _api.getCustomers(AppConfig.companyId);
+    } catch (_) {}
+    try {
+      products = await _api.getProducts(AppConfig.companyId);
+    } catch (_) {}
+    try {
+      settings = await _api.getSettings(AppConfig.companyId);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      if (customers != null) _customers = customers;
+      if (products != null) _products = products;
+      if (settings != null) {
         _vatRate = settings['vat_enabled'] == true
             ? double.parse(settings['vat_rate'] as String)
             : 0.0;
         _withholdingEnabled = settings['withholding_enabled'] == true;
-        _invoiceNumber = 'تلقائي';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _invoiceNumber = 'تلقائي');
-    }
+      }
+      _invoiceNumber = 'تلقائي';
+    });
   }
 
   double get _subtotal {
@@ -389,6 +395,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             child: DropdownButtonFormField<int>(
               value: _customerId,
               isDense: true,
+              isExpanded: true,
+              // لون القائمة صريح — من غيره بتطلع شريط رمادي غير مقروء.
+              dropdownColor: AppColors.surface,
+              menuMaxHeight: 360,
               hint: const Text('اختر العميل', style: TextStyle(fontSize: 14)),
               decoration: const InputDecoration(prefixIcon: Icon(Icons.person_outline, size: 20)),
               items: _customers
@@ -400,6 +410,19 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               onChanged: (v) => setState(() => _customerId = v),
             ),
           ),
+          if (_customers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const CustomersScreen()));
+                  await _load();
+                },
+                icon: const Icon(Icons.person_add_alt_1, size: 18),
+                label: const Text('مفيش عملاء، أضف عميل جديد'),
+              ),
+            ),
           const SizedBox(height: 14),
 
           // ===== نقدي / آجل + طريقة الدفع =====

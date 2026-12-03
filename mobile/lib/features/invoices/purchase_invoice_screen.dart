@@ -88,21 +88,31 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   }
 
   Future<void> _load() async {
+    // كل طلب لوحده: فشل الأصناف أو الإعدادات ما لازمش يمنع قائمة الموردين من
+    // الظهور — وإلا القائمة تفضل فاضية وتبدو كأنها «مش بتفتح».
+    List<dynamic>? suppliers;
+    List<dynamic>? products;
+    Map<String, dynamic>? settings;
     try {
-      final results = await Future.wait([
-        _api.getSuppliers(AppConfig.companyId),
-        _api.getProducts(AppConfig.companyId),
-        _api.getSettings(AppConfig.companyId),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _suppliers = results[0] as List<dynamic>;
-        _products = results[1] as List<dynamic>;
-        final settings = results[2] as Map<String, dynamic>;
-        _vatRate = settings['vat_enabled'] == true ? double.parse(settings['vat_rate'] as String) : 0.0;
-        _withholdingEnabled = settings['withholding_enabled'] == true;
-      });
+      suppliers = await _api.getSuppliers(AppConfig.companyId);
     } catch (_) {}
+    try {
+      products = await _api.getProducts(AppConfig.companyId);
+    } catch (_) {}
+    try {
+      settings = await _api.getSettings(AppConfig.companyId);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      if (suppliers != null) _suppliers = suppliers;
+      if (products != null) _products = products;
+      if (settings != null) {
+        _vatRate = settings['vat_enabled'] == true
+            ? double.parse(settings['vat_rate'] as String)
+            : 0.0;
+        _withholdingEnabled = settings['withholding_enabled'] == true;
+      }
+    });
   }
 
   /// المورد المختار من نوع «بدون فاتورة»؟ مشترياته مصروف غير مؤيد بمستندات:
@@ -447,12 +457,13 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                   child: DropdownButtonFormField<int>(
                     value: _supplierId,
                     isDense: true,
+                    isExpanded: true,
+                    // لون القائمة المنبثقة صريح — وإلا تطلع شريط رمادي غير مقروء.
+                    dropdownColor: AppColors.surface,
+                    menuMaxHeight: 360,
                     hint: const Text('اختر المورد', style: TextStyle(fontSize: 14)),
                     decoration:
                         const InputDecoration(prefixIcon: Icon(Icons.storefront_outlined, size: 20)),
-                    // نحدّث القائمة عند الفتح: مورد أضفته من شاشة أخرى يظهر هنا
-                    // من غير ما تحتاج تقفل الشاشة وتفتحها تاني.
-                    onTap: _refreshSuppliers,
                     items: _suppliers
                         .map((s) => DropdownMenuItem<int>(
                               value: s['id'] as int,

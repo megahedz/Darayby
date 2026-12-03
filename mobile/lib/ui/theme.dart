@@ -148,6 +148,9 @@ class AppTheme {
         onSurface: AppColors.text,
       ),
       scaffoldBackgroundColor: AppColors.bg,
+      // DropdownButton/قوائم منبثقة بتآخد canvasColor — من غيره بتطلع شريط
+      // رمادي غير مقروء بدل قائمة بيضاء زي باقي التطبيق.
+      canvasColor: AppColors.surface,
       iconTheme: const IconThemeData(color: AppColors.text, size: 22),
       appBarTheme: const AppBarTheme(
         centerTitle: true,
