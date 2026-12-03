@@ -27,15 +27,23 @@ class SalesInvoiceScreen extends StatefulWidget {
 }
 
 class _InvoiceItem {
-  int? productId; // null = بند خدمة/نص حر بدون صنف معرّف
+  int? productId; // null = صنف جديد مكتوب يدويًا (يُضاف للأصناف عند الحفظ)
   String name = '';
   String description = '';
   double quantity = 1;
   double unitPrice = 0;
   double discount = 0;
+  final TextEditingController nameController = TextEditingController();
+  final FocusNode nameFocus = FocusNode();
+  final TextEditingController priceController = TextEditingController();
   final TextEditingController descController = TextEditingController();
 
-  void dispose() => descController.dispose();
+  void dispose() {
+    nameController.dispose();
+    nameFocus.dispose();
+    priceController.dispose();
+    descController.dispose();
+  }
 
   /// السعر الفعلي بعد خصم الخصم من البند — هذا ما يُرسل للسيرفر لأنه
   /// يتحقق أن إجمالي البنود (كمية × سعر) يساوي إجمالي الفاتورة.
@@ -121,6 +129,49 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     });
   }
 
+  /// توحيد الاسم للمقارنة: المسافات والألف/الياء/التاء المربوطة/التطويل —
+  /// عشان «أحمد» و«احمد» يتحسبوا نفس الصنف وممنوع التكرار.
+  static String _norm(String s) {
+    var v = s.trim().replaceAll('\u0640', '');
+    v = v.replaceAll(RegExp(r'\s+'), ' ');
+    v = v.replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي').replaceAll('ة', 'ه');
+    return v.toLowerCase();
+  }
+
+  List<String> get _productNames =>
+      _products.map((p) => (p as Map<String, dynamic>)['name'] as String).toList();
+
+  /// الصنف الموجود المطابق للاسم المكتوب (بعد التوحيد) — أو null لو جديد.
+  Map<String, dynamic>? _findProduct(String text) {
+    final key = _norm(text);
+    if (key.isEmpty) return null;
+    for (final p in _products) {
+      final m = p as Map<String, dynamic>;
+      if (_norm(m['name'] as String? ?? '') == key) return m;
+    }
+    return null;
+  }
+
+  /// اسم البند المكتوب يدويًا: مطابق لصنف موجود → يتستخدم من غير تكرار،
+  /// وغير موجود → يفضل جديد ويُضاف لدليل الأصناف عند الحفظ.
+  void _bindProduct(_InvoiceItem item, String text, {bool forcePrice = false}) {
+    final match = _findProduct(text);
+    setState(() {
+      if (match != null) {
+        item.productId = match['id'] as int;
+        item.name = match['name'] as String;
+        final price = double.tryParse(match['selling_price'] as String) ?? 0;
+        if (forcePrice || item.unitPrice == 0) {
+          item.unitPrice = price;
+          item.priceController.text = price == 0 ? '' : AppFmt.num(price);
+        }
+      } else {
+        item.productId = null;
+        item.name = text.trim();
+      }
+    });
+  }
+
   double get _subtotal {
     // مجموع البنود بالسعر الفعلي — نفس الحساب الذي يعيد السيرفر على البنود.
     return double.parse(_items.fold<double>(0, (s, i) => s + i.lineTotal).toStringAsFixed(2));
@@ -160,22 +211,83 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       _toast('الفاتورة الآجلة تحتاج اختيار عميل');
       return;
     }
-    // كل بند لازم يبقى له صنف معرّف أو وصف خدمة مكتوب يدويًا.
+    // كل بند لازم يبقى له اسم صنف مكتوب أو وصف خدمة يدوي.
     for (final i in _items) {
-      if (i.lineTotal > 0 && i.productId == null && i.description.trim().isEmpty) {
-        _toast('اكتب وصف الخدمة في كل بند بدون صنف (أو اختر صنفًا من القائمة)');
+      final typed = i.nameController.text.trim();
+      if (i.lineTotal > 0 &&
+          i.productId == null &&
+          typed.isEmpty &&
+          i.description.trim().isEmpty) {
+        _toast('اكتب اسم الصنف في كل بند (أو وصف الخدمة)');
+        return;
+      }
+      // الاسم المكتوب مطابق لصنف موجود → نستخدمه من غير ما يتضاف تاني.
+      if (i.productId == null && typed.isNotEmpty) {
+        final existing = _findProduct(typed);
+        if (existing != null) {
+          i.productId = existing['id'] as int;
+          i.name = existing['name'] as String;
+        } else {
+          i.name = typed;
+        }
+      }
+    }
+    // ممنوع تكرار نفس الصنف في الفاتورة.
+    final seen = <String>{};
+    for (final i in _items) {
+      if (i.lineTotal <= 0) continue;
+      if (i.productId == null && i.name.trim().isEmpty) continue;
+      final key = i.productId != null ? 'id:${i.productId}' : 'new:${_norm(i.name)}';
+      if (!seen.add(key)) {
+        _toast('الصنف «${i.name}» مكرر في الفاتورة — اجمع الكمية في بند واحد');
         return;
       }
     }
     setState(() => _saving = true);
     try {
+      // الأصناف الجديدة (المكتوبة يدويًا وغير الموجودة) تُضاف لدليل الأصناف
+      // مرة واحدة قبل ترحيل الفاتورة.
+      final created = _items
+          .where((i) => i.lineTotal > 0 && i.productId == null && i.name.trim().isNotEmpty)
+          .toList();
+      for (final i in created) {
+        final res = await _api.createProduct(
+          AppConfig.companyId,
+          name: i.name.trim(),
+          sellingPrice: i.effectivePrice,
+        );
+        i.productId = res['id'] as int;
+        _products = [
+          ..._products,
+          {
+            'id': res['id'],
+            'name': i.name.trim(),
+            'sku': null,
+            'barcode': null,
+            'unit': 'قطعة',
+            'description': null,
+            'purchase_price': '0',
+            'selling_price': i.effectivePrice.toString(),
+            'current_stock': '0',
+            'minimum_stock': '0',
+          },
+        ];
+      }
+      if (created.isNotEmpty && mounted) setState(() {});
       final items = _items
-          .where((i) => i.lineTotal > 0 && (i.productId != null || i.description.trim().isNotEmpty))
+          .where((i) =>
+              i.lineTotal > 0 &&
+              (i.productId != null ||
+                  i.description.trim().isNotEmpty ||
+                  i.name.trim().isNotEmpty))
           .map((i) => {
                 'product_id': i.productId,
                 'quantity': i.quantity,
                 'unit_price': i.effectivePrice,
-                if (i.description.trim().isNotEmpty) 'description': i.description.trim(),
+                if (i.description.trim().isNotEmpty || i.name.trim().isNotEmpty)
+                  'description': i.description.trim().isNotEmpty
+                      ? i.description.trim()
+                      : i.name.trim(),
                 // نوع السلعة الافتراضي «3 سلع» — يُعدَّل من دليل المصلحة لاحقًا.
                 'commodity_type_code': '3',
                 'statement_type': _statementType,
@@ -523,7 +635,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 for (var i = 0; i < _items.length; i++) _itemRow(_items[i], i),
                 const SizedBox(height: 4),
                 Text(
-                  'اختر صنفًا من القائمة، أو اتركه فارغًا واكتب وصف الخدمة يدويًا — وكل بند يقبل وصفًا يظهر في الفاتورة.',
+                  'اكتب اسم الصنف: لو موجود في الأصناف بيتطابق تلقائيًا وبيتاخد من غير تكرار، '
+                  'ولو جديد بيتضاف للأصناف عند الحفظ. تكرار نفس الصنف في الفاتورة مرفوض.',
                   style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                 ),
               ],
@@ -677,37 +790,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       : null,
                 ),
               ),
-              Expanded(
-                flex: 4,
-                child: DropdownButtonFormField<int>(
-                  value: item.productId,
-                  isDense: true,
-                  hint: const Text('اختر صنفًا…', style: TextStyle(fontSize: 12.5)),
-                  decoration: const InputDecoration(
-                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
-                  items: _products
-                      .map((p) => DropdownMenuItem<int>(
-                            value: p['id'] as int,
-                            child: Text(p['name'] as String,
-                                style: const TextStyle(fontSize: 12.5),
-                                overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    setState(() {
-                      item.productId = v;
-                      final p = _products.firstWhere(
-                        (p) => p['id'] == v,
-                        orElse: () => null,
-                      );
-                      if (p != null) {
-                        item.name = p['name'] as String;
-                        item.unitPrice = double.parse(p['selling_price'] as String);
-                      }
-                    });
-                  },
-                ),
-              ),
+              Expanded(flex: 4, child: _nameField(item)),
               const SizedBox(width: 6),
               Expanded(
                 flex: 2,
@@ -716,7 +799,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               const SizedBox(width: 6),
               Expanded(
                 flex: 3,
-                child: _numField(item.unitPrice, (v) => item.unitPrice = v),
+                child: _priceField(
+                  item.priceController,
+                  (v) => item.unitPrice = v,
+                ),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -774,6 +860,73 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// اسم الصنف يدويًا مع اقتراحات من الأصناف الموجودة — المطابق يتاخد
+  /// من غير تكرار، والجديد يتضاف للأصناف عند الحفظ.
+  Widget _nameField(_InvoiceItem item) {
+    return RawAutocomplete<String>(
+      textEditingController: item.nameController,
+      focusNode: item.nameFocus,
+      optionsBuilder: (value) {
+        final q = _norm(value.text);
+        return _productNames.where((n) => q.isEmpty || _norm(n).contains(q)).take(12);
+      },
+      onSelected: (v) => _bindProduct(item, v, forcePrice: true),
+      fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
+        return TextField(
+          controller: controller,
+          focusNode: focusNode,
+          textInputAction: TextInputAction.next,
+          style: const TextStyle(fontSize: 12.5),
+          decoration: const InputDecoration(
+            isDense: true,
+            hintText: 'اكتب اسم الصنف…',
+            hintStyle: TextStyle(fontSize: 12),
+            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          ),
+          onChanged: (v) => _bindProduct(item, v),
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        return Align(
+          alignment: AlignmentDirectional.topStart,
+          child: Material(
+            elevation: 3,
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240, maxWidth: 360),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final option = options.elementAt(index);
+                  return ListTile(
+                    dense: true,
+                    title: Text(option, style: const TextStyle(fontSize: 12.5)),
+                    onTap: () => onSelected(option),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// سعر الوحدة بكونترولر مستقل — عشان التعبئة التلقائية من الصنف تظهر.
+  Widget _priceField(TextEditingController controller, ValueChanged<double> onChanged) {
+    return TextField(
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 13),
+      decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+      onChanged: (v) => setState(() => onChanged(double.tryParse(v) ?? 0)),
     );
   }
 
