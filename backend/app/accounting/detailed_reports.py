@@ -273,6 +273,103 @@ def expense_report(db: Session, company_id: int, start: Optional[date] = None,
 # "البيع بالعدد زي المشتريات": totals per item name with quantity sums,
 # computed from the invoice line tables (documents stay the operational truth).
 # ======================================================================
+def undocumented_expense_report(db: Session, company_id: int,
+                                start: Optional[date] = None,
+                                end: Optional[date] = None) -> dict:
+    """تقرير المصروفات غير المؤيدة بمستندات (موردين «بدون فاتورة»).
+
+    المصدر هو القيود نفسها: سطور حساب الدور UNDOCUMENTED_EXPENSE (لا كود
+    مكتوب هنا) على قيود شراء مؤكدة في الفترة. كل سطر يوضّح المورد، البيان،
+    والمبلغ، ونوع «المدفوع من» (من سطر الدائن في نفس القيد).
+    """
+    from app.models.documents import PurchaseInvoice
+    from app.models.journal import JournalEntry, JournalEntryLine
+    from app.models.accounts import Account
+    from app.models.parties import Supplier
+
+    query = (
+        db.query(JournalEntry.id, JournalEntry.entry_date,
+                 JournalEntry.reference_id, JournalEntry.description,
+                 JournalEntryLine.debit)
+        .join(JournalEntryLine, JournalEntryLine.journal_entry_id == JournalEntry.id)
+        .join(Account, Account.id == JournalEntryLine.account_id)
+        .filter(
+            JournalEntry.company_id == company_id,
+            JournalEntry.reference_type == "purchase",
+            Account.system_role == "UNDOCUMENTED_EXPENSE",
+            JournalEntryLine.debit > 0,
+        )
+        .order_by(JournalEntry.entry_date, JournalEntry.id)
+    )
+    if start is not None:
+        query = query.filter(JournalEntry.entry_date >= start)
+    if end is not None:
+        query = query.filter(JournalEntry.entry_date <= end)
+    found = query.all()
+
+    entry_ids = [row[0] for row in found]
+    sources: dict[int, str] = {}
+    if entry_ids:
+        credit_rows = (
+            db.query(JournalEntryLine.journal_entry_id, Account.name_ar)
+            .join(Account, Account.id == JournalEntryLine.account_id)
+            .filter(JournalEntryLine.journal_entry_id.in_(entry_ids),
+                    JournalEntryLine.credit > 0)
+            .all()
+        )
+        for entry_id, name in credit_rows:
+            sources.setdefault(entry_id, name)
+
+    invoice_ids = {row[2] for row in found if row[2]}
+    suppliers_by_invoice: dict[int, str] = {}
+    if invoice_ids:
+        invoice_rows = (
+            db.query(PurchaseInvoice.id, PurchaseInvoice.supplier_id)
+            .filter(PurchaseInvoice.company_id == company_id,
+                    PurchaseInvoice.id.in_(invoice_ids))
+            .all()
+        )
+        supplier_ids = {sid for _iid, sid in invoice_rows if sid}
+        names = {
+            s.id: s.name for s in db.query(Supplier)
+            .filter(Supplier.company_id == company_id,
+                    Supplier.id.in_(supplier_ids or [-1]))
+            .all()
+        }
+        suppliers_by_invoice = {
+            iid: names.get(sid, "") for iid, sid in invoice_rows if sid
+        }
+
+    rows: list[dict] = []
+    by_supplier: dict[str, Decimal] = {}
+    by_month: dict[str, Decimal] = {}
+    total = Decimal("0.00")
+    for entry_id, entry_date, reference_id, description, debit in found:
+        amount = Decimal(debit or 0)
+        supplier_name = suppliers_by_invoice.get(reference_id, "") if reference_id else ""
+        month = entry_date.strftime("%Y-%m") if entry_date else ""
+        total += amount
+        by_supplier[supplier_name or "—"] = by_supplier.get(supplier_name or "—", Decimal("0.00")) + amount
+        by_month[month] = by_month.get(month, Decimal("0.00")) + amount
+        rows.append({
+            "date": entry_date,
+            "supplier": supplier_name,
+            "description": description or "",
+            "amount": amount,
+            "paid_from": sources.get(entry_id, ""),
+            "journal_entry_id": entry_id,
+            "invoice_id": reference_id,
+        })
+
+    return {
+        "rows": rows,
+        "by_supplier": by_supplier,
+        "by_month": by_month,
+        "total": total,
+        "note": "إجمالي المصروفات غير القابلة للخصم (تُضاف لصافي الربح عند حساب الضريبة)",
+    }
+
+
 def _period_bounds(period: Optional[str], start: Optional[date],
                    end: Optional[date]) -> tuple[Optional[date], Optional[date]]:
     """Resolve the UI's quick periods: today / month / year — explicit

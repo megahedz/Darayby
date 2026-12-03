@@ -161,7 +161,8 @@ def export_backup(db: Session, company_id: int) -> dict:
         "suppliers": [
             _row(s, [("id", "id"), ("name", "name"), ("phone", "phone"),
                      ("address", "address"), ("tax_id", "tax_id"),
-                     ("opening_balance", "opening_balance"), ("notes", "notes")])
+                     ("opening_balance", "opening_balance"), ("notes", "notes"),
+                     ("supplier_kind", "supplier_kind")])
             for s in suppliers
         ],
         "products": [
@@ -400,6 +401,7 @@ def _restore_in_session(db: Session, company_id: int, payload: dict) -> int:
             phone=s.get("phone"), address=s.get("address"), tax_id=s.get("tax_id"),
             opening_balance=_parse_dec(s.get("opening_balance", 0), "opening_balance"),
             notes=s.get("notes"),
+            supplier_kind=str(s.get("supplier_kind") or "registered"),
         ))
     for p in payload["products"]:
         db.add(Product(

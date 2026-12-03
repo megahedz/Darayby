@@ -1,4 +1,6 @@
-from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, Date, CheckConstraint
+from sqlalchemy import (
+    Boolean, CheckConstraint, Column, Date, ForeignKey, Integer, Numeric, String,
+)
 from sqlalchemy.orm import relationship
 from .base import Base, TimestampMixin, CompanyScopedMixin
 
@@ -42,6 +44,11 @@ class JournalEntryLine(Base, TimestampMixin):
     # purchase/payment; every other line leaves these null.
     customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True, index=True)
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True, index=True)
+
+    # Snapshot of the account's `tax_deductible` flag at posting time, so a
+    # report stays stable when the account setting is changed later.
+    # NULL = the account says nothing (most accounts).
+    tax_deductible = Column(Boolean, nullable=True)
 
     entry = relationship("JournalEntry", back_populates="lines")
     account = relationship("Account")

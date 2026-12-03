@@ -92,6 +92,12 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("withholding_deducted", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
         ("bank_details", "VARCHAR(255)", None),
         ("activity", "VARCHAR(150)", None),
+        # نوع المورد (0.9.9): registered | no_invoice — القديم يبقى مسجلًا.
+        ("supplier_kind", "VARCHAR(20)", "'registered'"),
+    ],
+    # لقطة tax_deductible وقت الترحيل — تبقى التقارير ثابتة لو الحساب اتغير بعدها.
+    "journal_entry_lines": [
+        ("tax_deductible", "BOOLEAN", None),
     ],
     "bank_accounts": [
         ("iban", "VARCHAR(50)", None),

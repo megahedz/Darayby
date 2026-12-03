@@ -284,9 +284,11 @@ class ApiClient {
     String? taxFileNo,
     String? nationalIdOrPassport,
     String? activity,
+    String supplierKind = 'registered',
   }) {
     return _post('/companies/$companyId/suppliers', {
       'name': name,
+      'supplier_kind': supplierKind,
       if (phone != null && phone.isNotEmpty) 'phone': phone,
       if (address != null && address.isNotEmpty) 'address': address,
       if (country != null && country.isNotEmpty) 'country': country,
@@ -619,6 +621,34 @@ class ApiClient {
 
   /// إشعار/شهادة خصم وفق قانون 91 لسنة 2005 (PDF).
   /// [docType] = sale (إشعار من العميل) | purchase (شهادة للمورد).
+  /// تقرير داخلي: المصروفات غير المؤيدة بمستندات (موردين بدون فاتورة).
+  Future<Map<String, dynamic>> getUndocumentedExpenses(int companyId,
+      {String period = 'month'}) async {
+    final res = await _get(
+        '/companies/$companyId/reports/undocumented-expenses?period=$period');
+    return res as Map<String, dynamic>;
+  }
+
+  Future<BackupFile> downloadUndocumentedExpenses(
+      {String period = 'month', String fmt = 'xlsx'}) async {
+    final cid = AppSession.instance.companyId;
+    final res = await _send(() => http.get(
+          Uri.parse(
+              '$baseUrl/companies/$cid/reports/undocumented-expenses/export?period=$period&fmt=$fmt'),
+          headers: _headers,
+        ));
+    _checkOk(res);
+    String name = 'undocumented-expenses-$period.$fmt';
+    final disposition = res.headers['content-disposition'];
+    if (disposition != null) {
+      final star = RegExp(r"filename\*=UTF-8''([^;]+)").firstMatch(disposition);
+      if (star != null) {
+        name = Uri.decodeComponent(star.group(1)!);
+      }
+    }
+    return BackupFile(bytes: res.bodyBytes, fileName: name);
+  }
+
   Future<BackupFile> downloadWithholdingNotice(int invoiceId,
       {required String docType}) async {
     final cid = AppSession.instance.companyId;

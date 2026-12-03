@@ -292,6 +292,11 @@ def vat_preview(db: Session, company_id: int, period: str, kind: str) -> dict:
 
     for inv in invoices:
         party = parties.get(getattr(inv, "customer_id" if is_sales else "supplier_id", None))
+        # مورد «بدون فاتورة» مش مستند ضريبي من الأساس: مش بيدخل إقرار
+        # المشتريات حتى لو حد كتب عليه ضريبة (قرار المالك).
+        if not is_sales and party is not None and (
+                getattr(party, "supplier_kind", None) or "registered") == "no_invoice":
+            continue
         reg_no, file_no, address, national_id, phone = _party_fields(party, thresholds)
         doc_type = inv.tax_doc_type or 1
         tax_type = inv.tax_type or 1
@@ -487,10 +492,24 @@ def wht_preview(db: Session, company_id: int, period: str) -> dict:
     total_withheld = Decimal("0.00")
     by_rate: dict[str, Decimal] = {}
 
+    # موردين بدون فاتورة: مش مستند ضريبي، بس الخصم والإضافة التزام الممول.
+    party_ids = {d.party_id for d in rows_db if d.party_id}
+    no_invoice_party_ids = {
+        s.id for s in db.query(Supplier)
+        .filter(Supplier.company_id == company_id, Supplier.id.in_(party_ids or [-1]))
+        .all()
+        if (getattr(s, "supplier_kind", None) or "registered") == "no_invoice"
+    }
+
     for d in rows_db:
         if not d.payee_tax_reg_no and not d.payee_national_id:
             errors.append(_error(
                 f"سطر {d.id}: الرقم الضريبي أو الرقم القومي للممول مطلوب.",
+                wht_id=d.id, kind="wht"))
+        if no_invoice_party_ids and d.party_id in no_invoice_party_ids:
+            warnings.append(_warning(
+                f"سطر {d.id}: مورد بدون فاتورة — خصم وإضافة على الممول (إنت) "
+                "تفضل مستحقة، وتتحسم في نموذج 41 عادي.",
                 wht_id=d.id, kind="wht"))
         if d.payee_tax_reg_no and not _valid_reg_no(d.payee_tax_reg_no):
             errors.append(_error(

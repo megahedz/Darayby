@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/share_downloader.dart';
+import 'undocumented_expenses_screen.dart';
 
 /// «الإقرارات الضريبية» — أربع بطاقات لشهر واحد (ض.ق.م مبيعات، ض.ق.م مشتريات،
 /// نموذج 41، إقرار المرتبات)، كل بطاقة بحالة (جاهز / فيه ملاحظات / تم التقديم)
@@ -95,7 +96,22 @@ class _TaxesScreenState extends State<TaxesScreen> {
                 ),
                 const SizedBox(height: 10),
               ],
+            const SizedBox(height: 18),
+            const Text('تقارير داخلية (مش إقرارات)',
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
             const SizedBox(height: 8),
+            SectionCard(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: AppListTile(
+                icon: Icons.receipt_long_outlined,
+                title: 'المصروفات غير المؤيدة بمستندات',
+                subtitle: 'مشتريات موردين بدون فاتورة — غير قابلة للخصم ضريبيًا',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const UndocumentedExpensesScreen())),
+              ),
+            ),
+            const SizedBox(height: 14),
             const _MessageCard(
               text: 'الملفات تُولَّد من بيانات التطبيق فقط. التصدير مقفول '
                   'لحد ما الأخطاء المانعة تتصحح، والفترة المقفولة تُعدَّل بقيد عكس.',

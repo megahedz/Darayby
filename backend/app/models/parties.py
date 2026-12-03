@@ -41,6 +41,9 @@ class Supplier(Base, TimestampMixin, CompanyScopedMixin):
     payment_term_days = Column(Integer, nullable=True)
     party_type = Column(String(10), nullable=False, default="company")
     withholding_deducted = Column(Boolean, nullable=False, default=False)  # نخصم منه خصم وإضافة
+    # نوع المورد: registered = مسجل بفاتورة ضريبية، no_invoice = بيع بدون
+    # فاتورة (مصروف غير مؤيد بمستند، لا يدخل أي إقرار ضريبي).
+    supplier_kind = Column(String(20), nullable=False, default="registered")
     bank_details = Column(String(255), nullable=True)
     activity = Column(String(150), nullable=True)   # نشاط المورد
     notes = Column(Text, nullable=True)

@@ -216,9 +216,32 @@ def record_purchase(
 
     catalog_mode = _is_catalog_mode(db, company_id)
 
+    # مورد بدون فاتورة ضريبية (قرار المالك): المصروف بيتسجل «مصروف غير مؤيد
+    # بمستندات» — لا ض.ق.م، لا مخزون، ومش بيدخل أي إقرار ضريبي.
+    supplier = None
+    if supplier_id is not None:
+        from app.models.parties import Supplier
+        supplier = (
+            db.query(Supplier)
+            .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
+            .one_or_none()
+        )
+    no_invoice = bool(
+        supplier is not None
+        and (getattr(supplier, "supplier_kind", None) or "registered") == "no_invoice"
+    )
+    if no_invoice:
+        if money(vat_amount) != 0:
+            raise AccountingError(
+                "المورد من نوع «بدون فاتورة»: الضريبة ما تتسجلش على مشترياته — "
+                "بتتسجل مصروف غير مؤيد ومش هتدخل أي إقرار ضريبي."
+            )
+        vat_amount = Decimal("0.00")
+        goes_to_inventory = False
+
     resolved_items: list[tuple[Product, Decimal, Decimal, Optional[str]]] = []
     if items:
-        if not goes_to_inventory and not catalog_mode:
+        if not goes_to_inventory and not catalog_mode and not no_invoice:
             raise AccountingError(
                 "شراء منتجات محددة يُرحَّل تكلفتها تلقائيًا — لا يمكن تسجيله كمصروف مباشر."
             )
@@ -251,6 +274,10 @@ def record_purchase(
         status=DocumentStatus.CONFIRMED,
     )
     _apply_tax_fields(invoice, tax)
+    if no_invoice:
+        # مش مستند ضريبي: الضريبة صفر والحساب مصروف.
+        invoice.vat_amount = Decimal("0.00")
+        invoice.destination = "expense"
     db.add(invoice)
     db.flush()
 
@@ -266,22 +293,31 @@ def record_purchase(
         ))
         # In catalog_mode or for free-text service lines (product=None) the
         # purchase books straight to COGS — no stock is received.
-        if product is not None and not catalog_mode:
+        if product is not None and not catalog_mode and not no_invoice:
             receive_stock(
                 db, company_id=company_id, entry_date=entry_date, product=product,
                 quantity=quantity, unit_cost=unit_cost,
                 reference_type="purchase", reference_id=invoice.id,
             )
 
-    entry = AccountingService.create_purchase(
-        db, company_id=company_id, entry_date=entry_date, amount=amount,
-        is_credit=is_credit, method=method, vat_amount=vat_amount,
-        # catalog_mode: named items are a definition catalog — the amount books
-        # to COGS (like a plain service purchase), not into inventory stock.
-        goes_to_inventory=goes_to_inventory and not catalog_mode,
-        withholding_amount=wh_amount,
-        supplier_id=supplier_id, reference_id=invoice.id, description=description,
-    )
+    if no_invoice:
+        from app.accounting.erp_posting import undocumented_purchase
+        # الحساب بالدور UNDOCUMENTED_EXPENSE — لا كود مكتوب هنا.
+        entry = undocumented_purchase(
+            db, company_id=company_id, entry_date=entry_date, amount=amount,
+            is_credit=is_credit, method=method, supplier_id=supplier_id,
+            withholding=wh_amount, reference_id=invoice.id, description=description,
+        )
+    else:
+        entry = AccountingService.create_purchase(
+            db, company_id=company_id, entry_date=entry_date, amount=amount,
+            is_credit=is_credit, method=method, vat_amount=vat_amount,
+            # catalog_mode: named items are a definition catalog — the amount books
+            # to COGS (like a plain service purchase), not into inventory stock.
+            goes_to_inventory=goes_to_inventory and not catalog_mode,
+            withholding_amount=wh_amount,
+            supplier_id=supplier_id, reference_id=invoice.id, description=description,
+        )
     invoice.journal_entry_id = entry.id
     db.flush()
     return invoice

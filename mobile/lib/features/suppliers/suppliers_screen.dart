@@ -43,7 +43,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => const _AddSupplierSheet(),
+      builder: (_) => const AddSupplierSheet(),
     );
     if (created == true) _load();
   }
@@ -135,8 +135,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           return SectionCard(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             child: AppListTile(
-                              icon: Icons.storefront_rounded,
-                              title: s.name,
+                              icon: s.noInvoice ? Icons.receipt_long_outlined : Icons.storefront_rounded,
+                              title: s.noInvoice ? '${s.name} · بدون فاتورة' : s.name,
                               subtitle: s.contactLine,
                               trailingLabel: AppFmt.money(balance),
                               trailingColor: balance > 0 ? AppColors.red : AppColors.green,
@@ -159,14 +159,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   }
 }
 
-class _AddSupplierSheet extends StatefulWidget {
-  const _AddSupplierSheet();
+/// نموذج إضافة مورد — عام لأنه يُستخدم أيضًا من شاشة فاتورة الشراء
+/// (عشان المورد الجديد يظهر في القائمة فورًا من غير ما تخرج من الشاشة).
+class AddSupplierSheet extends StatefulWidget {
+  const AddSupplierSheet({super.key});
 
   @override
-  State<_AddSupplierSheet> createState() => _AddSupplierSheetState();
+  State<AddSupplierSheet> createState() => _AddSupplierSheetState();
 }
 
-class _AddSupplierSheetState extends State<_AddSupplierSheet> {
+class _AddSupplierSheetState extends State<AddSupplierSheet> {
+  /// registered = مسجل بفاتورة ضريبية، no_invoice = بيع بدون فاتورة.
+  String _kind = 'registered';
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -197,12 +201,13 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
         phone: _phoneController.text.trim(),
         address: _addressController.text.trim(),
         country: _countryController.text.trim(),
-        taxId: _taxIdController.text.trim(),
-        taxRegNo: _taxIdController.text.trim(),
-        taxFileNo: _taxFileController.text.trim(),
+        taxId: _kind == 'no_invoice' ? null : _taxIdController.text.trim(),
+        taxRegNo: _kind == 'no_invoice' ? null : _taxIdController.text.trim(),
+        taxFileNo: _kind == 'no_invoice' ? null : _taxFileController.text.trim(),
         nationalIdOrPassport: _nationalIdController.text.trim(),
         notes: _notesController.text.trim(),
         openingBalance: double.tryParse(_openingBalanceController.text.trim()) ?? 0,
+        supplierKind: _kind,
       );
       // اتحفظ على الجهاز بدون نت: مفيش id لسه، فبنقفل النموذج برسالة واضحة
       // بدل ما المستخدم يفتكره فشل ويعيد الإدخال فيتكرر المورد.
@@ -263,7 +268,39 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
           children: [
             const Text('مورد جديد',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            const Text('نوع المورد',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('مسجل بفاتورة ضريبية', style: TextStyle(fontSize: 13)),
+                    selected: _kind == 'registered',
+                    onSelected: (_) => setState(() => _kind = 'registered'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Text('بدون فاتورة', style: TextStyle(fontSize: 13)),
+                    selected: _kind == 'no_invoice',
+                    onSelected: (_) => setState(() => _kind = 'no_invoice'),
+                  ),
+                ),
+              ],
+            ),
+            if (_kind == 'no_invoice')
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'المشتريات من المورد ده بتتسجل مصروف غير مؤيد بمستندات '
+                  'ومش بتدخل أي إقرار ضريبي.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ),
+            const SizedBox(height: 8),
             TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'اسم المورد')),
             const SizedBox(height: 12),
             TextField(
@@ -291,21 +328,24 @@ class _AddSupplierSheetState extends State<_AddSupplierSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _taxIdController,
-              decoration: const InputDecoration(
-                labelText: 'الرقم الضريبي',
-                prefixIcon: Icon(Icons.badge_outlined, size: 20),
+            if (_kind == 'registered') ...[
+              TextField(
+                controller: _taxIdController,
+                decoration: const InputDecoration(
+                  labelText: 'الرقم الضريبي',
+                  prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _taxFileController,
-              decoration: const InputDecoration(
-                labelText: 'رقم الملف الضريبي',
-                prefixIcon: Icon(Icons.folder_shared_outlined, size: 20),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _taxFileController,
+                decoration: const InputDecoration(
+                  labelText: 'رقم الملف الضريبي',
+                  prefixIcon: Icon(Icons.folder_shared_outlined, size: 20),
+                ),
               ),
-            ),
+              const SizedBox(height: 12),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _nationalIdController,

@@ -49,6 +49,8 @@ class ErpLine:
     code: str = ""          # only for user-entered manual journals
     customer_id: Optional[int] = None
     supplier_id: Optional[int] = None
+    # Explicit snapshot; None = take it from the account's tax_deductible flag.
+    tax_deductible: Optional[bool] = None
 
 
 class ErpLedger:
@@ -127,10 +129,17 @@ class ErpLedger:
 
         for line, account in resolved:
             debit, credit = money(line.debit), money(line.credit)
+            snapshot = line.tax_deductible
+            if snapshot is None:
+                if account.tax_deductible == "Y":
+                    snapshot = True
+                elif account.tax_deductible == "N":
+                    snapshot = False
             db.add(JournalEntryLine(
                 journal_entry_id=entry.id, account_id=account.id,
                 debit=debit, credit=credit,
                 customer_id=line.customer_id, supplier_id=line.supplier_id,
+                tax_deductible=snapshot,
             ))
             # Keep the cash/bank ledgers in step with the journal (same rule as
             # AccountingService._post): every cash/bank line gets its mirror row.
@@ -186,6 +195,42 @@ def purchase_with_vat(db: Session, *, company_id: int, entry_date: date, net: De
     return ErpLedger.post(db, company_id=company_id, entry_date=entry_date,
                           reference_type="purchase", reference_id=reference_id,
                           description=description, lines=lines)
+
+
+def undocumented_purchase(db: Session, *, company_id: int, entry_date: date,
+                           amount: Decimal, is_credit: bool = True,
+                           method: str = "cash", supplier_id: Optional[int] = None,
+                           withholding: Decimal = Decimal("0"),
+                           reference_id: Optional[int] = None,
+                           description: str = "مشتريات بدون فاتورة") -> JournalEntry:
+    """مورد بدون فاتورة ضريبية: مصروف غير مؤيد بمستندات.
+
+    Dr UNDOCUMENTED_EXPENSE (tax_deductible = false) / Cr cash, bank, or the
+    supplier control account. No VAT line is ever posted: the document cannot
+    enter any tax return, so booking input VAT on it would be wrong.
+    """
+    amount = money(amount)
+    if amount <= 0:
+        raise ErpPostingError("قيمة المصروف غير المؤيد لازم تكون أكبر من صفر.")
+    if is_credit and supplier_id is None:
+        raise ErpPostingError("شراء بدون فاتورة آجل يجب أن يكون مرتبطًا بمورد.")
+    withholding = money(withholding)
+    if withholding > amount:
+        raise ErpPostingError("ضريبة الخصم أكبر من قيمة المصروف.")
+    settlement_role = "AP_CONTROL" if is_credit else ("BANK" if method == "bank" else "CASH")
+    lines = [
+        ErpLine(role="UNDOCUMENTED_EXPENSE", debit=amount, tax_deductible=False),
+        ErpLine(role=settlement_role, credit=amount - withholding,
+                supplier_id=supplier_id if is_credit else None),
+    ]
+    if withholding > 0:
+        # الخصم والإضافة التزام على الممول (إحنا) حتى لو المورد مالوش فاتورة.
+        lines.append(ErpLine(role="WHT_PAYABLE", credit=withholding))
+    return ErpLedger.post(
+        db, company_id=company_id, entry_date=entry_date,
+        reference_type="purchase", reference_id=reference_id,
+        description=description, lines=lines,
+    )
 
 
 def customer_receipt_with_wht(db: Session, *, company_id: int, entry_date: date,

@@ -6,6 +6,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
+import '../suppliers/suppliers_screen.dart';
 
 /// فاتورة مشتريات — نفس تصميم فاتورة المبيعات (نظام موحد) مع المورد بدل
 /// العميل، والأسعار شرائية (تدخل المخزون بالمتوسط المرجح تلقائيًا).
@@ -104,8 +105,45 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     } catch (_) {}
   }
 
+  /// المورد المختار من نوع «بدون فاتورة»؟ مشترياته مصروف غير مؤيد بمستندات:
+  /// لا ض.ق.م ولا بيانات إقرار ولا دخول في أي إقرار ضريبي.
+  bool get _isNoInvoiceSupplier {
+    if (_supplierId == null) return false;
+    for (final s in _suppliers) {
+      if ((s as Map<String, dynamic>)['id'] == _supplierId) {
+        return (s['supplier_kind'] as String?) == 'no_invoice';
+      }
+    }
+    return false;
+  }
+
+  /// إعادة تحميل الموردين — عشان المورد الجديد يظهر في القائمة فورًا.
+  Future<void> _refreshSuppliers() async {
+    try {
+      final list = await _api.getSuppliers(AppConfig.companyId);
+      if (!mounted) return;
+      setState(() => _suppliers = list);
+    } catch (_) {}
+  }
+
+  Future<void> _addSupplier() async {
+    final before = _suppliers.map((s) => (s as Map<String, dynamic>)['id']).toSet();
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => const AddSupplierSheet(),
+    );
+    if (created != true || !mounted) return;
+    await _refreshSuppliers();
+    if (!mounted) return;
+    final added = _suppliers.cast<Map<String, dynamic>>().where((s) => !before.contains(s['id']));
+    if (added.isNotEmpty) setState(() => _supplierId = added.last['id'] as int);
+  }
+
   double get _subtotal => double.parse(_items.fold<double>(0, (s, i) => s + i.lineTotal).toStringAsFixed(2));
-  double get _vat => _subtotal * _vatRate / 100;
+  double get _vat => _isNoInvoiceSupplier ? 0 : _subtotal * _vatRate / 100;
   double get _withholding =>
       _withholdingKind == null ? 0 : _subtotal * (_whRates[_withholdingKind] ?? 0) / 100;
   double get _total => _subtotal + _vat;
@@ -155,8 +193,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 'unit_price': i.effectiveCost,
                 if (i.description.trim().isNotEmpty) 'description': i.description.trim(),
                 'commodity_type_code': '3',
-                'statement_type': _statementType,
-                'tax_rate': _vatRate,
+                'statement_type': _isNoInvoiceSupplier ? 1 : _statementType,
+                'tax_rate': _isNoInvoiceSupplier ? 0 : _vatRate,
               })
           .toList();
       final res = await _api.postPurchase(
@@ -166,7 +204,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         method: _method,
         supplierId: _supplierId,
         vatAmount: double.parse(_vat.toStringAsFixed(2)),
-        goesToInventory: items.isNotEmpty,
+        goesToInventory: items.isNotEmpty && !_isNoInvoiceSupplier,
         items: items.isEmpty ? null : items,
         withholdingKind: _withholdingKind,
         withholdingRate: _withholdingKind == null ? null : _whRates[_withholdingKind!],
@@ -194,6 +232,31 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _noInvoiceNotice() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.amberTint,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.amber),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, color: AppColors.amber, size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'مشتريات بدون فاتورة: بتتسجل مصروف غير مؤيد ومش هتدخل أي '
+              'إقرار ضريبي. اكتب البيان والمبلغ وطريقة الدفع.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.amber, height: 1.5),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _taxDeclarationCard() {
@@ -378,20 +441,49 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
           const SizedBox(height: 12),
           _LabeledField(
             label: 'المورد',
-            child: DropdownButtonFormField<int>(
-              value: _supplierId,
-              isDense: true,
-              hint: const Text('اختر المورد', style: TextStyle(fontSize: 14)),
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.storefront_outlined, size: 20)),
-              items: _suppliers
-                  .map((s) => DropdownMenuItem<int>(
-                        value: s['id'] as int,
-                        child: Text(s['name'] as String, style: const TextStyle(fontSize: 14)),
-                      ))
-                  .toList(),
-              onChanged: (v) => setState(() => _supplierId = v),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    value: _supplierId,
+                    isDense: true,
+                    hint: const Text('اختر المورد', style: TextStyle(fontSize: 14)),
+                    decoration:
+                        const InputDecoration(prefixIcon: Icon(Icons.storefront_outlined, size: 20)),
+                    // نحدّث القائمة عند الفتح: مورد أضفته من شاشة أخرى يظهر هنا
+                    // من غير ما تحتاج تقفل الشاشة وتفتحها تاني.
+                    onTap: _refreshSuppliers,
+                    items: _suppliers
+                        .map((s) => DropdownMenuItem<int>(
+                              value: s['id'] as int,
+                              child: Text(
+                                (s['supplier_kind'] as String?) == 'no_invoice'
+                                    ? '${s['name']} · بدون فاتورة'
+                                    : s['name'] as String,
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setState(() => _supplierId = v),
+                  ),
+                ),
+                IconButton(
+                  onPressed: _addSupplier,
+                  tooltip: 'مورد جديد',
+                  icon: const Icon(Icons.add_business, color: AppColors.primary),
+                ),
+              ],
             ),
           ),
+          if (_suppliers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton.icon(
+                onPressed: _addSupplier,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('مفيش موردين، أضف مورد جديد'),
+              ),
+            ),
           const SizedBox(height: 12),
           // رقم فاتورة المورد الأصلية — يُستخدم لمطابقة كشف حساب المورد.
           _LabeledField(
@@ -474,14 +566,15 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          _taxDeclarationCard(),
+          if (_isNoInvoiceSupplier) _noInvoiceNotice() else _taxDeclarationCard(),
           const SizedBox(height: 14),
           SectionCard(
             child: Column(
               children: [
                 SummaryRow(label: 'الإجمالي الفرعي', value: AppFmt.money(_subtotal)),
                 SummaryRow(label: 'خصم البنود', value: AppFmt.money(_items.fold<double>(0, (s, i) => s + i.discount))),
-                SummaryRow(label: 'ضريبة القيمة المضافة (${AppFmt.num(_vatRate)}%)', value: AppFmt.money(_vat)),
+                if (!_isNoInvoiceSupplier)
+                  SummaryRow(label: 'ضريبة القيمة المضافة (${AppFmt.num(_vatRate)}%)', value: AppFmt.money(_vat)),
                 if (_withholdingEnabled)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

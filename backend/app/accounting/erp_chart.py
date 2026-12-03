@@ -241,7 +241,7 @@ _RAW_ACCOUNTS: list[tuple] = [
     ("625000", "مصروفات حساسة ضريبيًا", "Tax-sensitive Expenses", "620000", 3, "EXPENSE", "D", 0, "PL", 0, "NONE", 0, "", ""),
     ("625010", "غرامات وجزاءات", "Fines & Penalties", "625000", 4, "EXPENSE", "D", 0, "PL", 1, "NONE", 1, "", "N"),
     ("625020", "تبرعات", "Donations", "625000", 4, "EXPENSE", "D", 0, "PL", 1, "NONE", 1, "", "C"),
-    ("625030", "مصروفات غير مؤيدة بمستندات", "Undocumented Expenses", "625000", 4, "EXPENSE", "D", 0, "PL", 1, "NONE", 1, "", "N"),
+    ("625030", "مصروفات غير مؤيدة بمستندات", "Undocumented Expenses", "625000", 4, "EXPENSE", "D", 0, "PL", 1, "NONE", 1, "UNDOCUMENTED_EXPENSE", "N"),
     ("630000", "المصروفات التمويلية", "Finance Costs", "600000", 2, "EXPENSE", "D", 0, "PL", 0, "NONE", 0, "", ""),
     ("631010", "فوائد قروض", "Loan Interest", "630000", 3, "EXPENSE", "D", 0, "PL", 1, "NONE", 1, "", "C"),
     ("631020", "عمولات ومصروفات بنكية", "Bank Charges", "630000", 3, "EXPENSE", "D", 0, "PL", 1, "NONE", 1, "", "Y"),

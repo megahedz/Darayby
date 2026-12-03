@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.accounting.detailed_reports import (
     sales_report, purchases_report, inventory_report, expense_report,
+    undocumented_expense_report,
 )
 from app.accounting.reports import trial_balance, general_ledger, vat_report, balance_sheet, profit_and_loss
 
@@ -458,8 +459,32 @@ def _profit_loss_spec(db: Session, company_id: int, start, end) -> ExportSpec:
     )
 
 
+def _undocumented_spec(db: Session, company_id: int, start, end) -> ExportSpec:
+    rep = undocumented_expense_report(db, company_id, start, end)
+    headers = ["التاريخ", "المورد", "البيان", "المبلغ", "مدفوع من", "رقم القيد"]
+    rows = [
+        [str(r["date"] or ""), r["supplier"], r["description"], r["amount"],
+         r["paid_from"], r["journal_entry_id"]]
+        for r in rep["rows"]
+    ]
+    by_supplier = [[name, amount] for name, amount in sorted(rep["by_supplier"].items())]
+    by_month = [[month, amount] for month, amount in sorted(rep["by_month"].items())]
+    return ExportSpec(
+        title="تقرير المصروفات غير المؤيدة",
+        subtitle=_period_dates(start, end),
+        headers=headers, rows=rows,
+        totals=[("الإجمالي", rep["total"]), (rep["note"], rep["total"])],
+        file_name="hesabatak-undocumented-expenses",
+        display_name="المصروفات-غير-المؤيدة",
+        sheets=[("المصروفات", headers, rows),
+                ("إجماليات الموردين", ["المورد", "الإجمالي"], by_supplier),
+                ("إجماليات الشهور", ["الشهر", "الإجمالي"], by_month)],
+    )
+
+
 EXPORTS: dict[str, Callable[..., ExportSpec]] = {
     "sales": _sales_spec,
+    "undocumented": _undocumented_spec,
     "purchases": _purchases_spec,
     "inventory": _inventory_spec,
     "expenses": _expenses_spec,

@@ -691,8 +691,15 @@ def create_supplier(
     national_id_or_passport: Optional[str] = None,
     party_type: str = "company", withholding_deducted: bool = False,
     bank_details: Optional[str] = None, activity: Optional[str] = None,
+    supplier_kind: str = "registered",
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
+    if supplier_kind not in ("registered", "no_invoice"):
+        raise HTTPException(400, "نوع المورد لازم يكون registered أو no_invoice.")
+    if supplier_kind == "no_invoice":
+        # مورد بدون فاتورة: بياناته الضريبية مالهاش معنى — ما تتخزنش.
+        tax_reg_no = None
+        tax_file_no = None
     if tax_reg_no and not (len(tax_reg_no.strip()) == 9 and tax_reg_no.strip().isdigit()):
         raise HTTPException(400, "الرقم الضريبي لازم يكون 9 أرقام.")
     supplier = Supplier(
@@ -703,10 +710,11 @@ def create_supplier(
         tax_reg_no=(tax_reg_no or None), tax_file_no=(tax_file_no or None),
         national_id_or_passport=(national_id_or_passport or None),
         party_type=party_type, withholding_deducted=withholding_deducted,
-        bank_details=(bank_details or None), activity=(activity or None))
+        bank_details=(bank_details or None), activity=(activity or None),
+        supplier_kind=supplier_kind)
     db.add(supplier)
     db.commit()
-    return {"id": supplier.id, "name": supplier.name}
+    return {"id": supplier.id, "name": supplier.name, "supplier_kind": supplier.supplier_kind}
 
 
 @scoped.get("/suppliers")
@@ -717,7 +725,8 @@ def list_suppliers(company_id: int, db: Session = Depends(get_db)):
              "tax_id": s.tax_id, "notes": s.notes,
              "tax_reg_no": s.tax_reg_no, "tax_file_no": s.tax_file_no,
              "national_id_or_passport": s.national_id_or_passport,
-             "party_type": s.party_type} for s in suppliers]
+             "party_type": s.party_type,
+             "supplier_kind": s.supplier_kind or "registered"} for s in suppliers]
 
 
 @scoped.get("/suppliers/{supplier_id}/statement")
@@ -1268,6 +1277,67 @@ def report_expenses(company_id: int, start: Optional[date] = None, end: Optional
     return {"rows": [{"code": r["code"], "name_ar": r["name_ar"], "amount": str(r["amount"])}
                      for r in rep["rows"]],
             "total": str(rep["total"])}
+
+
+@scoped.get("/reports/undocumented-expenses")
+def report_undocumented_expenses(
+    company_id: int, start: Optional[date] = None, end: Optional[date] = None,
+    period: Optional[str] = None, supplier_id: Optional[int] = None,
+    db: Session = Depends(get_db)):
+    """تقرير داخلي (مش إقرار): المصروفات غير المؤيدة بمستندات — موردين
+    «بدون فاتورة». من القيود نفسها، والإجمالي يُضاف لصافي الربح عند حساب
+    ضريبة الدخل لأنها غير قابلة للخصم."""
+    from app.accounting.detailed_reports import undocumented_expense_report
+    start, end = _period_bounds(period, start, end)
+    rep = undocumented_expense_report(db, company_id, start, end)
+    rows = rep["rows"]
+    if supplier_id is not None:
+        name = (
+            db.query(Supplier.name)
+            .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
+            .scalar()
+        )
+        rows = [r for r in rows if r["supplier"] == (name or "")]
+    return {
+        "rows": [{"date": str(r["date"] or ""), "supplier": r["supplier"],
+                  "description": r["description"], "amount": str(r["amount"]),
+                  "paid_from": r["paid_from"],
+                  "journal_entry_id": r["journal_entry_id"],
+                  "invoice_id": r["invoice_id"]} for r in rows],
+        "by_supplier": [{"name": n, "amount": str(a)}
+                        for n, a in sorted(rep["by_supplier"].items())],
+        "by_month": [{"month": m, "amount": str(a)}
+                     for m, a in sorted(rep["by_month"].items())],
+        "total": str(rep["total"]),
+        "note": rep["note"],
+    }
+
+
+@scoped.get("/reports/undocumented-expenses/export")
+def export_undocumented_expenses(
+    company_id: int, fmt: str = "xlsx", start: Optional[date] = None,
+    end: Optional[date] = None, period: Optional[str] = None,
+    membership: CompanyUser = Depends(RoleChecker("export")),
+    db: Session = Depends(get_db)):
+    """Excel/PDF لتقرير المصروفات غير المؤيدة."""
+    start, end = _period_bounds(period, start, end)
+    spec = EXPORTS["undocumented"](db, company_id, start, end)
+    if fmt.lower() in ("excel", "xlsx"):
+        body = build_xlsx(spec.title, spec.subtitle, spec.sheets)
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ext = "xlsx"
+    else:
+        body = build_pdf(spec.title, spec.subtitle, spec.headers, spec.rows, spec.totals)
+        media = "application/pdf"
+        ext = "pdf"
+    ascii_name = f"{spec.file_name}-{date.today().isoformat()}.{ext}"
+    arabic_name = quote(f"{spec.display_name}-{date.today().isoformat()}.{ext}")
+    return Response(content=body, media_type=media, headers={
+        "Content-Disposition": (
+            f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{arabic_name}"
+        ),
+        "Content-Type": media,
+    })
 
 
 # ---------------------------------------------------------------- fiscal years (spec: financial_years)

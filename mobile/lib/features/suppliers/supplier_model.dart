@@ -7,6 +7,7 @@ class SupplierSummary {
     this.country,
     this.taxId,
     this.notes,
+    this.supplierKind = 'registered',
   });
 
   final int id;
@@ -16,6 +17,10 @@ class SupplierSummary {
   final String? country;
   final String? taxId;
   final String? notes;
+  final String supplierKind;
+
+  /// مورد بدون فاتورة ضريبية — مشترياته مصروف غير مؤيد بمستندات.
+  bool get noInvoice => supplierKind == 'no_invoice';
 
   /// سطر فرعي للقائمة: الهاتف ثم البلد/العنوان — أول معلومة متاحة.
   String get contactLine {
@@ -33,5 +38,6 @@ class SupplierSummary {
         country: json['country'] as String?,
         taxId: json['tax_id'] as String?,
         notes: json['notes'] as String?,
+        supplierKind: (json['supplier_kind'] as String?) ?? 'registered',
       );
 }
