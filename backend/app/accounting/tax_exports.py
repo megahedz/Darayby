@@ -26,9 +26,9 @@ from sqlalchemy.orm import Session
 from app.models.tax import TaxReturnExport
 from app.accounting.erp_posting import money
 from app.accounting.tax_returns import (
-    PAYROLL_COLUMNS, RETURN_LABELS, WHT41_COLUMNS, VAT_PURCHASES_COLUMNS,
-    VAT_SALES_COLUMNS, TaxReturnError, is_locked, payroll_preview, vat_preview,
-    wht_preview,
+    PAYROLL_COLUMNS, PAYROLL_EXPORT_CODES, RETURN_LABELS, WHT41_COLUMNS,
+    VAT_PURCHASES_COLUMNS, VAT_SALES_COLUMNS, TaxReturnError, is_locked,
+    payroll_preview, vat_preview, wht_preview,
 )
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "report_templates"
@@ -38,6 +38,14 @@ TEMPLATE_FILES = {
     "vat-purchases": ("vat_purchases_template.xlsx", "Purchase Final"),
     "wht-41": ("form41_wht_template.xlsx", "Sheet1"),
     "payroll": ("payroll_private_sector_template.xlsx", "نموذج القطاع الخاص"),
+}
+
+# The ETA portal also hands out the same headers as CSV; both are accepted.
+TEMPLATE_CSV = {
+    "vat-sales": "vat_sales_template__sheet1.csv",
+    "vat-purchases": "vat_purchases_template.csv",
+    "wht-41": "form41_wht_template.csv",
+    "payroll": "payroll_private_sector_template.csv",
 }
 
 
@@ -184,6 +192,19 @@ def template_headers(return_key: str) -> Optional[tuple[str, list[str], list[str
     tables when it (or the template file) is missing, so the feature never
     dead-ends on a missing package.
     """
+    csv_path = TEMPLATE_DIR / TEMPLATE_CSV[return_key]
+    if csv_path.exists():
+        import csv
+        try:
+            with csv_path.open(encoding="utf-8-sig", newline="") as fh:
+                reader = csv.reader(fh)
+                row1 = next(reader, [])
+                row2 = next(reader, [])
+        except (OSError, UnicodeDecodeError):
+            row1, row2 = [], []
+        if row1 and row2:
+            return "ورقة1", row1, row2
+
     file_name, sheet = TEMPLATE_FILES[return_key]
     path = TEMPLATE_DIR / file_name
     if not path.exists():
@@ -289,6 +310,12 @@ def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str
     columns = preview["columns"]
     headers_ar = [c["label"] for c in columns]
     codes = [c["code"] for c in columns]
+    if return_key == "payroll":
+        # The internal codes (A..CT) stay for the DB/UI; the file needs the
+        # ETA field codes of the official payroll template.
+        codes = [""] * len(codes)
+        for i in range(min(len(codes), len(PAYROLL_EXPORT_CODES))):
+            codes[i] = PAYROLL_EXPORT_CODES[i]
     sheet = RETURN_LABELS[return_key]
 
     if return_key == "payroll":
