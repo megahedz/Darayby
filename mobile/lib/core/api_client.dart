@@ -348,6 +348,8 @@ class ApiClient {
     int taxType = 1,
     int scheduleType = 0,
     int statementType = 3,
+    /// رقم الشيك/التحويل عند الدفع بالبنك — يُحفظ على الفاتورة كمرجع.
+    String? reference,
   }) {
     return _post('/companies/$companyId/operations/sale', {
       'amount': amount.toString(),
@@ -363,6 +365,8 @@ class ApiClient {
       'tax_type': taxType.toString(),
       'schedule_type': scheduleType.toString(),
       'statement_type': statementType.toString(),
+      if (reference != null && reference.trim().isNotEmpty)
+        'reference': reference.trim(),
     }, useQueryParams: true);
   }
 
@@ -386,6 +390,8 @@ class ApiClient {
     int statementType = 1,
     int? whtNatureCode,
     int? whtDeductionTypeCode,
+    /// رقم الشيك/التحويل عند الدفع بالبنك — يُحفظ على الفاتورة كمرجع.
+    String? reference,
   }) {
     return _post('/companies/$companyId/operations/purchase', {
       'amount': amount.toString(),
@@ -405,6 +411,8 @@ class ApiClient {
       if (whtNatureCode != null) 'wht_nature_code': whtNatureCode.toString(),
       if (whtDeductionTypeCode != null)
         'wht_deduction_type_code': whtDeductionTypeCode.toString(),
+      if (reference != null && reference.trim().isNotEmpty)
+        'reference': reference.trim(),
     }, useQueryParams: true);
   }
 

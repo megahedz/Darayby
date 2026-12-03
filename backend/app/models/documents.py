@@ -40,6 +40,8 @@ class SalesInvoice(Base, TimestampMixin, CompanyScopedMixin):
     tax_type = Column(Integer, nullable=False, default=1)           # 1 سلع عامة / 2 سلع جدول
     schedule_type = Column(Integer, nullable=False, default=0)      # 0/1/2
     statement_type = Column(Integer, nullable=False, default=3)     # 3/4/5
+    # مرجع الدفع بالبنك (رقم الشيك أو التحويل) — يكتبه المستخدم عند اختيار «بنك».
+    reference = Column(String(50), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_sales_invoice_number_per_company"),
@@ -95,6 +97,8 @@ class PurchaseInvoice(Base, TimestampMixin, CompanyScopedMixin):
     # بيانات نموذج 41 على سند الصرف/الشراء.
     wht_nature_code = Column(Integer, nullable=True)          # 1..20
     wht_deduction_type_code = Column(Integer, nullable=True)  # 1..6
+    # مرجع الدفع بالبنك (رقم الشيك أو التحويل) — يكتبه المستخدم عند اختيار «بنك».
+    reference = Column(String(50), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_purchase_invoice_number_per_company"),

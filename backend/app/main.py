@@ -858,6 +858,7 @@ def op_sale(
     withholding_rate: Optional[Decimal] = None,
     tax_doc_type: int = 1, tax_type: int = 1, schedule_type: int = 0,
     statement_type: int = 3,
+    reference: Optional[str] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """One sale. When product_id+quantity are given, the invoice records the
@@ -884,12 +885,14 @@ def op_sale(
                                is_credit=is_credit, method=method, customer_id=customer_id,
                                vat_amount=vat_amount, items=items,
                                withholding_kind=withholding_kind, withholding_rate=withholding_rate,
+                               reference=reference,
                                tax={"tax_doc_type": tax_doc_type, "tax_type": tax_type,
                                     "schedule_type": schedule_type,
                                     "statement_type": statement_type})
         db.commit()
         return {"invoice_number": invoice.invoice_number, "invoice_id": invoice.id,
-                "withholding_amount": str(invoice.withholding_amount), "status": "ok"}
+                "withholding_amount": str(invoice.withholding_amount),
+                "reference": invoice.reference, "status": "ok"}
     except Exception as e:
         _friendly_error(e, db)
 
@@ -952,6 +955,7 @@ def op_purchase(
     tax_doc_type: int = 1, statement_type: int = 1,
     destination: str = "inventory",
     wht_nature_code: Optional[int] = None, wht_deduction_type_code: Optional[int] = None,
+    reference: Optional[str] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """One purchase. With product_id+quantity, stock is received at
@@ -979,6 +983,7 @@ def op_purchase(
                                    items=items,
                                    withholding_kind=withholding_kind, withholding_rate=withholding_rate,
                                    supplier_invoice_no=supplier_invoice_no,
+                                   reference=reference,
                                    tax={"tax_doc_type": tax_doc_type, "tax_type": 1,
                                         "schedule_type": 0, "statement_type": statement_type,
                                         "destination": destination,
@@ -986,7 +991,8 @@ def op_purchase(
                                         "wht_deduction_type_code": wht_deduction_type_code})
         db.commit()
         return {"invoice_number": invoice.invoice_number, "invoice_id": invoice.id,
-                "withholding_amount": str(invoice.withholding_amount), "status": "ok"}
+                "withholding_amount": str(invoice.withholding_amount),
+                "reference": invoice.reference, "status": "ok"}
     except Exception as e:
         _friendly_error(e, db)
 

@@ -110,6 +110,7 @@ def record_sale(
     withholding_kind: Optional[str] = None,
     withholding_rate: Optional[Decimal] = None,
     tax: Optional[dict] = None,
+    reference: Optional[str] = None,
 ) -> SalesInvoice:
     """
     One sale = invoice + (optional) invoice items + stock consumption +
@@ -154,6 +155,7 @@ def record_sale(
         withholding_kind=withholding_kind if wh_amount > 0 else None,
         withholding_rate=wh_rate,
         withholding_amount=wh_amount,
+        reference=reference.strip()[:50] if reference and reference.strip() else None,
         status=DocumentStatus.CONFIRMED,
     )
     _apply_tax_fields(invoice, tax)
@@ -201,6 +203,7 @@ def record_purchase(
     withholding_rate: Optional[Decimal] = None,
     supplier_invoice_no: Optional[str] = None,
     tax: Optional[dict] = None,
+    reference: Optional[str] = None,
 ) -> PurchaseInvoice:
     """
     No items  → behaves exactly as before: one amount, debited to Inventory
@@ -271,6 +274,7 @@ def record_purchase(
         withholding_rate=wh_rate,
         withholding_amount=wh_amount,
         supplier_invoice_no=supplier_invoice_no.strip()[:50] if supplier_invoice_no and supplier_invoice_no.strip() else None,
+        reference=reference.strip()[:50] if reference and reference.strip() else None,
         status=DocumentStatus.CONFIRMED,
     )
     _apply_tax_fields(invoice, tax)

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
@@ -63,7 +65,11 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   List<dynamic> _products = const [];
   int? _supplierId;
   bool _isCredit = false;
-  String _method = 'cash';
+  // null = «آجل» مختارة: طريقة الدفع ملغية (مش نقدي ولا بنك).
+  String? _method = 'cash';
+  // الدفع بالبنك: شيك وللا تحويل + رقم المرجع (رقم الشيك/التحويل).
+  String? _bankKind;
+  String _bankRef = '';
   double _vatRate = 0;
   // بيانات الإقرار الضريبي (مستندات المشتريات + نموذج 41).
   int _taxDocType = 1;
@@ -211,6 +217,94 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   double get _total => _subtotal + _vat;
   double get _remaining => (_total - _paid).clamp(0, double.infinity);
 
+  /// سبب الرفض كما قاله السيرفر (رسالة عربية) بدل «تعذر حفظ الفاتورة» المبهمة.
+  String _serverMessage(ApiException e) {
+    try {
+      final body = jsonDecode(e.body);
+      if (body is Map && body['detail'] is String) {
+        final detail = (body['detail'] as String).trim();
+        if (detail.isNotEmpty) return detail;
+      }
+    } catch (_) {}
+    if (e.statusCode == 401) return 'انتهت الجلسة — سجّل الدخول من جديد';
+    if (e.statusCode == 403) return 'ليس لديك صلاحية تسجيل الفواتير';
+    if (e.statusCode == 400) return 'تحقق من بيانات الفاتورة — تأكد من البنود والإجمالي';
+    return 'تعذر حفظ الفاتورة (كود ${e.statusCode})';
+  }
+
+  /// الدفع بالبنك: نسأل شيك وللا تحويل ثم نكتب رقم الشيك/التحويل كمرجع.
+  Future<void> _pickBankDetails() async {
+    final ref = TextEditingController(text: _bankRef);
+    var kind = _bankKind ?? 'transfer';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('الدفع بالبنك',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('طريقة السداد',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SegmentChip(
+                        label: 'شيك',
+                        selected: kind == 'cheque',
+                        onTap: () => setLocal(() => kind = 'cheque')),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _SegmentChip(
+                        label: 'تحويل',
+                        selected: kind == 'transfer',
+                        onTap: () => setLocal(() => kind = 'transfer')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ref,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: kind == 'cheque' ? 'رقم الشيك' : 'رقم التحويل',
+                  hintText: kind == 'cheque' ? 'مثال: 123456' : 'مثال: TRX-4471',
+                ),
+                onChanged: (_) => setLocal(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('إلغاء')),
+            TextButton(
+              onPressed: ref.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final typedRef = ref.text.trim();
+    ref.dispose();
+    if (ok != true || !mounted) return;
+    setState(() {
+      _bankKind = kind;
+      _bankRef = typedRef;
+      _method = 'bank';
+    });
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -235,14 +329,14 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       _toast('الفاتورة الآجلة تحتاج اختيار مورد');
       return;
     }
-    // كل بند لازم يبقى له اسم صنف مكتوب أو وصف شراء يدوي.
+          // كل بند لازم يبقى له اسم صنف مكتوب (وصف الشراء اختياري).
     for (final i in _items) {
       final typed = i.nameController.text.trim();
       if (i.lineTotal > 0 &&
           i.productId == null &&
           typed.isEmpty &&
           i.description.trim().isEmpty) {
-        _toast('اكتب اسم الصنف في كل بند (أو وصف الشراء)');
+        _toast('اكتب اسم الصنف في كل بند');
         return;
       }
       // الاسم المكتوب مطابق لصنف موجود → نستخدمه من غير ما يتضاف تاني.
@@ -281,7 +375,14 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             purchasePrice: i.effectiveCost,
             sellingPrice: 0,
           );
-          i.productId = res['id'] as int;
+          final createdId = res['id'] as int?;
+          if (createdId == null) {
+            // الطلب اتخزن في طابور الرفع (السيرفر نائم/الاتصال وقع) — بدون
+            // رقم صنف ما ينفعش نرحّل الفاتورة، فنطلب إعادة المحاولة.
+            _toast('تعذر إضافة الصنف الجديد — تحقق من الاتصال وحاول مرة أخرى');
+            return;
+          }
+          i.productId = createdId;
           _products = [
             ..._products,
             {
@@ -327,7 +428,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         companyId: AppConfig.companyId,
         amount: double.parse(_subtotal.toStringAsFixed(2)),
         isCredit: _isCredit,
-        method: _method,
+        method: _method ?? 'cash',
+        reference: _method == 'bank' && _bankRef.isNotEmpty ? _bankRef : null,
         supplierId: _supplierId,
         vatAmount: double.parse(_vat.toStringAsFixed(2)),
         goesToInventory: items.isNotEmpty && !_isNoInvoiceSupplier,
@@ -352,7 +454,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         await _shareWithholdingCertificate(invoiceId);
       }
     } on ApiException catch (e) {
-      _toast(e.statusCode == 400 ? 'تحقق من بيانات الفاتورة — تأكد من البنود والإجمالي' : 'تعذر حفظ الفاتورة');
+      _toast(_serverMessage(e));
     } catch (_) {
       _toast('تعذر حفظ الفاتورة. تأكد من الاتصال وحاول مرة أخرى.');
     } finally {
@@ -634,11 +736,24 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: _SegmentChip(label: 'نقدي', selected: !_isCredit, onTap: () => setState(() => _isCredit = false)),
+                        // «آجل» تلغي نقدي/بنك — والرجوع لنقدي يرجع النقدي.
+                        child: _SegmentChip(
+                            label: 'نقدي',
+                            selected: !_isCredit,
+                            onTap: () => setState(() {
+                              _isCredit = false;
+                              _method ??= 'cash';
+                            })),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _SegmentChip(label: 'آجل', selected: _isCredit, onTap: () => setState(() => _isCredit = true)),
+                        child: _SegmentChip(
+                            label: 'آجل',
+                            selected: _isCredit,
+                            onTap: () => setState(() {
+                              _isCredit = true;
+                              _method = null;
+                            })),
                       ),
                     ],
                   ),
@@ -648,17 +763,25 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               Expanded(
                 child: _LabeledField(
                   label: 'طريقة الدفع',
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _SegmentChip(label: 'نقدي', selected: _method == 'cash', onTap: () => setState(() => _method = 'cash')),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _SegmentChip(label: 'بنك', selected: _method == 'bank', onTap: () => setState(() => _method = 'bank')),
-                      ),
-                    ],
-                  ),
+                  child: _isCredit
+                      ? const _PaymentClearedHint()
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: _SegmentChip(
+                                  label: 'نقدي',
+                                  selected: _method == 'cash',
+                                  onTap: () => setState(() => _method = 'cash')),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _SegmentChip(
+                                  label: 'بنك',
+                                  selected: _method == 'bank',
+                                  onTap: _pickBankDetails),
+                            ),
+                          ],
+                        ),
                 ),
               ),
             ],
@@ -737,6 +860,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       ],
                     ),
                   ),
+                if (_method == 'bank' && _bankRef.isNotEmpty)
+                  SummaryRow(
+                      label: _bankKind == 'cheque' ? 'رقم الشيك' : 'رقم التحويل',
+                      value: _bankRef),
                 const Divider(height: 16),
                 SummaryRow(label: 'الإجمالي الكلي', value: AppFmt.money(_total), emphasized: true),
                 const SizedBox(height: 10),
@@ -858,7 +985,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               ),
             ],
           ),
-          // وصف البند + خصم البند — إجباري الوصف للبنود بدون صنف معرّف.
+          // وصف البند (اختياري) + خصم البند.
           Padding(
             padding: const EdgeInsets.only(top: 6, right: 36),
             child: Row(
@@ -869,12 +996,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                     style: const TextStyle(fontSize: 12.5),
                     decoration: InputDecoration(
                       isDense: true,
-                      hintText: item.productId == null
-                          ? 'وصف الشراء (إجباري) — مثال: تصميم شعار'
-                          : 'وصف إضافي (اختياري)',
-                      hintStyle: TextStyle(
-                          fontSize: 11.5,
-                          color: item.productId == null ? AppColors.amber : AppColors.textSecondary),
+                      // الوصف اختياري دائمًا — اسم الصنف وحده يكفي.
+                      hintText: 'وصف إضافي (اختياري) — مثال: تصميم شعار',
+                      hintStyle: const TextStyle(
+                          fontSize: 11.5, color: AppColors.textSecondary),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -999,6 +1124,28 @@ class _LabeledField extends StatelessWidget {
         const SizedBox(height: 6),
         child,
       ],
+    );
+  }
+}
+
+/// «آجل» مختارة → طريقة الدفع ملغية: النقدي والبنك مالهمش معنى هنا.
+class _PaymentClearedHint extends StatelessWidget {
+  const _PaymentClearedHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.greyTint,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: const Text(
+        'آجل — بدون طريقة دفع',
+        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+      ),
     );
   }
 }

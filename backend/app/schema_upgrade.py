@@ -47,6 +47,8 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("tax_type", "INTEGER", "1"),
         ("schedule_type", "INTEGER", "0"),
         ("statement_type", "INTEGER", "3"),
+        # مرجع الدفع بالبنك (رقم الشيك/التحويل) — عمود نصي اختياري.
+        ("reference", "VARCHAR(50)", None),
     ],
     "sales_invoice_items": [
         ("product_code", "VARCHAR(50)", None),
@@ -129,6 +131,8 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("destination", "VARCHAR(20)", "'inventory'"),
         ("wht_nature_code", "INTEGER", None),
         ("wht_deduction_type_code", "INTEGER", None),
+        # مرجع الدفع بالبنك (رقم الشيك/التحويل) — عمود نصي اختياري.
+        ("reference", "VARCHAR(50)", None),
     ],
 }
 
