@@ -1,0 +1,72 @@
+# ضرايبي — استضافة ذاتية على VPS (Hetzner/DigitalOcean/...).
+#
+# الاستخدام:
+#   1. انسخ deploy/.env.example -> deploy/.env وعبّئ القيم.
+#   2. cd deploy && docker compose up -d --build
+#   3. Caddy يجلب شهادة TLS تلقائيًا للنطاق في Caddyfile.
+#
+# تحديث: git pull && docker compose up -d --build
+# نسخ احتياطي: ./backup.sh
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-darayby}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-darayby}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-darayby} -d ${POSTGRES_DB:-darayby}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # DATABASE_URL يُشتق تلقائيًا من بيانات db أعلاه (sslmode غير مطلوب محليًا).
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-darayby}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-darayby}
+      HESABATAK_SECRET_KEY: ${HESABATAK_SECRET_KEY:?set in .env}
+      HESABATAK_REQUIRE_POSTGRES: "1"
+      HESABATAK_ENV: production
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      PORT: "8000"
+    # HESABATAK_WEB_DIR: اتركه فاضيًا (الواجهة على GitHub Pages) أو أشر إلى
+    # مجلد web مُضمَّن في الصورة.
+    volumes:
+      - backups:/backups
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # HESABATAK_WEB_DIR غير مستخدم هنا — Caddy يوجّه /api/* و/health إلى backend
+    # وكل شيء آخر (إن أردت تقديم web من نفس النطاق) — see Caddyfile.
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  backups:

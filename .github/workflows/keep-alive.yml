@@ -1,0 +1,45 @@
+name: Keep-Alive (Render free tier)
+
+# يوقظ خدمة Render المجانية كل 14 دقيقة حتى لا تنام.
+# Render free tier ينام بعد 15 دقيقة خمول؛ كل طلب يُعيد ضبط المؤقت.
+# 750 ساعة/شهر = خدمة واحدة 24/7 (ضمن Free allowance) — لا تكرر هذا
+# workflow لخدمات إضافية ( sinon تتجاوز 750h).
+#
+# ملاحظة: هذا يوقظ Web Service فقط. قاعدة بيانات Render المجانية تنتهي
+# بعد 30 يوم — انقلها إلى Neon قبل ذلك (see docs/DEPLOY.md / deploy/).
+
+on:
+  schedule:
+    - cron: "*/14 * * * *"   # كل 14 دقيقة، UTC
+  workflow_dispatch:          # إيقاظ يدوي
+    inputs:
+      url:
+        description: "Backend health URL"
+        required: false
+        default: "https://hesabatak-backend-srps.onrender.com/health"
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend health endpoint
+        env:
+          URL: ${{ github.event.inputs.url || 'https://hesabatak-backend-srps.onrender.com/health' }}
+        run: |
+          set -e
+          echo "Pinging $URL"
+          # Render cold start قد يستغرق ~45s — نمنح 90s ونجرب 3 مرات.
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" --max-time 90 "$URL" || echo "000")
+            echo "attempt $i -> HTTP $code"
+            if [ "$code" = "200" ]; then
+              cat /tmp/health.json; echo
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::Backend did not respond 200 after 3 attempts (may be sleeping or redeploying)."
+          exit 0   # لا تُفشل الـ run — Render cold start عابر

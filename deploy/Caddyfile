@@ -1,0 +1,34 @@
+# ضرايبي — Caddy reverse proxy with automatic TLS.
+# استبدل darayby.example.com بنطاقك (A record -> IP الخادم).
+darayby.example.com {
+    # API + health -> backend
+    handle /health* {
+        reverse_proxy backend:8000
+    }
+    handle /auth/* {
+        reverse_proxy backend:8000
+    }
+    handle /companies/* {
+        reverse_proxy backend:8000
+    }
+    handle /export/* {
+        reverse_proxy backend:8000
+    }
+    handle /backup* {
+        reverse_proxy backend:8000
+    }
+    handle /restore* {
+        reverse_proxy backend:8000
+    }
+    # كل شيء آخر (واجهة الويب) -> static (إن وُجد) أو backend
+    handle {
+        reverse_proxy backend:8000
+    }
+
+    encode gzip
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+    }
+}
