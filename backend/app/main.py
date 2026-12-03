@@ -2562,3 +2562,4 @@ if _WEB_DIR and os.path.isdir(_WEB_DIR):
     # والباقي بيتقدّم من ملفات Flutter المبنية.
     app.mount("/", _NoCacheShellFiles(directory=_WEB_DIR, html=True), name="web")
     print(f"[startup] serving web UI from {_WEB_DIR}")
+# redeploy trigger 1796322596
