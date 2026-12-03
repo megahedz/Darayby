@@ -95,7 +95,19 @@ def database_diagnostics() -> str:
 engine = create_engine(
     DATABASE_URL,
     # SQLite needs this for FastAPI's threadpool; psycopg2 must NOT get it.
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+    connect_args={
+        "check_same_thread": False,
+    } if DATABASE_URL.startswith("sqlite") else {
+        # Fail fast instead of hanging for minutes on a sleeping/unreachable
+        # managed Postgres (Render free / Neon cold start), and keep the TCP
+        # connection alive across long startup work so the server does not
+        # drop us mid-ALTER with "SSL connection has been closed unexpectedly".
+        "connect_timeout": 10,
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
+    },
     # Managed Postgres (Neon/Render) drops idle connections: pre-ping detects
     # dead connections transparently and recycle stays below their idle TTL.
     pool_pre_ping=True,

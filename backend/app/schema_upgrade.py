@@ -22,8 +22,11 @@ Safety rules:
 """
 from __future__ import annotations
 
+import time
+
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 from app.models.base import engine as default_engine, IS_POSTGRES
 
@@ -143,10 +146,20 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
 }
 
 
-def ensure_schema_columns(bind: Engine | None = None) -> list[str]:
-    """Add every missing column from NEW_COLUMNS. Returns the ones added
-    (empty list when the schema is already up to date)."""
-    bind = bind or default_engine
+def _is_transient_schema_error(exc: Exception) -> bool:
+    """A connection drop / SSL reset / timeout is transient and worth retrying;
+    a real SQL error (syntax, permission, lock) is not."""
+    msg = str(exc).lower()
+    needles = (
+        "ssl connection", "connection", "server closed", "timeout",
+        "connection reset", "broken pipe", "could not connect",
+        "connection refused", "network", "terminat",
+    )
+    return any(n in msg for n in needles)
+
+
+def _ensure_schema_columns_once(bind: Engine) -> list[str]:
+    """Single attempt at adding every missing column. See ensure_schema_columns."""
     inspector = inspect(bind)
     added: list[str] = []
     with bind.begin() as conn:
@@ -164,6 +177,37 @@ def ensure_schema_columns(bind: Engine | None = None) -> list[str]:
                     added.append(f"{table}.{name}")
         added += _add_model_columns_missing_from_db(conn, inspector, bind)
     return added
+
+
+def ensure_schema_columns(bind: Engine | None = None, attempts: int = 3) -> list[str]:
+    """Add every missing column from NEW_COLUMNS (plus any model column the
+    curated list forgot, via the safety net). Returns the ones added (empty
+    list when the schema is already up to date).
+
+    A managed Postgres (Render free / Neon) may drop the connection mid-run
+    ("SSL connection has been closed unexpectedly") on a cold or sleeping
+    instance. The whole pass is retried a few times with a fresh connection
+    before giving up — each attempt is idempotent, so a partial first run
+    (some columns added) is safe to resume.
+    """
+    bind = bind or default_engine
+    last_exc: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return _ensure_schema_columns_once(bind)
+        except Exception as e:
+            last_exc = e
+            if not _is_transient_schema_error(e) or attempt == attempts:
+                raise
+            wait = 2 * attempt
+            print(
+                f"[startup] schema upgrade transient error (attempt "
+                f"{attempt}/{attempts}): {e!r}; retrying in {wait}s"
+            )
+            time.sleep(wait)
+    # Unreachable, but keeps type checkers happy.
+    assert last_exc is not None
+    raise last_exc
 
 
 def _alter(conn, ddl: str) -> bool:

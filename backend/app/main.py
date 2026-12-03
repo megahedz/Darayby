@@ -8,6 +8,7 @@ requires login (creates the company AND makes the caller its owner).
 """
 import os
 import re
+import time
 from datetime import date, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
@@ -149,11 +150,27 @@ def on_startup():
     from sqlalchemy import text
     if IS_POSTGRES:
         # Fail fast with a clear message if the cloud DB is unreachable.
-        try:
-            with engine.connect() as conn:
-                conn.execute(text("SELECT 1"))
-        except Exception as e:
-            raise RuntimeError(f"Cannot reach the PostgreSQL database (DATABASE_URL): {e}")
+        # A sleeping/cold managed Postgres may drop the first connection;
+        # retry a few times before declaring failure so a transient SSL reset
+        # on a cold instance does not kill the whole deploy.
+        last_exc = None
+        for attempt in range(1, 4):
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text("SELECT 1"))
+                last_exc = None
+                break
+            except Exception as e:
+                last_exc = e
+                print(
+                    f"[startup] database connectivity attempt "
+                    f"{attempt}/3 failed: {e!r}; retrying..."
+                )
+                time.sleep(2 * attempt)
+        if last_exc is not None:
+            raise RuntimeError(
+                f"Cannot reach the PostgreSQL database (DATABASE_URL): {last_exc}"
+            )
     Base.metadata.create_all(bind=engine)
     # create_all only creates missing TABLES — columns added to an existing
     # cloud table must be ALTERed in by hand, otherwise the running Postgres
