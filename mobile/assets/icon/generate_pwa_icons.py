@@ -1,126 +1,241 @@
 #!/usr/bin/env python3
-"""Generate the PWA/launcher icons — exact copy of the in-app logo.
+"""Generate the app/PWA/launcher icons — the ضرايبي brand mark.
 
-The mark is the same artwork the app draws in `HesabatakLogo` / `_LogoPainter`:
-a navy → teal rounded tile, three rising white bars and a mint growth arrow.
-Before this the web manifest shipped an older icon, so the icon on the home
-screen after installing looked nothing like the logo inside the app.
+The mark (same artwork as `HesabatakLogo` / `_LogoPainter` in the app):
+a deep-navy rounded tile, a gold check mark, a white slash and a white
+percent ring.
 
-Outputs (relative to mobile/web):
-  * icons/Icon-192.png, icons/Icon-512.png                 — rounded, for "any"
-  * icons/Icon-maskable-192.png, Icon-maskable-512.png     — full-bleed, safe zone
-  * apple-touch-icon.png (180)                             — iOS home screen
-  * favicon.png (64)
+Outputs:
+  * mobile/web/icons/Icon-192.png, Icon-512.png              — rounded, "any"
+  * mobile/web/icons/Icon-maskable-192.png, ...-512.png       — full-bleed
+  * mobile/web/apple-touch-icon.png (180), mobile/web/favicon.png (64)
+  * mobile/assets/icon/icon.png (1024) — app icon source
+  * mobile/assets/icon/icon_foreground.png — adaptive foreground (safe zone)
+  * mobile/assets/icon/logo.png — horizontal lockup (icon + ضرايبي + DARAYBY)
+  * the built web copies (site/public, backend/app/static/web)
+  * backend/app/static/logo.jpg — the same lockup on white, used by reports
 
 Usage:  python3 generate_pwa_icons.py   (requires: pip install pillow)
 """
-import math
+import hashlib
 import os
+import re
+from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
+
+try:  # تشكيل الحروف العربية قبل الرسم (نفس ما يفعله مولّد PDF).
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+
+    def ar(text):
+        return get_display(arabic_reshaper.reshape(text))
+
+    HAS_SHAFING = True
+except ImportError:  # pragma: no cover - بلا الحزمتين يظهر النص غير متصل
+    HAS_SHAFING = False
+
+    def ar(text):
+        return text
 
 GRID = 1024.0
-NAVY = (10, 37, 64)
-MID = (13, 78, 90)
-EMERALD = (14, 124, 107)
-MINT = (127, 233, 195, 255)
+NAVY = (22, 44, 74, 255)      # #162C4A — بلاطة العلامة
+GOLD = (201, 162, 39, 255)     # #C9A227 — علامة الصح
+WHITE = (255, 255, 255, 255)   # الشرطة والنسبة
+TEAL = (14, 124, 107)          # #0E7C6B — DARAYBY
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-WEB = os.path.normpath(os.path.join(HERE, "..", "..", "web"))
+HERE = Path(__file__).resolve().parent
+MOBILE = HERE.parent.parent
+WEB = MOBILE / "web"
+ROOT = MOBILE.parent
+
+# نفس المسارات في النسخ المبنية للويب.
+BUILT_WEB = [
+    WEB,
+    ROOT / "site" / "public",
+    ROOT / "backend" / "app" / "static" / "web",
+]
 
 
-def _lerp(a, b, t):
-    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+def _p(value, size, scale):
+    """Map a 1024-grid coordinate onto a scaled, centred canvas."""
+    return size / 2 + (value - GRID / 2) * (size / GRID) * scale
 
 
-def gradient(size):
-    """Corner-to-corner gradient, same stops as AppGradients / _LogoPainter."""
-    small = 512
-    img = Image.new("RGB", (small, small))
-    px = img.load()
-    for y in range(small):
-        for x in range(small):
-            t = (x + y) / (2 * (small - 1))
-            if t < 0.5:
-                px[x, y] = _lerp(NAVY, MID, t / 0.5)
-            else:
-                px[x, y] = _lerp(MID, EMERALD, (t - 0.5) / 0.5)
-    return img.resize((size, size), Image.LANCZOS).convert("RGBA")
+def _width(value, size, scale):
+    return max(1, int(round(value * (size / GRID) * scale)))
 
 
 def draw_mark(layer, size, scale=1.0):
-    """Bars + arrow on a transparent layer, drawn on the 1024 grid."""
+    """Check + slash + percent ring on a transparent layer (1024 grid)."""
     d = ImageDraw.Draw(layer)
-    s = size / GRID
 
-    def p(v):
-        return size / 2 + (v - GRID / 2) * s * scale
+    # علامة الصح — ذهبية بزوايا مستديرة.
+    check = [(286.0, 500.0), (386.0, 604.0), (536.0, 404.0)]
+    pts = [(_p(x, size, scale), _p(y, size, scale)) for x, y in check]
+    check_w = _width(78, size, scale)
+    d.line(pts, fill=GOLD, width=check_w, joint="curve")
+    r = check_w / 2
+    for cx, cy in (pts[0], pts[-1]):
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GOLD)
 
-    bar_w, gap, base_y = 126.0, 58.0, 752.0
-    heights = [240.0, 386.0, 526.0]
-    opacities = [0.59, 0.80, 0.96]
-    group_left = (GRID - (3 * bar_w + 2 * gap)) / 2
+    # الشرطة المائلة — بيضاء.
+    slash = [(432.0, 812.0), (704.0, 300.0)]
+    spts = [(_p(x, size, scale), _p(y, size, scale)) for x, y in slash]
+    slash_w = _width(86, size, scale)
+    d.line(spts, fill=WHITE, width=slash_w)
+    r = slash_w / 2
+    for cx, cy in spts:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=WHITE)
 
-    for i, h in enumerate(heights):
-        left = group_left + i * (bar_w + gap)
-        d.rounded_rectangle(
-            [p(left), p(base_y - h), p(left + bar_w), p(base_y)],
-            radius=34 * s * scale,
-            fill=(255, 255, 255, int(round(255 * opacities[i]))),
-        )
-
-    x0, y0 = p(238), p(556)
-    x1, y1 = p(792), p(296)
-    stroke = max(1, int(round(56 * s * scale)))
-    d.line([(x0, y0), (x1, y1)], fill=MINT, width=stroke)
-    d.ellipse([x0 - stroke / 2, y0 - stroke / 2, x0 + stroke / 2, y0 + stroke / 2], fill=MINT)
-
-    dx, dy = x1 - x0, y1 - y0
-    n = math.hypot(dx, dy) or 1.0
-    ux, uy = dx / n, dy / n
-    px_, py_ = -uy, ux
-    head_len, head_half = 150 * s * scale, 108 * s * scale
-    d.polygon(
-        [
-            (x1 + ux * 6 * s, y1 + uy * 6 * s),
-            (x1 - ux * head_len + px_ * head_half, y1 - uy * head_len + py_ * head_half),
-            (x1 - ux * head_len - px_ * head_half, y1 - uy * head_len - py_ * head_half),
-        ],
-        fill=MINT,
-    )
+    # حلقة النسبة المئوية — بيضاء بفتحة كحلية.
+    cx, cy = _p(706, size, scale), _p(700, size, scale)
+    outer = _width(150, size, scale)
+    inner = _width(58, size, scale)
+    d.ellipse([cx - outer, cy - outer, cx + outer, cy + outer], fill=WHITE)
+    d.ellipse([cx - inner, cy - inner, cx + inner, cy + inner], fill=NAVY)
     return layer
 
 
-def rounded_icon(size, supersample=3):
-    """The in-app logo: rounded tile (radius 26%) with transparent corners."""
+def rounded_icon(size, supersample=4):
+    """The app icon: a rounded navy tile with transparent corners."""
     big = size * supersample
     mask = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, big - 1, big - 1], radius=int(big * 0.26), fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [0, 0, big - 1, big - 1], radius=int(big * 0.225), fill=255
+    )
     tile = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    tile.paste(gradient(big), (0, 0), mask)
-    draw_mark(tile, big, scale=1.0)
+    tile.paste(Image.new("RGBA", (big, big), NAVY), (0, 0), mask)
+    draw_mark(tile, big)
     return tile.resize((size, size), Image.LANCZOS)
 
 
-def maskable_icon(size, supersample=3):
-    """Full-bleed square background, artwork inside the 80% safe circle."""
+def maskable_icon(size, supersample=4):
+    """Full-bleed navy square with the artwork inside the 80% safe circle."""
     big = size * supersample
-    tile = gradient(big)
-    draw_mark(tile, big, scale=0.70)
+    tile = Image.new("RGBA", (big, big), NAVY)
+    draw_mark(tile, big, scale=0.72)
     return tile.resize((size, size), Image.LANCZOS)
+
+
+def foreground_icon(size, supersample=3):
+    """Adaptive-icon foreground: the navy tile inside the 70% safe zone.
+
+    الخلفية البيضاء للـ adaptive icon تظهر حوالين البلاطة، فالبلاطة نفسها لازم
+    تكون كاملة (مش الرسم الأبيض لوحده، وإلا الشرطة البيضاء تختفي).
+    """
+    inner = int(size * 0.70)
+    tile = rounded_icon(inner, supersample=supersample)
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    offset = (size - inner) // 2
+    canvas.paste(tile, (offset, offset), tile)
+    return canvas
+
+
+def lockup(width=1600, height=520, jpeg=False):
+    """Horizontal logo: icon + «ضرايبي» + DARAYBY (same layout as the brand)."""
+    icon_size = 800
+    gap = 110
+    fonts = HERE.parent / "fonts"
+    arabic = ImageFont.truetype(
+        str(fonts / "ibm-plex-sans-arabic-bold.ttf"), int(icon_size * 0.36)
+    )
+    latin = ImageFont.truetype(
+        str(fonts / "ibm-plex-sans-arabic-semibold.ttf"), int(icon_size * 0.135)
+    )
+
+    probe = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    word = ar("ضرايبي")
+    abox = probe.textbbox((0, 0), word, font=arabic)
+    latin_text = " ".join("DARAYBY")
+    lbox = probe.textbbox((0, 0), latin_text, font=latin)
+    text_w = max(abox[2] - abox[0], lbox[2] - lbox[0])
+
+    layer = Image.new("RGBA", (icon_size + gap + text_w + 40, icon_size + 40), (0, 0, 0, 0))
+    icon_x = layer.width - 20 - icon_size          # RTL: الأيقونة على اليمين
+    layer.paste(rounded_icon(icon_size, supersample=2), (icon_x, 20), rounded_icon(icon_size, supersample=2))
+
+    d = ImageDraw.Draw(layer)
+    right = icon_x - gap
+    d.text(
+        (right - (abox[2] - abox[0]) - abox[0],
+         layer.height * 0.50 - (abox[3] + abox[1]) / 2 - 24),
+        word, font=arabic, fill=NAVY,
+    )
+    d.text(
+        (right - (lbox[2] - lbox[0]) - lbox[0], layer.height * 0.50 + 128),
+        latin_text, font=latin, fill=TEAL,
+    )
+
+    content = layer.crop(layer.getbbox())
+    fit = min((width * 0.88) / content.width, (height * 0.78) / content.height)
+    content = content.resize(
+        (max(1, int(content.width * fit)), max(1, int(content.height * fit))), Image.LANCZOS
+    )
+    img = Image.new("RGBA", (width, height), (255, 255, 255, 255))
+    img.paste(
+        content,
+        ((width - content.width) // 2, (height - content.height) // 2),
+        content,
+    )
+    return img.convert("RGB") if jpeg else img
+
+
+def sync_service_worker_hashes(base):
+    """Update the file hashes Flutter's service worker uses for its cache.
+
+    The per-file hash is the MD5 of the file content (verified against the
+    hashes committed for the previous icons) — بلا تحديثها، التطبيق المثبّت
+    يفضل يعرض الأيقونة القديمة من الكاش.
+    """
+    sw = base / "flutter_service_worker.js"
+    if not sw.is_file():
+        return
+    source = sw.read_text(encoding="utf-8")
+
+    def fix(match):
+        name, digest = match.group(1), match.group(2)
+        target = base / name
+        if not target.is_file():
+            return match.group(0)
+        fresh = hashlib.md5(target.read_bytes()).hexdigest()
+        if fresh == digest:
+            return match.group(0)
+        return f'"{name}": "{fresh}"'
+
+    updated = re.sub(r'"([^"]+)": "([0-9a-f]{32})"', fix, source)
+    if updated != source:
+        sw.write_text(updated, encoding="utf-8")
 
 
 def main():
-    icons = os.path.join(WEB, "icons")
-    os.makedirs(icons, exist_ok=True)
+    for base in BUILT_WEB:
+        icons = base / "icons"
+        icons.mkdir(parents=True, exist_ok=True)
+        rounded_icon(512).save(icons / "Icon-512.png", optimize=True)
+        rounded_icon(192).save(icons / "Icon-192.png", optimize=True)
+        maskable_icon(512).save(icons / "Icon-maskable-512.png", optimize=True)
+        maskable_icon(192).save(icons / "Icon-maskable-192.png", optimize=True)
+        maskable_icon(180).convert("RGB").save(base / "apple-touch-icon.png", optimize=True)
+        rounded_icon(64).save(base / "favicon.png", optimize=True)
 
-    rounded_icon(512).save(os.path.join(icons, "Icon-512.png"), optimize=True)
-    rounded_icon(192).save(os.path.join(icons, "Icon-192.png"), optimize=True)
-    maskable_icon(512).save(os.path.join(icons, "Icon-maskable-512.png"), optimize=True)
-    maskable_icon(192).save(os.path.join(icons, "Icon-maskable-192.png"), optimize=True)
-    maskable_icon(180).convert("RGB").save(os.path.join(WEB, "apple-touch-icon.png"), optimize=True)
-    rounded_icon(64).save(os.path.join(WEB, "favicon.png"), optimize=True)
-    print("wrote PWA icons in", WEB)
+        # نسخة الأيقونة المدمجة داخل التطبيق (Flutter web assets).
+        asset_icons = base / "assets" / "assets" / "icon"
+        if asset_icons.is_dir():
+            rounded_icon(1024).convert("RGB").save(asset_icons / "icon.png", optimize=True)
+            foreground_icon(1024).save(asset_icons / "icon_foreground.png", optimize=True)
+
+    for base in BUILT_WEB:
+        sync_service_worker_hashes(base)
+
+    rounded_icon(1024).save(HERE / "icon.png", optimize=True)
+    foreground_icon(1024).save(HERE / "icon_foreground.png", optimize=True)
+    lockup().save(HERE / "logo.png", optimize=True)
+
+    static = ROOT / "backend" / "app" / "static" / "logo.jpg"
+    lockup(1400, 420, jpeg=True).save(static, quality=92, optimize=True)
+    print("wrote icons for:", ", ".join(str(b) for b in BUILT_WEB))
+    print("wrote", static)
 
 
 if __name__ == "__main__":

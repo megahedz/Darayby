@@ -203,15 +203,15 @@ class _GradientButtonState extends State<GradientButton> {
 }
 
 /// شعار ضرايبي — نفس علامة أيقونة التطبيق، مرسومة مباشرة بـ Canvas بدل
-/// تحميل صورة: يطابق الأيقونة تمامًا، ولا يتعلق ظهوره بتحميل/فكّ ضغط صورة
-/// (كان يظهر مربّعًا أبيض على بعض المتصفحات).
+/// تحميل صورة: بلاطة كحلية مستديرة، علامة صح ذهبية، شرطة بيضاء مائلة،
+/// وحلقة نسبة مئوية بيضاء.
 class HesabatakLogo extends StatelessWidget {
   const HesabatakLogo({super.key, this.size = 64});
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final radius = size * 0.26;
+    final radius = size * 0.225;
     return Container(
       width: size,
       height: size,
@@ -243,57 +243,40 @@ class _LogoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width / _grid;
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A2540), Color(0xFF0D4E5A), Color(0xFF0E7C6B)],
-        ).createShader(rect),
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
     );
+
+    canvas.drawRRect(rrect, Paint()..color = const Color(0xFF162C4A));
     canvas.save();
     canvas.clipRRect(rrect);
 
-    // الأعمدة الصاعدة
-    const barW = 126.0, gap = 58.0, baseY = 752.0;
-    const heights = [240.0, 386.0, 526.0];
-    const opacities = [0.59, 0.80, 0.96];
-    final groupLeft = (_grid - (3 * barW + 2 * gap)) / 2;
-    for (var i = 0; i < 3; i++) {
-      final left = (groupLeft + i * (barW + gap)) * s;
-      final top = (baseY - heights[i]) * s;
-      final bar = RRect.fromRectAndRadius(
-        Rect.fromLTRB(left, top, left + barW * s, baseY * s),
-        Radius.circular(34 * s),
-      );
-      canvas.drawRRect(bar, Paint()..color = Colors.white.withOpacity(opacities[i]));
-    }
-
-    // سهم النمو
-    final start = Offset(238 * s, 556 * s);
-    final end = Offset(792 * s, 296 * s);
-    final arrow = Paint()
-      ..color = const Color(0xFF7FE9C3)
+    Paint stroke(Color color, double width) => Paint()
+      ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 56 * s
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(start, end, arrow);
+      ..strokeWidth = width * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
 
-    final dir = end - start;
-    final len = dir.distance;
-    final u = dir / len;
-    final perp = Offset(-u.dy, u.dx);
-    final headLen = 150 * s, headHalf = 108 * s;
-    final head = Path()
-      ..moveTo(end.dx + u.dx * 6 * s, end.dy + u.dy * 6 * s)
-      ..lineTo(end.dx - u.dx * headLen + perp.dx * headHalf, end.dy - u.dy * headLen + perp.dy * headHalf)
-      ..lineTo(end.dx - u.dx * headLen - perp.dx * headHalf, end.dy - u.dy * headLen - perp.dy * headHalf)
-      ..close();
-    canvas.drawPath(head, Paint()..color = const Color(0xFF7FE9C3));
+    // علامة الصح الذهبية
+    final check = Path()
+      ..moveTo(286 * s, 500 * s)
+      ..lineTo(386 * s, 604 * s)
+      ..lineTo(536 * s, 404 * s);
+    canvas.drawPath(check, stroke(const Color(0xFFC9A227), 78));
+
+    // الشرطة البيضاء المائلة
+    canvas.drawLine(
+      Offset(432 * s, 812 * s),
+      Offset(704 * s, 300 * s),
+      stroke(Colors.white, 86),
+    );
+
+    // حلقة النسبة المئوية
+    final center = Offset(706 * s, 700 * s);
+    canvas.drawCircle(center, 150 * s, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 58 * s, Paint()..color = const Color(0xFF162C4A));
 
     canvas.restore();
   }
