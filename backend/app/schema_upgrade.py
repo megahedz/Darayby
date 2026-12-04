@@ -163,6 +163,16 @@ def _ensure_schema_columns_once(bind: Engine) -> list[str]:
     inspector = inspect(bind)
     added: list[str] = []
     with bind.begin() as conn:
+        if bind.dialect.name == "postgresql":
+            # ALTER TABLE takes an ACCESS EXCLUSIVE lock and Postgres waits for
+            # it FOREVER by default. If any connection still holds the lock on
+            # `products` (a killed deploy's backend that has not been reaped
+            # yet), startup hangs in "Waiting for application startup" and
+            # Render kills the deploy with "port scan timeout" — and NOT ONE
+            # error appears in the log. Bound it so the caller's retry / boot
+            # anyway fallback can react.
+            conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+            conn.execute(text("SET LOCAL statement_timeout = '60s'"))
         for table, columns in NEW_COLUMNS.items():
             if not inspector.has_table(table):
                 continue

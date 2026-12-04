@@ -8,7 +8,19 @@ requires login (creates the company AND makes the caller its owner).
 """
 import os
 import re
+import sys
+import threading
 import time
+
+# Render captures stdout through a pipe, so Python BLOCK-buffers it: every
+# `print` in startup (the database diagnosis, the schema lines) would only show
+# up once the process exits — which is why the deploy log jumped straight from
+# "Waiting for application startup" to "No open ports detected" with no clue.
+# Line buffering makes each startup line appear immediately.
+try:  # pragma: no cover - depends on the host
+    sys.stdout.reconfigure(line_buffering=True)
+except Exception:  # pragma: no cover
+    pass
 from datetime import date, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
@@ -132,6 +144,68 @@ def health():
     return {"status": "ok"}
 
 
+def _startup_prepare_schema() -> None:
+    """create_all + the missing-column pass, bounded and NEVER fatal at boot.
+
+    Both statements take table locks, and Postgres waits for such a lock
+    forever by default. A previous deploy's backend that still holds the
+    `products` lock then leaves this process in "Waiting for application
+    startup" until Render's port scan times out, with no error in the log at
+    all. So: bound every statement, and if the schema still cannot be
+    upgraded keep booting (the port opens, the deploy succeeds) and finish
+    the upgrade in the background a few seconds later.
+    """
+    from sqlalchemy import text
+    try:
+        with engine.begin() as conn:
+            if IS_POSTGRES:
+                conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+                conn.execute(text("SET LOCAL statement_timeout = '60s'"))
+            # create_all only creates missing TABLES — columns added to an
+            # existing cloud table must be ALTERed in by hand, otherwise the
+            # running Postgres schema silently lags behind the models (no
+            # alembic in this project).
+            Base.metadata.create_all(bind=conn)
+        added = ensure_schema_columns(engine, attempts=2)
+        if added:
+            print(f"[startup] schema upgraded: {', '.join(added)}", flush=True)
+        else:
+            print("[startup] schema: up to date", flush=True)
+    except Exception as e:  # noqa: BLE001 - the deploy must not die here
+        print(
+            f"[startup] ⚠️ schema upgrade incomplete: {e!r} — booting anyway "
+            "and retrying in the background",
+            flush=True,
+        )
+        _retry_schema_upgrade_in_background()
+
+
+def _retry_schema_upgrade_in_background() -> None:
+    """Finish the missing-column pass after the port is already open."""
+    def _worker() -> None:
+        for attempt in range(1, 121):
+            time.sleep(5)
+            try:
+                added = ensure_schema_columns(engine, attempts=1)
+                print(
+                    f"[startup] background schema upgrade (attempt {attempt}) "
+                    f"done: {', '.join(added) or 'nothing missing'}",
+                    flush=True,
+                )
+                return
+            except Exception as e:  # noqa: BLE001
+                if attempt % 12 == 0:
+                    print(
+                        "[startup] background schema upgrade still blocked: "
+                        f"{e!r}",
+                        flush=True,
+                    )
+
+    threading.Thread(
+        target=_worker, daemon=True, name="schema-upgrade"
+    ).start()
+
+
 @app.on_event("startup")
 def on_startup():
     # ARCHITECTURE (mandatory): production must run on cloud PostgreSQL.
@@ -171,13 +245,8 @@ def on_startup():
             raise RuntimeError(
                 f"Cannot reach the PostgreSQL database (DATABASE_URL): {last_exc}"
             )
-    Base.metadata.create_all(bind=engine)
-    # create_all only creates missing TABLES — columns added to an existing
-    # cloud table must be ALTERed in by hand, otherwise the running Postgres
-    # schema silently lags behind the models (no alembic in this project).
-    added_columns = ensure_schema_columns(engine)
-    if added_columns:
-        print(f"[startup] schema upgraded: {', '.join(added_columns)}")
+    # Bounded, non-fatal: a blocked ALTER must never keep the port closed.
+    _startup_prepare_schema()
     # Back-fill ledger accounts that older companies were created before
     # (e.g. 1360/2160 for ضريبة الخصم) so get_account() can never miss them.
     try:
