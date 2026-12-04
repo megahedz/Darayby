@@ -21,7 +21,9 @@ from app.models.inventory import Product
 from app.accounting.numbering import next_sales_invoice_number, next_purchase_invoice_number
 from app.accounting.inventory import receive_stock, consume_stock
 from app.accounting.engine import AccountingService, AccountingError, money
-from app.accounting.withholding import withholding_for
+from app.accounting.withholding import (
+    withholding_for, withholding_allowed, withholding_blocked_reason,
+)
 
 
 def _is_catalog_mode(db: Session, company_id: int) -> bool:
@@ -181,11 +183,13 @@ def record_sale(
                 quantity=quantity, reference_type="sale", reference_id=invoice.id,
             )
 
+    # ضريبة الخصم مش بتترحّل وقت الفاتورة — العميل بيخصمها عند التحصيل
+    # (سند القبض)، فالقيد هنا بلا سطر WHT. النسبة محفوظة على الفاتورة
+    # للقراءة والتقارير بس (السلوك الجديد — البند 5).
     entry = AccountingService.create_sale(
         db, company_id=company_id, entry_date=entry_date, amount=amount,
         is_credit=is_credit, method=method, vat_amount=vat_amount,
         cogs_amount=cogs_amount if cogs_amount > 0 else None,
-        withholding_amount=wh_amount,
         customer_id=customer_id, reference_id=invoice.id, description=description,
     )
     invoice.journal_entry_id = entry.id
@@ -204,8 +208,12 @@ def record_purchase(
     supplier_invoice_no: Optional[str] = None,
     tax: Optional[dict] = None,
     reference: Optional[str] = None,
+    apply_vat: bool = True,
 ) -> PurchaseInvoice:
-    """
+    """`apply_vat=False` (البند 1): الضريبة = صفر، مفيش سطر VAT_INPUT، والفاتورة
+    تُعلَّم `vat_applied = false` وتُستبعد من إقرار مشتريات ض.ق.م — نفس آلية
+    مورد «بدون فاتورة»، بدون تكرار المنطق (الاستبعاد في tax_returns).
+
     No items  → behaves exactly as before: one amount, debited to Inventory
                 (goes_to_inventory=true) or straight to COGS (false).
     With items → each line receives stock at its unit cost and re-computes the
@@ -255,10 +263,17 @@ def record_purchase(
                 "إجمالي البنود لا يطابق إجمالي الفاتورة. حدّث الفاتورة وحاول مرة أخرى."
             )
 
+    # «تطبيق ض.ق.م؟» مقفول → لا ضريبة ولا سطر VAT_INPUT (البند 1).
+    if not apply_vat:
+        vat_amount = Decimal("0.00")
+
+    # الخصم والإضافة بيتحسب وقت السداد (سند الصرف) مش وقت الفاتورة (البند 5).
+    # النسبة بتتحفظ على الفاتورة كنية خصم، والقيد بيتعمل في record_supplier_payment.
     wh_amount, wh_rate = withholding_for(amount, withholding_kind, withholding_rate)
     if wh_amount > 0:
-        from app.accounting.chart_of_accounts import ensure_company_accounts
-        ensure_company_accounts(db, company_id)
+        company = db.query(Company).filter(Company.id == company_id).one()
+        if not withholding_allowed(company):
+            raise AccountingError(withholding_blocked_reason(company))
 
     invoice = PurchaseInvoice(
         company_id=company_id,
@@ -278,10 +293,13 @@ def record_purchase(
         status=DocumentStatus.CONFIRMED,
     )
     _apply_tax_fields(invoice, tax)
+    invoice.vat_applied = bool(apply_vat)
     if no_invoice:
         # مش مستند ضريبي: الضريبة صفر والحساب مصروف.
         invoice.vat_amount = Decimal("0.00")
         invoice.destination = "expense"
+    if not apply_vat:
+        invoice.vat_amount = Decimal("0.00")
     db.add(invoice)
     db.flush()
 
@@ -313,13 +331,14 @@ def record_purchase(
             withholding=wh_amount, reference_id=invoice.id, description=description,
         )
     else:
+        # ضريبة الخصم مش بتترحّل وقت الشراء — بنخصمها من المورد عند السداد
+        # (سند الصرف)، فالقيد هنا بلا سطر WHT (البند 5).
         entry = AccountingService.create_purchase(
             db, company_id=company_id, entry_date=entry_date, amount=amount,
-            is_credit=is_credit, method=method, vat_amount=vat_amount,
+            is_credit=is_credit, method=method, vat_amount=invoice.vat_amount,
             # catalog_mode: named items are a definition catalog — the amount books
             # to COGS (like a plain service purchase), not into inventory stock.
             goes_to_inventory=goes_to_inventory and not catalog_mode,
-            withholding_amount=wh_amount,
             supplier_id=supplier_id, reference_id=invoice.id, description=description,
         )
     invoice.journal_entry_id = entry.id
@@ -330,11 +349,30 @@ def record_purchase(
 def record_customer_payment(
     db: Session, *, company_id: int, entry_date: date, amount: Decimal,
     customer_id: int, method: str = "cash", description: str = "تحصيل من عميل",
+    withholding_kind: Optional[str] = None,
+    withholding_rate: Optional[Decimal] = None,
+    withholding_base: Optional[Decimal] = None,
+    invoice_id: Optional[int] = None,
 ) -> Payment:
+    """تحصيل من عميل: الخصم والإضافة بيتحسب هنا فقط، وقت التحصيل.
+
+    `amount` = إجمالي التحصيل (قبل الخصم)، و`withholding_base` = المبلغ
+    الخاضع للخصم (قيمته الافتراضية = `amount` — الضريبة على الدخل مش على
+    ض.ق.م). العميل هو اللي بيخصم، فبنسجّل WHT_RECEIVABLE.
+    """
+    wh_amount, _wh_rate = withholding_for(
+        amount if withholding_base is None else withholding_base,
+        withholding_kind, withholding_rate)
+    if wh_amount > 0:
+        company = db.query(Company).filter(Company.id == company_id).one()
+        if not withholding_allowed(company):
+            raise AccountingError(withholding_blocked_reason(company))
+
     payment = Payment(
         company_id=company_id, payment_date=entry_date, direction=PaymentDirection.FROM_CUSTOMER,
         customer_id=customer_id, method=PaymentMethod.BANK if method == "bank" else PaymentMethod.CASH,
         amount=amount, status=DocumentStatus.CONFIRMED,
+        applied_invoice_id=invoice_id,
     )
     db.add(payment)
     db.flush()
@@ -342,6 +380,7 @@ def record_customer_payment(
     entry = AccountingService.create_customer_payment(
         db, company_id=company_id, entry_date=entry_date, amount=amount,
         customer_id=customer_id, method=method, reference_id=payment.id, description=description,
+        withholding_amount=wh_amount,
     )
     payment.journal_entry_id = entry.id
     db.flush()
@@ -351,11 +390,34 @@ def record_customer_payment(
 def record_supplier_payment(
     db: Session, *, company_id: int, entry_date: date, amount: Decimal,
     supplier_id: int, method: str = "cash", description: str = "سداد لمورد",
+    withholding_kind: Optional[str] = None,
+    withholding_rate: Optional[Decimal] = None,
+    withholding_base: Optional[Decimal] = None,
+    supplier_invoice_no: Optional[str] = None,
+    wht_nature_code: Optional[int] = None,
+    wht_deduction_type_code: Optional[int] = None,
+    invoice_id: Optional[int] = None,
 ) -> Payment:
+    """سداد لمورد: بنخصم منه الخصم والإضافة هنا فقط، وقت السداد.
+
+    القيد: Dr AP بالإجمالي / Cr cash-bank الصافي + Cr WHT_PAYABLE المخصوم،
+    وبيتولّد صف نموذج 41 من نفس الدفعة (مش من الفاتورة).
+    """
+    wh_amount, wh_rate = withholding_for(
+        amount if withholding_base is None else withholding_base,
+        withholding_kind, withholding_rate)
+    if wh_amount > 0:
+        company = db.query(Company).filter(Company.id == company_id).one()
+        if not withholding_allowed(company):
+            raise AccountingError(withholding_blocked_reason(company))
+    if wh_amount > amount:
+        raise AccountingError("ضريبة الخصم أكبر من إجمالي السداد.")
+
     payment = Payment(
         company_id=company_id, payment_date=entry_date, direction=PaymentDirection.TO_SUPPLIER,
         supplier_id=supplier_id, method=PaymentMethod.BANK if method == "bank" else PaymentMethod.CASH,
         amount=amount, status=DocumentStatus.CONFIRMED,
+        applied_invoice_id=invoice_id,
     )
     db.add(payment)
     db.flush()
@@ -363,8 +425,42 @@ def record_supplier_payment(
     entry = AccountingService.create_supplier_payment(
         db, company_id=company_id, entry_date=entry_date, amount=amount,
         supplier_id=supplier_id, method=method, reference_id=payment.id, description=description,
+        withholding_amount=wh_amount,
     )
     payment.journal_entry_id = entry.id
+
+    if wh_amount > 0:
+        # صف نموذج 41 من سند الصرف — مصدره الدفعة لا الفاتورة.
+        from app.models.parties import Supplier
+        from app.models.tax import WhtDeduction
+        supplier = (
+            db.query(Supplier)
+            .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
+            .one_or_none()
+        )
+        base = money(amount if withholding_base is None else withholding_base)
+        db.add(WhtDeduction(
+            company_id=company_id,
+            party_id=supplier_id,
+            payee_tax_reg_no=(getattr(supplier, "tax_reg_no", None)
+                              or getattr(supplier, "tax_id", None) or None),
+            payee_national_id=getattr(supplier, "national_id_or_passport", None),
+            payee_name=getattr(supplier, "name", None),
+            payee_address=getattr(supplier, "address", None),
+            transaction_date=entry_date,
+            transaction_nature_code=wht_nature_code,
+            gross_amount=base,
+            deduction_type_code=wht_deduction_type_code,
+            rate_pct=wh_rate,
+            withheld_amount=wh_amount,
+            net_amount=base - wh_amount,
+            deducted_date=entry_date,
+            source_document_id=payment.id,
+            source_kind="payment",
+            journal_entry_id=entry.id,
+            period=entry_date.strftime("%Y-%m"),
+            status="draft",
+        ))
     db.flush()
     return payment
 

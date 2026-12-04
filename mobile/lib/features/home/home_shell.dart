@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/session.dart';
+import '../../core/support.dart';
 import '../../core/sync_manager.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -140,10 +141,25 @@ class _HomeShellState extends State<HomeShell> {
             ),
           Expanded(
             child: wide
-                ? content
+                ? Stack(
+                    children: [
+                      content,
+                      const Positioned(left: 16, bottom: 16, child: _WhatsAppFab()),
+                    ],
+                  )
                 : Column(
                     children: [
-                      Expanded(child: content),
+                      Expanded(
+                        child: Stack(
+                          children: [
+                            content,
+                            // زر واتساب عائم يسار أسفل، مرفوع فوق الشريط
+                            // السفلي وبعيد عن زر + الوسط (البند 8).
+                            const Positioned(
+                                left: 16, bottom: 12, child: _WhatsAppFab()),
+                          ],
+                        ),
+                      ),
                       _BottomBar(
                         current: _current,
                         onSelect: _go,
@@ -272,34 +288,185 @@ class _BottomBar extends StatelessWidget {
             top: -30,
             left: 0,
             right: 0,
-            child: Center(
-              child: Semantics(
-                button: true,
-                label: 'عملية جديدة',
-                child: GestureDetector(
-                  onTap: onNew,
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.bg, width: 5),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.accent.withOpacity(0.28),
-                          blurRadius: 16,
-                          offset: const Offset(0, 8),
+            child: Center(child: _NewOperationButton(onNew: onNew)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// زر + الكبير (البند 6): دايرة 64px بتدرّج هادئ (تركوازي → أخضر داكن)،
+/// ظل ملوّن ناعم، حلقة نبض خفيفة، تصغير 0.94 عند الضغط، ودوران 45° لـ «×»
+/// عند الفتح. بيحترم «تقليل الحركة».
+class _NewOperationButton extends StatefulWidget {
+  const _NewOperationButton({required this.onNew});
+
+  final VoidCallback onNew;
+
+  @override
+  State<_NewOperationButton> createState() => _NewOperationButtonState();
+}
+
+class _NewOperationButtonState extends State<_NewOperationButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+  bool _pressed = false;
+  bool _opened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 2400));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // «تقليل الحركة»: بدون حلقة نبض.
+    if (MediaQuery.of(context).disableAnimations) {
+      _pulse.value = 1;
+    } else if (!_pulse.isAnimating && !_opened) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  void _tap() {
+    setState(() => _opened = true);
+    widget.onNew();
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() => _opened = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    return Semantics(
+      button: true,
+      label: 'عملية جديدة',
+      child: GestureDetector(
+        onTap: _tap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        child: SizedBox(
+          width: 76,
+          height: 76,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (!reduceMotion)
+                AnimatedBuilder(
+                  animation: _pulse,
+                  builder: (context, _) {
+                    final t = _pulse.value;
+                    return Transform.scale(
+                      scale: 1 + 0.12 * t,
+                      child: Opacity(
+                        opacity: (1 - t).clamp(0.0, 1.0) * 0.35,
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: const BoxDecoration(
+                            color: AppColors.accent,
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ],
+                      ),
+                    );
+                  },
+                ),
+              AnimatedScale(
+                scale: _pressed ? 0.94 : 1,
+                duration: const Duration(milliseconds: 110),
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF1FA6A0), Color(0xFF0F6E5C)],
                     ),
-                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.bg, width: 5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0F6E5C).withOpacity(0.28),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: AnimatedRotation(
+                    turns: _opened ? 0.125 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    child: const Icon(Icons.add_rounded,
+                        color: Colors.white, size: 32),
                   ),
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// زر واتساب العائم (البند 8): دايرة 56px خضراء بتاعة واتساب، على يسار
+/// الشاشة فوق الشريط السفلي، وبيفتح محادثة برسالة عربية جاهزة.
+class _WhatsAppFab extends StatelessWidget {
+  const _WhatsAppFab();
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'تواصل معنا على واتساب',
+      child: Semantics(
+        button: true,
+        label: 'تواصل معنا على واتساب',
+        child: Material(
+          color: const Color(0xFF25D366),
+          shape: const CircleBorder(),
+          elevation: 4,
+          shadowColor: const Color(0x5525D366),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () async {
+              final ok = await openWhatsAppSupport(
+                  message: 'أهلاً، محتاج مساعدة في برنامج ضرايبي');
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                        'تعذر فتح واتساب — اكتب الرقم: $supportPhoneDisplay'),
+                  ),
+                );
+              }
+            },
+            child: const SizedBox(
+              width: 56,
+              height: 56,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 34),
+                  Icon(Icons.phone_rounded, color: Color(0xFF25D366), size: 16),
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

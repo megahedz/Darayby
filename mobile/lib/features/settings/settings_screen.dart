@@ -28,6 +28,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _vatEnabled = false;
   bool _inventoryEnabled = false;
   bool _withholdingEnabled = false;
+  // البند 4: دورية ض.ق.م + تعديلات 2025 + نموذج 8 تيسيرات + نظام الدفعات.
+  // القيم دي بتتحكم في السلوك بس؛ المالك هو المسؤول عن اختيارها.
+  bool _quarterlyVat = false;
+  bool _amendments2025 = false;
+  bool _form8Obtained = false;
+  bool _advanceRegime = false;
+  final _form8No = TextEditingController();
+  final _form8Date = TextEditingController();
   int _fiscalStart = 1;
 
   bool _loading = true;
@@ -58,6 +66,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _businessType.dispose();
     _vatRate.dispose();
     _taxCard.dispose();
+    _form8No.dispose();
+    _form8Date.dispose();
     super.dispose();
   }
 
@@ -83,6 +93,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _withholdingEnabled = s['withholding_enabled'] == true;
         _taxCard.text = s['tax_card_no'] as String? ?? '';
         _fiscalStart = (s['fiscal_year_start_month'] as num?)?.toInt() ?? 1;
+        _quarterlyVat = s['vat_filing_frequency'] == 'quarterly';
+        _amendments2025 = s['income_tax_amendments_2025'] == true;
+        _form8Obtained = s['facilitation_form8_obtained'] == true;
+        _advanceRegime = s['advance_payments_regime'] == true;
+        _form8No.text = s['facilitation_form8_no'] as String? ?? '';
+        _form8Date.text = s['facilitation_form8_date'] as String? ?? '';
         _role = me['role'] as String? ?? 'staff';
         _permissions = (me['permissions'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
@@ -105,6 +121,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SnackBar(content: Text('نسبة الضريبة يجب أن تكون بين 0 و 100')));
       return;
     }
+    final form8Date = _form8Date.text.trim();
+    if (form8Date.isNotEmpty &&
+        !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(form8Date)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تاريخ نموذج 8 بالشكل 2026-01-31')));
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _api.updateSettings(
@@ -117,6 +140,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         fiscalYearStartMonth: _fiscalStart,
         taxCardNo: _taxCard.text.trim(),
         withholdingEnabled: _withholdingEnabled,
+        vatFilingFrequency: _quarterlyVat ? 'quarterly' : 'monthly',
+        incomeTaxAmendments2025: _amendments2025,
+        facilitationForm8Obtained: _form8Obtained,
+        facilitationForm8No: _form8No.text.trim(),
+        // التاريخ اختياري — لو مكتوب ومش بصيغة YYYY-MM-DD بنرفض بدل ما
+        // نخزّن تاريخًا مش مفهوم في نموذج المصلحة.
+        facilitationForm8Date: _form8Date.text.trim().isEmpty
+            ? null
+            : _form8Date.text.trim(),
+        advancePaymentsRegime: _advanceRegime,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -295,8 +328,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                               const SizedBox(height: 12),
                             ],
-                            const SizedBox(height: 4),
-                            const Text('بداية السنة المالية',
+                                                          const SizedBox(height: 12),
+                              // البند 4: ض.ق.م شهري وللا ربع سنوي — كل خيار
+                              // تحته نص «راجع المحاسب أو نص القانون قبل التفعيل».
+                              SwitchListTile(
+                                value: _quarterlyVat,
+                                onChanged: _canManageSettings
+                                    ? (v) => setState(() => _quarterlyVat = v)
+                                    : null,
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('إقرار ض.ق.م ربع سنوي',
+                                    style: TextStyle(
+                                        fontSize: 14, fontWeight: FontWeight.w600)),
+                                subtitle: const Text(
+                                  'ربع سنوي (Q1‑Q4) بدل الشهور — نموذج 41 والمرتبات بيفضلوا شهريين.\n'
+                                  'راجع المحاسب أو نص القانون قبل التفعيل.',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.textSecondary),
+                                ),
+                              ),
+                              const Divider(height: 18),
+                              const Text('تعديلات قانون الضريبة على الدخل 2025',
+                                  style: TextStyle(
+                                      fontSize: 13, fontWeight: FontWeight.w700)),
+                              SwitchListTile(
+                                value: _amendments2025,
+                                onChanged: _canManageSettings
+                                    ? (v) => setState(() => _amendments2025 = v)
+                                    : null,
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('خاضعة للتسهيلات الضريبية',
+                                    style: TextStyle(
+                                        fontSize: 14, fontWeight: FontWeight.w600)),
+                                subtitle: const Text(
+                                  'راجع المحاسب أو نص القانون قبل التفعيل.',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.textSecondary),
+                                ),
+                              ),
+                              if (_amendments2025) ...[
+                                SwitchListTile(
+                                  value: _form8Obtained,
+                                  onChanged: _canManageSettings
+                                      ? (v) => setState(() => _form8Obtained = v)
+                                      : null,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('استخرجت نموذج 8 تيسيرات',
+                                      style: TextStyle(
+                                          fontSize: 14, fontWeight: FontWeight.w600)),
+                                  subtitle: const Text(
+                                    'مع التفعيل: الخصم والإضافة يتوقف في الاتجاهين — '
+                                    'راجع المحاسب أو نص القانون قبل التفعيل.',
+                                    style: TextStyle(
+                                        fontSize: 12, color: AppColors.textSecondary),
+                                  ),
+                                ),
+                                if (_form8Obtained) ...[
+                                  TextField(
+                                    controller: _form8No,
+                                    decoration: const InputDecoration(
+                                      labelText: 'رقم نموذج 8',
+                                      hintText: 'مطلوب مع التفعيل',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: _form8Date,
+                                    keyboardType: TextInputType.datetime,
+                                    decoration: const InputDecoration(
+                                      labelText: 'تاريخ النموذج (اختياري)',
+                                      hintText: '2026-01-31',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                              ],
+                              SwitchListTile(
+                                value: _advanceRegime,
+                                onChanged: _canManageSettings
+                                    ? (v) => setState(() => _advanceRegime = v)
+                                    : null,
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('مطبّق نظام الدفعات',
+                                    style: TextStyle(
+                                        fontSize: 14, fontWeight: FontWeight.w600)),
+                                subtitle: const Text(
+                                  'بيوقف الخصم والإضافة في الاتجاهين (تحصيل وسداد).\n'
+                                  'راجع المحاسب أو نص القانون قبل التفعيل.',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.textSecondary),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text('بداية السنة المالية',
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                             const SizedBox(height: 6),
                             DropdownButtonFormField<int>(

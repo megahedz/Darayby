@@ -104,6 +104,23 @@ def consume_stock(db: Session, *, company_id: int, entry_date: date, product: Pr
     return cogs
 
 
+def return_stock(db: Session, *, company_id: int, entry_date: date, product: Product,
+                  quantity: Decimal, unit_cost: Decimal,
+                  reference_type: Optional[str] = None,
+                  reference_id: Optional[int] = None) -> Decimal:
+    """إرجاع كمية للرصيد بتكلفتها الأصلية (إلغاء فاتورة بيع).
+
+    بيستخدم نفس متوسط التكلفة المرجح، فلو الرصيد كان صفر بيتسجّل بتكلفته
+    الأصلية — الرصيد والقيمة يرجعوا زي ما كانوا قبل البيع.
+    """
+    return receive_stock(
+        db, company_id=company_id, entry_date=entry_date, product=product,
+        quantity=quantity, unit_cost=unit_cost,
+        reference_type=reference_type, reference_id=reference_id,
+        movement_type=StockMovementType.ADJUSTMENT,
+    )
+
+
 def opening_stock_value(db: Session, *, company_id: int, entry_date: date,
                         product: Product, quantity: Decimal, unit_cost: Decimal) -> Decimal:
     """

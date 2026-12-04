@@ -279,37 +279,62 @@ class AccountingService:
     @staticmethod
     def create_customer_payment(db: Session, *, company_id: int, entry_date: date,
                                  amount: Decimal, customer_id: int, method: str = "cash",
-                                 reference_id: Optional[int] = None, description: str = "تحصيل من عميل") -> JournalEntry:
+                                 reference_id: Optional[int] = None, description: str = "تحصيل من عميل",
+                                 withholding_amount: Decimal = Decimal("0")) -> JournalEntry:
+        """`amount` = إجمالي التحصيل (قبل خصم وإضافة العميل).
+
+        العميل بيخصم ضريبة الخصم عند التحصيل فقط — مش وقت الفاتورة:
+        Dr cash/bank الصافي + Dr WHT_RECEIVABLE المخصوم / Cr AR بالإجمالي.
+        """
         if customer_id is None:
             raise AccountingError("قبض من عميل يجب أن يكون مرتبطًا بعميل (customer_id مطلوب).")
         amount = money(amount)
+        withholding_amount = money(withholding_amount)
+        if withholding_amount > amount:
+            raise AccountingError("ضريبة الخصم أكبر من إجمالي التحصيل.")
         cash_side = SystemAccountCode.BANK.value if method == "bank" else SystemAccountCode.CASH.value
+        lines = [
+            Line(account_code=cash_side, debit=amount - withholding_amount),
+            Line(account_code=SystemAccountCode.ACCOUNTS_RECEIVABLE.value, credit=amount,
+                 customer_id=customer_id),
+        ]
+        if withholding_amount > 0:
+            lines.insert(1, Line(
+                account_code=SystemAccountCode.WITHHOLDING_TAX_RECEIVABLE.value,
+                debit=withholding_amount))
         return AccountingService._post(
             db, company_id=company_id, entry_date=entry_date, reference_type="customer_payment",
-            reference_id=reference_id, description=description,
-            lines=[
-                Line(account_code=cash_side, debit=amount),
-                Line(account_code=SystemAccountCode.ACCOUNTS_RECEIVABLE.value, credit=amount,
-                     customer_id=customer_id),
-            ],
+            reference_id=reference_id, description=description, lines=lines,
         )
 
     @staticmethod
     def create_supplier_payment(db: Session, *, company_id: int, entry_date: date,
                                  amount: Decimal, supplier_id: int, method: str = "cash",
-                                 reference_id: Optional[int] = None, description: str = "سداد لمورد") -> JournalEntry:
+                                 reference_id: Optional[int] = None, description: str = "سداد لمورد",
+                                 withholding_amount: Decimal = Decimal("0")) -> JournalEntry:
+        """`amount` = إجمالي السداد المتفق عليه مع المورد (قبل الخصم).
+
+        إحنا بنخصم ضريبة الخصم من المورد وقت السداد فقط — مش وقت الشراء:
+        Dr AP بالإجمالي / Cr cash-bank الصافي + Cr WHT_PAYABLE المخصوم.
+        """
         if supplier_id is None:
             raise AccountingError("دفع لمورد يجب أن يكون مرتبطًا بمورد (supplier_id مطلوب).")
         amount = money(amount)
+        withholding_amount = money(withholding_amount)
+        if withholding_amount > amount:
+            raise AccountingError("ضريبة الخصم أكبر من إجمالي السداد.")
         cash_side = SystemAccountCode.BANK.value if method == "bank" else SystemAccountCode.CASH.value
+        lines = [
+            Line(account_code=SystemAccountCode.ACCOUNTS_PAYABLE.value, debit=amount,
+                 supplier_id=supplier_id),
+            Line(account_code=cash_side, credit=amount - withholding_amount),
+        ]
+        if withholding_amount > 0:
+            lines.append(Line(account_code=SystemAccountCode.WITHHOLDING_TAX_PAYABLE.value,
+                              credit=withholding_amount))
         return AccountingService._post(
             db, company_id=company_id, entry_date=entry_date, reference_type="supplier_payment",
-            reference_id=reference_id, description=description,
-            lines=[
-                Line(account_code=SystemAccountCode.ACCOUNTS_PAYABLE.value, debit=amount,
-                     supplier_id=supplier_id),
-                Line(account_code=cash_side, credit=amount),
-            ],
+            reference_id=reference_id, description=description, lines=lines,
         )
 
     # ------------------------------------------------------------------

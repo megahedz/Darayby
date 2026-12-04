@@ -1,5 +1,8 @@
 import enum
-from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, Enum, Date, UniqueConstraint
+from sqlalchemy import (
+    Boolean, Column, Integer, String, Numeric, ForeignKey, Enum, Date, Text,
+    UniqueConstraint,
+)
 from .base import Base, TimestampMixin, CompanyScopedMixin
 
 
@@ -42,6 +45,11 @@ class SalesInvoice(Base, TimestampMixin, CompanyScopedMixin):
     statement_type = Column(Integer, nullable=False, default=3)     # 3/4/5
     # مرجع الدفع بالبنك (رقم الشيك أو التحويل) — يكتبه المستخدم عند اختيار «بنك».
     reference = Column(String(50), nullable=True)
+    # «إلغاء الفاتورة»: الفاتورة المُلغاة تُعلَّم ولا تُحذف ولا تُعدَّل، والإشعار
+    # (دائن/مدين) هو مستند جديد مربوط بالأصل reverses_document_id.
+    reverses_document_id = Column(
+        Integer, ForeignKey("sales_invoices.id"), nullable=True, index=True)
+    cancel_reason = Column(Text, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_sales_invoice_number_per_company"),
@@ -99,6 +107,14 @@ class PurchaseInvoice(Base, TimestampMixin, CompanyScopedMixin):
     wht_deduction_type_code = Column(Integer, nullable=True)  # 1..6
     # مرجع الدفع بالبنك (رقم الشيك أو التحويل) — يكتبه المستخدم عند اختيار «بنك».
     reference = Column(String(50), nullable=True)
+    # «تطبيق ضريبة القيمة المضافة»: لما تتقفل، الضريبة = صفر، مفيش سطر
+    # VAT_INPUT، والفاتورة مش بتدخل إقرار مشتريات ض.ق.م (نفس آلية مورد
+    # بدون فاتورة — بدون تكرار المنطق).
+    vat_applied = Column(Boolean, nullable=False, default=True)
+    # «إلغاء الفاتورة»: الإشعار المدين الجديد مربوط بالأصل.
+    reverses_document_id = Column(
+        Integer, ForeignKey("purchase_invoices.id"), nullable=True, index=True)
+    cancel_reason = Column(Text, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_purchase_invoice_number_per_company"),
@@ -140,6 +156,9 @@ class Payment(Base, TimestampMixin, CompanyScopedMixin):
     amount = Column(Numeric(18, 2), nullable=False)
     status = Column(Enum(DocumentStatus), nullable=False, default=DocumentStatus.CONFIRMED)
     journal_entry_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
+    # الفاتورة اللي السند ده بيسددها (لو المستخدم اختارها). بيستخدمها منع
+    # «إلغاء الفاتورة» — ممنوع تلغي فاتورة عليها سند قبض/دفع.
+    applied_invoice_id = Column(Integer, nullable=True, index=True)
 
 
 class ExpenseCategory(Base, TimestampMixin, CompanyScopedMixin):

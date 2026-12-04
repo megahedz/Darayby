@@ -11,6 +11,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import '../suppliers/suppliers_screen.dart';
+import 'cancel_invoice_sheet.dart';
 
 /// فاتورة مشتريات — نفس تصميم فاتورة المبيعات (نظام موحد) مع المورد بدل
 /// العميل، والأسعار شرائية (تدخل المخزون بالمتوسط المرجح تلقائيًا).
@@ -77,6 +78,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   String? _bankKind;
   String _bankRef = '';
   double _vatRate = 0;
+  // «تطبيق ضريبة القيمة المضافة؟» (البند 1) — الافتراضي من إعدادات الشركة.
+  // لما تتقفل: الضريبة = صفر، مفيش سطر VAT_INPUT، والفاتورة مش هتدخل
+  // إقرار مشتريات ض.ق.م.
+  bool _applyVat = true;
   // بيانات الإقرار الضريبي (مستندات المشتريات + نموذج 41).
   int _taxDocType = 1;
   int _statementType = 1;
@@ -128,6 +133,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             ? double.parse(settings['vat_rate'] as String)
             : 0.0;
         _withholdingEnabled = settings['withholding_enabled'] == true;
+        // الافتراضي «مطبَّقة» لما الشركة مفعّلة ض.ق.م، وإلا مطفأة.
+        _applyVat = settings['vat_enabled'] == true;
       }
     });
   }
@@ -234,7 +241,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   }
 
   double get _subtotal => double.parse(_items.fold<double>(0, (s, i) => s + i.lineTotal).toStringAsFixed(2));
-  double get _vat => _isNoInvoiceSupplier ? 0 : _subtotal * _vatRate / 100;
+  double get _vat =>
+      (_isNoInvoiceSupplier || !_applyVat) ? 0 : _subtotal * _vatRate / 100;
   double get _withholding =>
       _withholdingKind == null ? 0 : _subtotal * (_whRates[_withholdingKind] ?? 0) / 100;
   double get _total => _subtotal + _vat;
@@ -444,7 +452,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       : i.name.trim(),
                 'commodity_type_code': '3',
                 'statement_type': _isNoInvoiceSupplier ? 1 : _statementType,
-                'tax_rate': _isNoInvoiceSupplier ? 0 : _vatRate,
+                'tax_rate': (_isNoInvoiceSupplier || !_applyVat) ? 0 : _vatRate,
               })
           .toList();
       final res = await _api.postPurchase(
@@ -466,6 +474,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         statementType: _statementType,
         whtNatureCode: _whtNatureCode,
         whtDeductionTypeCode: _whtDeductionTypeCode,
+        applyVat: _applyVat,
       );
       final num = res['invoice_number'];
       final invoiceId = res['invoice_id'] as int?;
@@ -518,6 +527,14 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
           const Text('بيانات الإقرار الضريبي',
               style: TextStyle(
                   fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text)),
+          if (!_applyVat) ...[
+            const SizedBox(height: 6),
+            const Text(
+              '«تطبيق ض.ق.م» مطفأ: الفاتورة مش هتدخل إقرار مشتريات ض.ق.م — '
+              'البيانات هنا للقراءة بس.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.amber),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -639,7 +656,13 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'فاتورة مشتريات', showBack: true),
+      appBar: AppHeader(title: 'فاتورة مشتريات', showBack: true, actions: [
+        IconButton(
+          tooltip: 'إلغاء فاتورة',
+          icon: const Icon(Icons.cancel_outlined, color: AppColors.danger),
+          onPressed: () => showCancelInvoiceSheet(context, isSale: false),
+        ),
+      ]),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -869,8 +892,20 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               children: [
                 SummaryRow(label: 'الإجمالي الفرعي', value: AppFmt.money(_subtotal)),
                 SummaryRow(label: 'خصم البنود', value: AppFmt.money(_items.fold<double>(0, (s, i) => s + i.discount))),
-                if (!_isNoInvoiceSupplier)
+                if (!_isNoInvoiceSupplier) ...[
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _applyVat,
+                    onChanged: (v) => setState(() => _applyVat = v),
+                    title: const Text('تطبيق ضريبة القيمة المضافة',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text(
+                      'مطفأة: الفاتورة تتسجل بدون ضريبة ومش هتدخل إقرار المشتريات',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                    ),
+                  ),
                   SummaryRow(label: 'ضريبة القيمة المضافة (${AppFmt.num(_vatRate)}%)', value: AppFmt.money(_vat)),
+                ],
                 if (_withholdingEnabled)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

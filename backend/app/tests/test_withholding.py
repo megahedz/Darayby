@@ -87,7 +87,8 @@ def _account_balance(db, cid, code):
     return rep["closing_balance"]
 
 
-def test_sale_with_withholding_debits_1360_and_stays_balanced():
+def test_sale_withholding_posts_at_collection_not_at_invoice():
+    """البند 5: العميل بيخصم وقت التحصيل — الفاتورة وحدها بلا سطر WHT."""
     headers, cid = _setup_company()
     db = SessionLocal()
     customer = Customer(company_id=cid, name="عميل الخصم"); db.add(customer); db.flush()
@@ -97,22 +98,36 @@ def test_sale_with_withholding_debits_1360_and_stays_balanced():
                       withholding_kind="supply")
     db.commit()
 
+    # الفاتورة بتحفظ النية/النسبة للقراءة والتقارير فقط.
     assert inv.withholding_amount == Decimal("10.00")      # 1%
     assert inv.withholding_rate == Decimal("1.00")
     assert inv.withholding_kind == "supply"
     assert inv.total == Decimal("1140.00")
+    # لا 1360 وقت الفاتورة، والمدين من العميل بالإجمالي.
+    assert _account_balance(db, cid, SystemAccountCode.WITHHOLDING_TAX_RECEIVABLE.value) == Decimal("0.00")
+    assert _account_balance(db, cid, SystemAccountCode.ACCOUNTS_RECEIVABLE.value) == Decimal("1140.00")
+    assert trial_balance(db, cid)["is_balanced"]
 
-    # الحساب 1360 = ضريبة خصم تحت الحساب (مدين)
+    from app.accounting.transactions import record_customer_payment
+    record_customer_payment(
+        db, company_id=cid, entry_date=date.today(), amount=Decimal("1140"),
+        customer_id=customer.id, method="cash", withholding_kind="supply",
+        withholding_base=Decimal("1000"))
+    db.commit()
+
+    # التحصيل: 1360 = 10 (مدين)، 1100 = 1130 (مدين)، 1300 صفر.
     assert _account_balance(db, cid, SystemAccountCode.WITHHOLDING_TAX_RECEIVABLE.value) == Decimal("10.00")
-    # صافي المدين من العميل = 1140 - 10
-    assert _account_balance(db, cid, SystemAccountCode.ACCOUNTS_RECEIVABLE.value) == Decimal("1130.00")
+    assert _account_balance(db, cid, SystemAccountCode.CASH.value) == Decimal("1130.00")
+    assert _account_balance(db, cid, SystemAccountCode.ACCOUNTS_RECEIVABLE.value) == Decimal("0.00")
     assert trial_balance(db, cid)["is_balanced"]
 
 
-def test_purchase_with_withholding_credits_2160():
+def test_purchase_withholding_posts_at_payment_not_at_invoice():
+    """البند 5: إحنا بنخصم من المورد وقت السداد — الفاتورة وحدها بلا 2160."""
     headers, cid = _setup_company()
     db = SessionLocal()
-    supplier = Supplier(company_id=cid, name="مورد الخصم"); db.add(supplier); db.flush()
+    supplier = Supplier(company_id=cid, name="مورد الخصم", tax_reg_no="987654321")
+    db.add(supplier); db.flush()
     inv = record_purchase(db, company_id=cid, entry_date=date.today(),
                           amount=Decimal("2000"), is_credit=True,
                           supplier_id=supplier.id, withholding_kind="consult")
@@ -120,8 +135,20 @@ def test_purchase_with_withholding_credits_2160():
 
     assert inv.withholding_amount == Decimal("100.00")     # 5%
     assert inv.withholding_rate == Decimal("5.00")
-    # دائن (رصيدنا للهيئة من المشتريات) — general_ledger يرجع الرصيد بالموجب
+    assert _account_balance(db, cid, SystemAccountCode.WITHHOLDING_TAX_PAYABLE.value) == Decimal("0.00")
+    assert _account_balance(db, cid, SystemAccountCode.ACCOUNTS_PAYABLE.value) == Decimal("2000.00")
+    assert trial_balance(db, cid)["is_balanced"]
+
+    from app.accounting.transactions import record_supplier_payment
+    record_supplier_payment(
+        db, company_id=cid, entry_date=date.today(), amount=Decimal("2000"),
+        supplier_id=supplier.id, method="cash", withholding_kind="consult")
+    db.commit()
+
+    # السداد: 2100 صفر، 1100 = 1900 (دائن)، 2160 = 100 (دائن).
     assert _account_balance(db, cid, SystemAccountCode.WITHHOLDING_TAX_PAYABLE.value) == Decimal("100.00")
+    assert _account_balance(db, cid, SystemAccountCode.ACCOUNTS_PAYABLE.value) == Decimal("0.00")
+    assert _account_balance(db, cid, SystemAccountCode.CASH.value) == Decimal("-1900.00")
     assert trial_balance(db, cid)["is_balanced"]
 
 

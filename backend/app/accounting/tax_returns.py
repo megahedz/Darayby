@@ -77,6 +77,59 @@ def period_bounds(period: str) -> tuple[date, date]:
     return start, end
 
 
+# ----------------------------------------------------------------------
+# ض.ق.م ربع سنوي (البند 4) — النموذج 41 والمرتبات تفضل شهرية دايمًا
+# ----------------------------------------------------------------------
+QUARTER_MONTHS = {1: (1, 3), 2: (4, 6), 3: (7, 9), 4: (10, 12)}
+
+
+def is_quarter_period(period: str) -> bool:
+    """"2026-Q2" — مفتاح ربع سنة صالح؟"""
+    raw = (period or "").strip().upper()
+    if len(raw) != 7 or "-Q" not in raw:
+        return False
+    year, quarter = raw.split("-Q", 1)
+    return year.isdigit() and quarter.isdigit() and quarter in ("1", "2", "3", "4")
+
+
+def quarter_bounds(period: str) -> tuple[date, date]:
+    """حدود الربع [البداية، بداية الربع التالي)."""
+    year_s, quarter_s = period.strip().upper().split("-Q", 1)
+    year, quarter = int(year_s), int(quarter_s)
+    first, last = QUARTER_MONTHS[quarter]
+    start = date(year, first, 1)
+    end = date(year + (1 if last == 12 else 0), 1 if last == 12 else last + 1, 1)
+    return start, end
+
+
+def quarter_of_month(period: str) -> str:
+    """"2026-05" → "2026-Q2" — أي ربع ينتمي له الشهر."""
+    year, month = parse_period(period)
+    quarter = (month - 1) // 3 + 1
+    return f"{year}-Q{quarter}"
+
+
+def vat_bounds(period: str) -> tuple[date, date]:
+    """حدود فترة ض.ق.م: ربع (2026-Q2) أو شهر (2026-05)."""
+    return quarter_bounds(period) if is_quarter_period(period) else period_bounds(period)
+
+
+def vat_filing_period(db: Session, company_id: int, period: str) -> str:
+    """مفتاح الفترة اللي بيتقفل/بيتصدّر لإقرار ض.ق.م حسب دورية الشركة.
+
+    شركة ربع سنوية تستلم "2026-05" من شاشة الفاتورة فتتحول لـ "2026-Q2"
+    عشان القفل بتاع الربع كله يمنع التعديل. النموذج 41 والمرتبات مش
+    بيمروا من هنا — بيفضلوا شهريين.
+    """
+    from app.models.company import Company
+    if is_quarter_period(period):
+        return period
+    company = db.query(Company).filter(Company.id == company_id).one_or_none()
+    if company is not None and (company.vat_filing_frequency or "monthly") == "quarterly":
+        return quarter_of_month(period)
+    return period
+
+
 LEGACY_CODES = {
     "VAT_OUTPUT": "2150",
     "VAT_INPUT": "1350",
@@ -240,20 +293,28 @@ def _valid_reg_no(value: str) -> bool:
 # VAT sales / purchases
 # ----------------------------------------------------------------------
 def vat_preview(db: Session, company_id: int, period: str, kind: str) -> dict:
-    start, end = period_bounds(period)
+    start, end = vat_bounds(period)
     is_sales = kind == "vat-sales"
     columns = VAT_SALES_COLUMNS if is_sales else VAT_PURCHASES_COLUMNS
     model = SalesInvoice if is_sales else PurchaseInvoice
     party_attr = "customer" if is_sales else "supplier"
 
+    # الفاتورة الأصلية الملغاة تفضل مستندًا ضريبيًا في فترتها (البيان بيعدّل
+    # بالإشعار في فترة الإشعار)، فبنضمها — غير الملغاة فقط هو اللي يُستبعد.
+    filters = [
+        model.company_id == company_id,
+        model.status.in_((DocumentStatus.CONFIRMED, DocumentStatus.VOIDED)),
+        model.invoice_date >= start,
+        model.invoice_date < end,
+    ]
+    if not is_sales:
+        # «تطبيق ض.ق.م؟» مقفول → زي مورد «بدون فاتورة»: مش مستند ضريبي
+        # أصلاً، فما يدخلش إقرار المشتريات (البند 1).
+        filters.append(or_(model.vat_applied.is_(True),
+                            model.vat_applied.is_(None)))
     invoices = (
         db.query(model)
-        .filter(
-            model.company_id == company_id,
-            model.status == DocumentStatus.CONFIRMED,
-            model.invoice_date >= start,
-            model.invoice_date < end,
-        )
+        .filter(*filters)
         .order_by(model.invoice_date, model.id)
         .all()
     )
@@ -332,11 +393,16 @@ def vat_preview(db: Session, company_id: int, period: str, kind: str) -> dict:
             errors.append(_error(
                 f"فاتورة {inv.invoice_number}: مفيش أصناف.",
                 document_id=inv.id, kind="invoice"))
+        # إشعار الدائن/المدين (إلغاء فاتورة): نفس المبالغ بإشارة سالبة عشان
+        # الإقرار بتاع فترة الإشعار يخصم الأصل — والأصل يفضل في فترته.
+        sign = Decimal("-1") if getattr(inv, "reverses_document_id", None) else Decimal("1")
         for item in items:
             qty = Decimal(item.quantity or 0)
             unit = Decimal(getattr(item, "unit_price", None) or getattr(item, "unit_cost", None) or 0)
-            gross = money(qty * unit)
-            discount = money(getattr(item, "discount", None) or getattr(item, "discount_amount", None) or 0)
+            gross = money(qty * unit * sign)
+            discount = money(
+                (getattr(item, "discount", None)
+                 or getattr(item, "discount_amount", None) or 0) * sign)
             net = money(gross - discount)
             rate = Decimal(getattr(item, "tax_rate", None) or 0)
             tax = money(net * rate / Decimal("100"))
@@ -421,8 +487,35 @@ def vat_preview(db: Session, company_id: int, period: str, kind: str) -> dict:
 # ----------------------------------------------------------------------
 # Form 41
 # ----------------------------------------------------------------------
+def _entry_posted_wht(db: Session, entry_id, company_id: int) -> bool:
+    """هل القيد ده رحّل سطر خصم وإضافة فعلًا؟
+
+    الفواتير القديمة كانت بتخصم وقت الفاتورة، والجديدة بتخصم وقت السداد.
+    السطر الفعلي في القيد هو الفيصل — مش عمود على الفاتورة.
+    """
+    if not entry_id:
+        return False
+    row = (
+        db.query(JournalEntryLine.id)
+        .join(JournalEntry, JournalEntry.id == JournalEntryLine.journal_entry_id)
+        .join(Account, Account.id == JournalEntryLine.account_id)
+        .filter(
+            JournalEntry.id == entry_id,
+            JournalEntry.company_id == company_id,
+            or_(Account.system_role == "WHT_PAYABLE",
+                Account.code == LEGACY_CODES["WHT_PAYABLE"]),
+        )
+        .first()
+    )
+    return row is not None
+
+
 def _sync_wht_deductions(db: Session, company_id: int, period: str) -> None:
-    """Materialise Form-41 rows from purchase invoices that withheld tax.
+    """صفوف نموذج 41 القديمة: فواتير شراء خصمت وقت الفاتورة.
+
+    بعد البند 5 الخصم بقى وقت السداد وصفوفه بتتولد في record_supplier_payment
+    (source_kind='payment'). الدالة دي بتسد الفجوة للبيانات القديمة فقط:
+    فاتورة خصمت فعلًا في قيدها (سطر WHT_PAYABLE) ولسه ملهاش صف.
 
     Kept idempotent by `uq_wht_source_per_company`. Existing rows are left
     untouched so a code the user picked in the UI is never overwritten.
@@ -445,10 +538,13 @@ def _sync_wht_deductions(db: Session, company_id: int, period: str) -> None:
         .all()
     }
     for inv in invoices:
+        if not _entry_posted_wht(db, inv.journal_entry_id, company_id):
+            continue  # اشترى بلا خصم وقت الفاتورة — الخصم بيتحسب وقت السداد
         exists = (
             db.query(WhtDeduction)
             .filter(WhtDeduction.company_id == company_id,
-                    WhtDeduction.source_document_id == inv.id)
+                    WhtDeduction.source_document_id == inv.id,
+                    WhtDeduction.source_kind == "purchase")
             .one_or_none()
         )
         if exists is not None:
@@ -469,6 +565,7 @@ def _sync_wht_deductions(db: Session, company_id: int, period: str) -> None:
             rate_pct=money(Decimal(inv.withholding_rate or 0)),
             withheld_amount=money(Decimal(inv.withholding_amount or 0)),
             source_document_id=inv.id,
+            source_kind="purchase",
             journal_entry_id=inv.journal_entry_id,
             period=period,
             status="draft",
@@ -477,7 +574,12 @@ def _sync_wht_deductions(db: Session, company_id: int, period: str) -> None:
 
 
 def wht_preview(db: Session, company_id: int, period: str) -> dict:
+    from app.models.company import Company
+    from app.accounting.withholding import (
+        withholding_allowed, withholding_blocked_reason,
+    )
     _sync_wht_deductions(db, company_id, period)
+    company = db.query(Company).filter(Company.id == company_id).one_or_none()
     start, end = period_bounds(period)
     rows_db = (
         db.query(WhtDeduction)
@@ -491,6 +593,14 @@ def wht_preview(db: Session, company_id: int, period: str) -> dict:
     total_gross = Decimal("0.00")
     total_withheld = Decimal("0.00")
     by_rate: dict[str, Decimal] = {}
+    # البند 5: لو الاستثناءات شغالة، الخصم موقوف في الاتجاهين — سطر
+    # معلومات في لوحة التحقق، والصفوف دي مش بتتصدّر (backend بيرفض أي خصم).
+    if not withholding_allowed(company):
+        warnings.append(_warning(
+            f"{withholding_blocked_reason(company)} — نموذج 41 بدون صفوف "
+            "خصم جديدة، والصفوف القديمة تفضل للقراءة.",
+            kind="withholding",
+        ))
 
     # موردين بدون فاتورة: مش مستند ضريبي، بس الخصم والإضافة التزام الممول.
     party_ids = {d.party_id for d in rows_db if d.party_id}
@@ -720,11 +830,16 @@ def unlock_period(db: Session, company_id: int, return_key: str, period: str,
 
 
 def ensure_not_locked(db: Session, company_id: int, period: str) -> None:
-    """Rules: a submitted period blocks edits to the documents it includes."""
-    start, end = period_bounds(period)
+    """Rules: a submitted period blocks edits to the documents it includes.
+
+    مع ض.ق.م الربع سنوي، "2026-05" بتتقفل لما يكون "2026-Q2" مقفول.
+    النموذج 41 والمرتبات بيفضلوا شهريين.
+    """
+    vat_period = vat_filing_period(db, company_id, period)
     keys = [
         k for k in RETURN_KEYS
-        if is_locked(db, company_id, k, period)
+        if is_locked(db, company_id, k,
+                     vat_period if k in ("vat-sales", "vat-purchases") else period)
     ]
     if keys:
         labels = "، ".join(RETURN_LABELS[k] for k in keys)

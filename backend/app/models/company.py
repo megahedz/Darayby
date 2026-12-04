@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Numeric
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Numeric, Date
 from sqlalchemy.orm import relationship
 from .base import Base, TimestampMixin
 
@@ -33,6 +33,18 @@ class Company(Base, TimestampMixin):
     tax_card_no = Column(String(50), nullable=True)
     # تفعيل ضريبة الخصم على المبيعات/المشتريات: 1% توريدات، 3% خدمات، 5% استشارات.
     withholding_enabled = Column(Boolean, default=False, nullable=False)
+    # دورية تقديم ض.ق.م: monthly (افتراضي) أو quarterly. النموذج 41 والمرتبات
+    # تفضل شهرية دايمًا — الفلاج ده بيأثر على إقرارات ض.ق.م فقط.
+    vat_filing_frequency = Column(String(10), nullable=False, default="monthly")
+    # تعديلات قانون الضريبة على الدخل 2025 (التسهيلات الضريبية) — المالك
+    # هو اللي يختارها؛ التطبيق ما يستنتجش حكم قانوني من نفسه.
+    income_tax_amendments_2025 = Column(Boolean, default=False, nullable=False)
+    facilitation_form8_obtained = Column(Boolean, default=False, nullable=False)
+    facilitation_form8_no = Column(String(50), nullable=True)
+    facilitation_form8_date = Column(Date, nullable=True)
+    # نظام الدفعات (خاضع للضريبة وقت التحصيل) — بيوقف الخصم والإضافة في
+    # الاتجاهين، طبقًا لنص البند 5 في مواصفة المالك.
+    advance_payments_regime = Column(Boolean, default=False, nullable=False)
 
 
 class CompanyUser(Base, TimestampMixin):

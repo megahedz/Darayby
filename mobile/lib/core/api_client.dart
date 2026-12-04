@@ -226,6 +226,12 @@ class ApiClient {
     int? fiscalYearStartMonth,
     String? taxCardNo,
     bool? withholdingEnabled,
+    String? vatFilingFrequency,
+    bool? incomeTaxAmendments2025,
+    bool? facilitationForm8Obtained,
+    String? facilitationForm8No,
+    String? facilitationForm8Date,
+    bool? advancePaymentsRegime,
   }) {
     return _post('/companies/$companyId/settings', {
       if (name != null && name.trim().isNotEmpty) 'name': name,
@@ -236,6 +242,18 @@ class ApiClient {
       if (fiscalYearStartMonth != null) 'fiscal_year_start_month': fiscalYearStartMonth.toString(),
       if (taxCardNo != null) 'tax_card_no': taxCardNo,
       if (withholdingEnabled != null) 'withholding_enabled': withholdingEnabled.toString(),
+      if (vatFilingFrequency != null)
+        'vat_filing_frequency': vatFilingFrequency,
+      if (incomeTaxAmendments2025 != null)
+        'income_tax_amendments_2025': incomeTaxAmendments2025.toString(),
+      if (facilitationForm8Obtained != null)
+        'facilitation_form8_obtained': facilitationForm8Obtained.toString(),
+      if (facilitationForm8No != null)
+        'facilitation_form8_no': facilitationForm8No,
+      if (facilitationForm8Date != null && facilitationForm8Date.trim().isNotEmpty)
+        'facilitation_form8_date': facilitationForm8Date.trim(),
+      if (advancePaymentsRegime != null)
+        'advance_payments_regime': advancePaymentsRegime.toString(),
     }, useQueryParams: true);
   }
 
@@ -392,6 +410,9 @@ class ApiClient {
     int? whtDeductionTypeCode,
     /// رقم الشيك/التحويل عند الدفع بالبنك — يُحفظ على الفاتورة كمرجع.
     String? reference,
+    /// «تطبيق ض.ق.م؟» — عند الإطفاء: لا ضريبة، ولا سطر VAT_INPUT،
+    /// والفاتورة تُستبعد من إقرار مشتريات ض.ق.م (البند 1).
+    bool applyVat = true,
   }) {
     return _post('/companies/$companyId/operations/purchase', {
       'amount': amount.toString(),
@@ -413,33 +434,71 @@ class ApiClient {
         'wht_deduction_type_code': whtDeductionTypeCode.toString(),
       if (reference != null && reference.trim().isNotEmpty)
         'reference': reference.trim(),
+      'apply_vat': applyVat.toString(),
     }, useQueryParams: true);
   }
 
+  /// تحصيل من عميل — الخصم والإضافة يُحسب هنا وقت التحصيل (البند 5).
   Future<Map<String, dynamic>> postCustomerPayment({
     required int companyId,
     required double amount,
     required int customerId,
     required String method,
+    String? withholdingKind,
+    double? withholdingRate,
+    double? withholdingBase,
+    int? invoiceId,
   }) {
     return _post('/companies/$companyId/operations/customer-payment', {
       'amount': amount.toString(),
       'customer_id': customerId.toString(),
       'method': method,
+      if (withholdingKind != null && withholdingKind.isNotEmpty)
+        'withholding_kind': withholdingKind,
+      if (withholdingRate != null) 'withholding_rate': withholdingRate.toString(),
+      if (withholdingBase != null) 'withholding_base': withholdingBase.toString(),
+      if (invoiceId != null) 'invoice_id': invoiceId.toString(),
     }, useQueryParams: true);
   }
 
+  /// سداد لمورد — الخصم والإضافة يُحسب هنا وقت السداد (البند 5).
   Future<Map<String, dynamic>> postSupplierPayment({
     required int companyId,
     required double amount,
     required int supplierId,
     required String method,
+    String? withholdingKind,
+    double? withholdingRate,
+    double? withholdingBase,
+    int? whtNatureCode,
+    int? whtDeductionTypeCode,
+    int? invoiceId,
   }) {
     return _post('/companies/$companyId/operations/supplier-payment', {
       'amount': amount.toString(),
       'supplier_id': supplierId.toString(),
       'method': method,
+      if (withholdingKind != null && withholdingKind.isNotEmpty)
+        'withholding_kind': withholdingKind,
+      if (withholdingRate != null) 'withholding_rate': withholdingRate.toString(),
+      if (withholdingBase != null) 'withholding_base': withholdingBase.toString(),
+      if (whtNatureCode != null) 'wht_nature_code': whtNatureCode.toString(),
+      if (whtDeductionTypeCode != null)
+        'wht_deduction_type_code': whtDeductionTypeCode.toString(),
+      if (invoiceId != null) 'invoice_id': invoiceId.toString(),
     }, useQueryParams: true);
+  }
+
+  /// «إلغاء الفاتورة» (البند 2): إشعار دائن/مدين + قيد عكسي + عكس المخزون.
+  Future<Map<String, dynamic>> cancelInvoice({
+    required int companyId,
+    required int invoiceId,
+    required bool isSale,
+    required String reason,
+  }) {
+    final kind = isSale ? 'sales-invoices' : 'purchase-invoices';
+    return _postJson('/companies/$companyId/operations/$kind/$invoiceId/cancel',
+        {'reason': reason});
   }
 
   Future<Map<String, dynamic>> postExpense({
@@ -909,6 +968,24 @@ class ApiClient {
   /// left by older app versions, so data saved before this update is not lost.
   Future<Map<String, dynamic>> _post(String path, Map<String, String> params, {required bool useQueryParams}) async {
     return sendQueued(path, params);
+  }
+
+  /// POST بجسم JSON — يحتاجه «إلغاء الفاتورة» (سبب إلغاء + مستند جديد).
+  /// الكتابة دي محاسبية بحتة: ما تتخزنش في الطابور أوفلاين (زي باقي الكتابات
+  /// المصرفية: لازم رد السيرفر عشان المستند الجديد يظهر).
+  Future<Map<String, dynamic>> _postJson(
+      String path, Map<String, dynamic> body) async {
+    try {
+      final res = await _send(() => http.post(
+            Uri.parse('$baseUrl$path'),
+            headers: {..._headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          ));
+      _checkOk(res);
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } on ApiNetworkException {
+      rethrow;
+    }
   }
 
   /// Sends one write immediately.

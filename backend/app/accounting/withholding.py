@@ -27,7 +27,9 @@ class WithholdingError(ValueError):
 
 # kind -> (Arabic label, default rate %)
 WITHHOLDING_KINDS: dict[str, tuple[str, Decimal]] = {
-    "supply": ("توريدات", Decimal("1")),
+    # مواصفة المالك بتسمّي 1% «خدمة»؛ ده غالبًا توريدات، فالتسمية مكتوبة
+    # «توريدات» وفيها «راجع» لحد ما المالك يأكدها.
+    "supply": ("توريدات (راجع)", Decimal("1")),
     "service": ("خدمات", Decimal("3")),
     "consult": ("استشارات", Decimal("5")),
 }
@@ -65,6 +67,82 @@ def kind_rate(kind: str | None) -> Decimal:
     if key is None:
         return Decimal("0")
     return WITHHOLDING_KINDS[key][1]
+
+
+# ======================================================================
+# استثناءات الخصم والإضافة (البند 5) — في الاتجاهين معًا
+# ======================================================================
+def withholding_allowed(company, entry_date=None) -> bool:
+    """هل الخصم والإضافة مطبَّق على الشركة في هذا التاريخ؟
+
+    موقوف في الاتجاهين (ما بنتخصمش مننا عند التحصيل، وما بنخصمش من الموردين
+    عند السداد) لو:
+      1. نظام الدفعات مطبَّق (advance_payments_regime)، أو
+      2. تعديلات 2025 مطبَّقة ومعاها نموذج 8 تيسيرات مستخرج.
+    الدالة دي هي المصدر الوحيد — كل شاشة ونقطة API بتستخدمها.
+    """
+    if company is None:
+        return False
+    if bool(getattr(company, "advance_payments_regime", False)):
+        return False
+    if (bool(getattr(company, "income_tax_amendments_2025", False))
+            and bool(getattr(company, "facilitation_form8_obtained", False))):
+        return False
+    return True
+
+
+def withholding_blocked_reason(company) -> str:
+    """رسالة عربية واحدة تشرح ليه الخصم والإضافة موقوف."""
+    if company is None:
+        return ""
+    if bool(getattr(company, "advance_payments_regime", False)):
+        return "الخصم والإضافة موقوف: نظام الدفعات"
+    if (bool(getattr(company, "income_tax_amendments_2025", False))
+            and bool(getattr(company, "facilitation_form8_obtained", False))):
+        return "الخصم والإضافة موقوف: تعديلات 2025 + نموذج 8 تيسيرات"
+    return ""
+
+
+def company_rates(db, company_id: int) -> dict[str, dict]:
+    """نسب الخصم والإضافة المحفوظة للشركة، مع زرع القيم الافتراضية مرة واحدة.
+
+    النِسَب aren't hard-coded في أي شاشة: الشاشة بتقرأ الجدول ده، والمالك
+    بيعدّل منه في الإعدادات. لو الشركة لسه ملهاش صفوف، بتتزرع القيم
+    الافتراضية (توريدات 1 / خدمات 3 / استشارات 5) وبعدها تبقى قابلة للتعديل.
+    """
+    from app.models.tax import WhtRate
+
+    rows = (
+        db.query(WhtRate)
+        .filter(WhtRate.company_id == company_id)
+        .order_by(WhtRate.kind)
+        .all()
+    )
+    if not rows:
+        for kind, (label, rate) in WITHHOLDING_KINDS.items():
+            db.add(WhtRate(company_id=company_id, kind=kind,
+                           label_ar=label, rate_pct=rate))
+        db.flush()
+        rows = (
+            db.query(WhtRate)
+            .filter(WhtRate.company_id == company_id)
+            .order_by(WhtRate.kind)
+            .all()
+        )
+    return {
+        r.kind: {"kind": r.kind, "label_ar": r.label_ar,
+                 "rate_pct": money(Decimal(r.rate_pct or 0))}
+        for r in rows
+    }
+
+
+def company_rate(db, company_id: int, kind: str | None) -> Decimal | None:
+    """نسبة الشركة لنوع التعامل — أو None لو النوع مش معروف."""
+    key = normalize_kind(kind)
+    if key is None:
+        return None
+    rate = company_rates(db, company_id).get(key)
+    return rate["rate_pct"] if rate else None
 
 
 def withholding_for(base, kind: str | None, rate: Decimal | None = None

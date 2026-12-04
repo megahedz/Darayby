@@ -27,6 +27,7 @@ from typing import Optional
 
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, Body, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import func
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session, undefer
@@ -49,7 +50,7 @@ from app.models.misc import AuditLog, AppSetting
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
 from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
 from app.schema_upgrade import (
-    ensure_schema_columns, end_stale_transactions, log_db_activity,
+    ensure_schema_columns, ensure_indexes, end_stale_transactions, log_db_activity,
     product_description_available,
 )
 from app.accounting.engine import AccountingService, AccountingError
@@ -72,7 +73,10 @@ from app.accounting.exports import (
 )
 from app.accounting.exports import _balance_sheet_spec, _profit_loss_spec
 from app.accounting.pdf import build_withholding_notice
-from app.accounting.withholding import kind_label as withholding_kind_label, WITHHOLDING_KINDS
+from app.accounting.withholding import (
+    kind_label as withholding_kind_label, WITHHOLDING_KINDS,
+    withholding_allowed, withholding_blocked_reason, company_rates,
+)
 from app.accounting.backup import export_backup_file, restore_backup, RestoreError
 from app.accounting.inventory import opening_stock_value
 from app.models.inventory import create_product_row
@@ -85,6 +89,16 @@ from fastapi import Response
 from urllib.parse import quote
 
 app = FastAPI(title="ضرايبي API")
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request, exc):  # noqa: BLE001
+    # لا تُظهر تفاصيل الـ traceback للمستخدم، لكن سجّلها للتشخيص.
+    import traceback
+    print(f"[error] unhandled {request.method} {request.url.path}: {exc!r}", flush=True)
+    traceback.print_exc()
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=500, content={"detail": "خطأ داخلي في الخادم"})
 
 # ----------------------------------------------------------- CORS (patch 2 §3)
 # قائمة الأصول المسموح لها بالاتصال من المتصفح تُقرأ من ALLOWED_ORIGINS
@@ -109,6 +123,7 @@ if IS_PRODUCTION and not ALLOWED_ORIGINS:
         "https://your-web-app.example"
     )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -166,6 +181,13 @@ def _startup_prepare_schema() -> None:
     # a dead server-side connection and the ALTER then waits five minutes
     # before "SSL connection has been closed unexpectedly", with no lock held.
     ddl_engine = schema_engine()
+    # Release abandoned idle-in-transaction sessions BEFORE taking our own
+    # locks, so a killed deploy cannot block this one.
+    if IS_POSTGRES:
+        try:
+            end_stale_transactions(ddl_engine)
+        except Exception:  # noqa: BLE001
+            pass
     try:
         with ddl_engine.begin() as conn:
             if IS_POSTGRES:
@@ -181,6 +203,13 @@ def _startup_prepare_schema() -> None:
             print(f"[startup] schema upgraded: {', '.join(added)}", flush=True)
         else:
             print("[startup] schema: up to date", flush=True)
+        # Performance indexes (idempotent, autocommit).
+        try:
+            idx = ensure_indexes(ddl_engine)
+            if idx:
+                print(f"[startup] indexes ensured: {', '.join(idx)}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"[startup] index pass failed: {e!r}", flush=True)
     except Exception as e:  # noqa: BLE001 - the deploy must not die here
         print(
             f"[startup] ⚠️ schema upgrade incomplete: {e!r} — booting anyway",
@@ -485,6 +514,15 @@ def get_settings(company_id: int, db: Session = Depends(get_db)):
         "catalog_mode": bool(company.catalog_mode),
         "tax_card_no": company.tax_card_no,
         "withholding_enabled": bool(company.withholding_enabled),
+        "vat_filing_frequency": company.vat_filing_frequency or "monthly",
+        "income_tax_amendments_2025": bool(company.income_tax_amendments_2025),
+        "facilitation_form8_obtained": bool(company.facilitation_form8_obtained),
+        "facilitation_form8_no": company.facilitation_form8_no,
+        "facilitation_form8_date": (company.facilitation_form8_date.isoformat()
+                                     if company.facilitation_form8_date else None),
+        "advance_payments_regime": bool(company.advance_payments_regime),
+        "withholding_allowed": withholding_allowed(company),
+        "withholding_blocked_reason": withholding_blocked_reason(company),
     }
 
 
@@ -500,9 +538,20 @@ def update_settings(
     business_type: Optional[str] = None,
     tax_card_no: Optional[str] = None,
     withholding_enabled: Optional[bool] = None,
+    vat_filing_frequency: Optional[str] = None,
+    income_tax_amendments_2025: Optional[bool] = None,
+    facilitation_form8_obtained: Optional[bool] = None,
+    facilitation_form8_no: Optional[str] = None,
+    facilitation_form8_date: Optional[date] = None,
+    advance_payments_regime: Optional[bool] = None,
     membership: CompanyUser = Depends(RoleChecker("manage_settings")),
     db: Session = Depends(get_db)):
-    """Partial update — only the fields the caller sends change."""
+    """Partial update — only the fields the caller sends change.
+
+    البند 4: دورية ض.ق.م + تعديلات 2025 + نموذج 8 تيسيرات + نظام الدفعات.
+    القيم دي بتتحكم في السلوك بس — التطبيق ما يستنتجش حكم قانوني لوحده،
+    والمالك هو المسؤول عن اختيارها (تحت كل خيار نص «راجع المحاسب»).
+    """
     company = db.query(Company).filter(Company.id == company_id).one_or_none()
     if company is None:
         raise HTTPException(404, "الشركة غير موجودة.")
@@ -532,6 +581,39 @@ def update_settings(
         company.catalog_mode = catalog_mode
         if catalog_mode:
             company.inventory_enabled = False
+    if vat_filing_frequency is not None:
+        frequency = (vat_filing_frequency or "").strip()
+        if frequency not in ("monthly", "quarterly"):
+            raise HTTPException(400, "دورية الإقرار: شهري أو ربع سنوي فقط.")
+        if frequency != (company.vat_filing_frequency or "monthly"):
+            # تغيير الدورية وفيه فترة مقفولة: نرفض بدل ما أقفال قديمة تبقى
+            # بلا معنى (البند 4). بفتح الفترات القديمة الأول من شاشة الإقرارات.
+            from app.models.tax import TaxPeriodLock
+            locked_rows = (
+                db.query(TaxPeriodLock.period)
+                .filter(TaxPeriodLock.company_id == company_id,
+                        TaxPeriodLock.return_key.in_(("vat-sales", "vat-purchases")),
+                        TaxPeriodLock.status == "submitted")
+                .all()
+            )
+            locked = sorted({p for (p,) in locked_rows})
+            if locked:
+                raise HTTPException(
+                    400,
+                    f"الفترة {locked[0]} مقفولة بعد التقديم — افتحها قبل تغيير "
+                    "دورية الإقرار.",
+                )
+        company.vat_filing_frequency = frequency
+    if income_tax_amendments_2025 is not None:
+        company.income_tax_amendments_2025 = income_tax_amendments_2025
+    if facilitation_form8_obtained is not None:
+        company.facilitation_form8_obtained = facilitation_form8_obtained
+    if facilitation_form8_no is not None:
+        company.facilitation_form8_no = facilitation_form8_no.strip()[:50] or None
+    if facilitation_form8_date is not None:
+        company.facilitation_form8_date = facilitation_form8_date
+    if advance_payments_regime is not None:
+        company.advance_payments_regime = advance_payments_regime
     db.commit()
     return get_settings(company_id, db)
 
@@ -1165,6 +1247,7 @@ def op_purchase(
     destination: str = "inventory",
     wht_nature_code: Optional[int] = None, wht_deduction_type_code: Optional[int] = None,
     reference: Optional[str] = None,
+    apply_vat: bool = True,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """One purchase. With product_id+quantity, stock is received at
@@ -1193,6 +1276,7 @@ def op_purchase(
                                    withholding_kind=withholding_kind, withholding_rate=withholding_rate,
                                    supplier_invoice_no=supplier_invoice_no,
                                    reference=reference,
+                                   apply_vat=apply_vat,
                                    tax={"tax_doc_type": tax_doc_type, "tax_type": 1,
                                         "schedule_type": 0, "statement_type": statement_type,
                                         "destination": destination,
@@ -1209,13 +1293,23 @@ def op_purchase(
 @scoped.post("/operations/customer-payment")
 def op_customer_payment(
     company_id: int, amount: Decimal, customer_id: int, method: str = "cash",
+    withholding_kind: Optional[str] = None,
+    withholding_rate: Optional[Decimal] = None,
+    withholding_base: Optional[Decimal] = None,
+    invoice_id: Optional[int] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
+    """تحصيل من عميل — الخصم والإضافة بيتحسب هنا وقت التحصيل (البند 5)."""
     try:
-        payment = record_customer_payment(db, company_id=company_id, entry_date=date.today(),
-                                           amount=amount, customer_id=customer_id, method=method)
+        payment = record_customer_payment(
+            db, company_id=company_id, entry_date=date.today(),
+            amount=amount, customer_id=customer_id, method=method,
+            withholding_kind=withholding_kind, withholding_rate=withholding_rate,
+            withholding_base=withholding_base, invoice_id=invoice_id)
         db.commit()
-        return {"payment_id": payment.id, "status": "ok"}
+        return {"payment_id": payment.id, "status": "ok",
+                "withholding_allowed": withholding_allowed(
+                    db.query(Company).filter(Company.id == company_id).one())}
     except Exception as e:
         _friendly_error(e, db)
 
@@ -1223,13 +1317,83 @@ def op_customer_payment(
 @scoped.post("/operations/supplier-payment")
 def op_supplier_payment(
     company_id: int, amount: Decimal, supplier_id: int, method: str = "cash",
+    withholding_kind: Optional[str] = None,
+    withholding_rate: Optional[Decimal] = None,
+    withholding_base: Optional[Decimal] = None,
+    wht_nature_code: Optional[int] = None,
+    wht_deduction_type_code: Optional[int] = None,
+    invoice_id: Optional[int] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
+    """سداد لمورد — الخصم والإضافة بيتحسب هنا وقت السداد (البند 5)."""
     try:
-        payment = record_supplier_payment(db, company_id=company_id, entry_date=date.today(),
-                                           amount=amount, supplier_id=supplier_id, method=method)
+        payment = record_supplier_payment(
+            db, company_id=company_id, entry_date=date.today(),
+            amount=amount, supplier_id=supplier_id, method=method,
+            withholding_kind=withholding_kind, withholding_rate=withholding_rate,
+            withholding_base=withholding_base,
+            wht_nature_code=wht_nature_code,
+            wht_deduction_type_code=wht_deduction_type_code,
+            invoice_id=invoice_id)
         db.commit()
         return {"payment_id": payment.id, "status": "ok"}
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+# ------------------------------------------------- إلغاء فاتورة (البند 2)
+@scoped.post("/operations/sales-invoices/{invoice_id}/cancel")
+def cancel_sales_invoice(
+    company_id: int, invoice_id: int, body: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """إلغاء فاتورة بيع → إشعار دائن + قيد عكسي + عكس المخزون (البند 2)."""
+    from app.accounting.cancellation import cancel_invoice, CancellationError
+    if membership.role not in ("owner", "accountant"):
+        raise HTTPException(403, "إلغاء الفاتورة للمالك والمحاسب فقط.")
+    try:
+        result = cancel_invoice(
+            db, company_id=company_id, kind="sale", invoice_id=invoice_id,
+            reason=str(body.get("reason") or ""), user_id=membership.user_id)
+        db.add(AuditLog(
+            company_id=company_id, user_id=membership.user_id,
+            action="cancel_invoice", entity_type="sales_invoice",
+            entity_id=invoice_id,
+            new_value=f"{result['notice_number']}:{result['period']}",
+        ))
+        db.commit()
+        return {"status": "ok", **result}
+    except CancellationError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        _friendly_error(e, db)
+
+
+@scoped.post("/operations/purchase-invoices/{invoice_id}/cancel")
+def cancel_purchase_invoice(
+    company_id: int, invoice_id: int, body: dict = Body(...),
+    membership: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """إلغاء فاتورة شراء → إشعار مدين + قيد عكسي + عكس المخزون (البند 2)."""
+    from app.accounting.cancellation import cancel_invoice, CancellationError
+    if membership.role not in ("owner", "accountant"):
+        raise HTTPException(403, "إلغاء الفاتورة للمالك والمحاسب فقط.")
+    try:
+        result = cancel_invoice(
+            db, company_id=company_id, kind="purchase", invoice_id=invoice_id,
+            reason=str(body.get("reason") or ""), user_id=membership.user_id)
+        db.add(AuditLog(
+            company_id=company_id, user_id=membership.user_id,
+            action="cancel_invoice", entity_type="purchase_invoice",
+            entity_id=invoice_id,
+            new_value=f"{result['notice_number']}:{result['period']}",
+        ))
+        db.commit()
+        return {"status": "ok", **result}
+    except CancellationError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
     except Exception as e:
         _friendly_error(e, db)
 
@@ -2224,8 +2388,19 @@ def tax_lookups(
     )
     from app.accounting.tax_returns import seed_lookups
     seed_lookups(db)
+    company = db.query(Company).filter(Company.id == company_id).one_or_none()
+    rates = company_rates(db, company_id)
     db.commit()
     return {
+        # نسب الخصم والإضافة بتاعة الشركة (البند 5) — مش hard-coded في الشاشة.
+        "wht_rates": [
+            {"kind": r["kind"], "label_ar": r["label_ar"],
+             "rate_pct": str(r["rate_pct"])}
+            for r in rates.values()
+        ],
+        "withholding_allowed": withholding_allowed(company),
+        "withholding_blocked_reason": withholding_blocked_reason(company),
+        "vat_filing_frequency": (company.vat_filing_frequency or "monthly") if company else "monthly",
         "commodity_codes": [
             {"code": c.code, "name_ar": c.name_ar, "applies_to": c.applies_to}
             for c in db.query(VatCommodityCode).filter(VatCommodityCode.is_active.is_(True))

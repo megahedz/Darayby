@@ -42,6 +42,7 @@ class AppColors {
   static const Color border = line;
   static const Color borderStrong = inputBorder;
 
+  static const Color blue = Color(0xFF2B6CB0);
   static const Color blueTint = Color(0xFFEAF1F8);
   static const Color greenTint = accentSoft;
   static const Color redTint = Color(0xFFFBEBEA);

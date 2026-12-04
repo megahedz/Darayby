@@ -80,6 +80,10 @@ class WhtDeduction(Base, TimestampMixin, CompanyScopedMixin):
     payee_national_id = Column(String(20), nullable=True)
     payee_name = Column(String(200), nullable=True)
     payee_address = Column(String(255), nullable=True)
+    # مصدر الصف: 'payment' (سند صرف — السلوك الجديد) أو 'purchase' (فواتير
+    # قديمة كانت تُخصم وقت الفاتورة). العمود بيحل تعارض الأرقام بين الجدولين
+    # في القيد الفريد uq_wht_source_per_company.
+    source_kind = Column(String(20), nullable=False, default="purchase")
     tax_office_name = Column(String(150), nullable=True)
     tax_office_code = Column(String(20), nullable=True)
     transaction_date = Column(Date, nullable=False, index=True)
@@ -97,6 +101,26 @@ class WhtDeduction(Base, TimestampMixin, CompanyScopedMixin):
 
     __table_args__ = (
         UniqueConstraint("company_id", "source_document_id", name="uq_wht_source_per_company"),
+    )
+
+
+class WhtRate(Base, TimestampMixin, CompanyScopedMixin):
+    """نسب الخصم والإضافة لكل شركة (قابلة للتعديل من الإعدادات).
+
+    البند 5 في مواصفة المالك بيقول إن النسب دي ما تكونش مكتوبة في الكود:
+    فيه قيم افتراضية (توريدات 1% / خدمات 3% / استشارات 5%) بتتزرع مرة واحدة
+    لكل شركة، والمالك يقدر يعدّلها بعد كده. راجع نوع التعامل «خدمة»
+    مع المحاسب قبل تغيير أي نسبة.
+    """
+    __tablename__ = "wht_rates"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String(20), nullable=False, index=True)  # supply / service / consult
+    label_ar = Column(String(100), nullable=False)
+    rate_pct = Column(Numeric(5, 2), nullable=False, default=0)
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "kind", name="uq_wht_rate_kind_per_company"),
     )
 
 

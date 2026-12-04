@@ -40,6 +40,14 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("catalog_mode", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
         ("tax_card_no", "VARCHAR(50)", None),
         ("withholding_enabled", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        # إقرار ض.ق.م ربع سنوي (البند 4) — الافتراضي شهري.
+        ("vat_filing_frequency", "VARCHAR(10)", "'monthly'"),
+        # تعديلات قانون الضريبة على الدخل 2025 + نموذج 8 تيسيرات + نظام الدفعات.
+        ("income_tax_amendments_2025", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        ("facilitation_form8_obtained", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        ("facilitation_form8_no", "VARCHAR(50)", None),
+        ("facilitation_form8_date", "DATE", None),
+        ("advance_payments_regime", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
     ],
     # وصف الصنف الحر (أُضيف للنموذج بعد أول نشر ولم يُضف لهذا الملحق، فظل
     # عمودًا مفقودًا في Postgres الإنتاجي: كل SELECT/INSERT على products كان
@@ -58,6 +66,9 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("statement_type", "INTEGER", "3"),
         # مرجع الدفع بالبنك (رقم الشيك/التحويل) — عمود نصي اختياري.
         ("reference", "VARCHAR(50)", None),
+        # «إلغاء الفاتورة»: الإشعار الدائن الجديد مربوط بالأصل + سبب الإلغاء.
+        ("reverses_document_id", "INTEGER", None),
+        ("cancel_reason", "TEXT", None),
     ],
     "sales_invoice_items": [
         ("product_code", "VARCHAR(50)", None),
@@ -106,6 +117,10 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         # نوع المورد (0.9.9): registered | no_invoice — القديم يبقى مسجلًا.
         ("supplier_kind", "VARCHAR(20)", "'registered'"),
     ],
+    # الفاتورة اللي السند بيسددها — لمنع إلغاء فاتورة عليها سند قبض/دفع.
+    "payments": [
+        ("applied_invoice_id", "INTEGER", None),
+    ],
     # لقطة tax_deductible وقت الترحيل — تبقى التقارير ثابتة لو الحساب اتغير بعدها.
     "journal_entry_lines": [
         ("tax_deductible", "BOOLEAN", None),
@@ -142,6 +157,11 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("wht_deduction_type_code", "INTEGER", None),
         # مرجع الدفع بالبنك (رقم الشيك/التحويل) — عمود نصي اختياري.
         ("reference", "VARCHAR(50)", None),
+        # «تطبيق ض.ق.م؟» (البند 1) — الافتراضي: نعم زي السلوك الحالي.
+        ("vat_applied", "BOOLEAN", "TRUE" if IS_POSTGRES else "1"),
+        # «إلغاء الفاتورة»: الإشعار المدين الجديد مربوط بالأصل + سبب الإلغاء.
+        ("reverses_document_id", "INTEGER", None),
+        ("cancel_reason", "TEXT", None),
     ],
 }
 
@@ -296,6 +316,14 @@ def end_stale_transactions(bind: Engine) -> int:
 
 def _ensure_schema_columns_once(bind: Engine) -> list[str]:
     """Single attempt at adding every missing column. See ensure_schema_columns."""
+    # Release locks held by abandoned idle-in-transaction sessions BEFORE we
+    # try to take our own ACCESS EXCLUSIVE lock. Otherwise a single stuck
+    # backend from a killed deploy blocks every later deploy for the whole
+    # lock_timeout window (3s → 10s after the last change).
+    try:
+        end_stale_transactions(bind)
+    except Exception:  # noqa: BLE001
+        pass
     inspector = inspect(bind)
     added: list[str] = []
     with bind.begin() as conn:
@@ -423,3 +451,65 @@ def _add_model_columns_missing_from_db(conn, inspector, bind: Engine) -> list[st
             )
             added.append(f"{table.name}.{column.name}")
     return added
+
+
+# فهارس الأداء (البند «سرّع النظام»): كل FK وكل عمود يُستخدم في WHERE/ORDER BY
+# يأخذ فهرسًا. Postgres لا يفهرس FK تلقائيًا. إنشاء الفهارس IF NOT EXISTS
+# آمن وidempotent. على جداول كبيرة استخدم CONCURRENTLY (خارج transaction).
+NEW_INDEXES: list[tuple[str, str, str]] = [
+    ("journal_entries", "ix_je_company_date", "company_id, entry_date"),
+    ("journal_entry_lines", "ix_jel_entry", "entry_id"),
+    ("journal_entry_lines", "ix_jel_account", "account_id"),
+    ("sales_invoices", "ix_si_company_date", "company_id, invoice_date"),
+    ("sales_invoices", "ix_si_customer", "customer_id"),
+    ("purchase_invoices", "ix_pi_company_date", "company_id, invoice_date"),
+    ("purchase_invoices", "ix_pi_supplier", "supplier_id"),
+    ("payments", "ix_pay_company_date", "company_id, payment_date"),
+    ("payments", "ix_pay_applied_invoice", "applied_invoice_id"),
+    ("products", "ix_prod_company", "company_id"),
+    ("customers", "ix_cust_company", "company_id"),
+    ("suppliers", "ix_supp_company", "company_id"),
+    ("accounts", "ix_acc_company", "company_id"),
+    ("wht_deductions", "ix_wht_company_period", "company_id, period"),
+]
+
+
+def ensure_indexes(bind: Engine) -> list[str]:
+    """Create performance indexes (idempotent). Uses autocommit connections so
+    Postgres can run CREATE INDEX CONCURRENTLY without a transaction."""
+    created: list[str] = []
+    is_pg = bind.dialect.name == "postgresql"
+    for table, name, cols in NEW_INDEXES:
+        try:
+            # Autocommit connection: no implicit transaction around the DDL.
+            conn = bind.connect().execution_options(isolation_level="AUTOCOMMIT")
+            try:
+                if is_pg:
+                    exists = conn.execute(
+                        text("SELECT 1 FROM pg_indexes WHERE indexname = :n"),
+                        {"n": name},
+                    ).fetchone()
+                    if exists:
+                        continue
+                stmt = f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})"
+                if is_pg:
+                    stmt = stmt.replace(
+                        "CREATE INDEX IF NOT EXISTS",
+                        "CREATE INDEX CONCURRENTLY IF NOT EXISTS",
+                    )
+                try:
+                    conn.execute(text(stmt))
+                except Exception as e:  # noqa: BLE001
+                    msg = str(e).lower()
+                    if "cannot run inside a transaction" in msg or "concurrently" in msg:
+                        conn.execute(text(
+                            f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})"
+                        ))
+                    else:
+                        raise
+                created.append(name)
+            finally:
+                conn.close()
+        except Exception as e:  # noqa: BLE001
+            print(f"[startup] index {name} skipped: {e!r}", flush=True)
+    return created

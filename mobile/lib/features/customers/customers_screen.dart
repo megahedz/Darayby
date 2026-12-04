@@ -44,7 +44,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => const _AddCustomerSheet(),
+      builder: (_) => const AddCustomerSheet(),
     );
     if (created == true) _load();
   }
@@ -160,14 +160,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 }
 
-class _AddCustomerSheet extends StatefulWidget {
-  const _AddCustomerSheet();
+/// نافذة «إضافة عميل» — عامة عشان شاشة فاتورة البيع (وسند القبض)
+/// تستخدمها بنفس زر الموردين في فاتورة الشراء (البند 3).
+class AddCustomerSheet extends StatefulWidget {
+  const AddCustomerSheet({super.key});
 
   @override
-  State<_AddCustomerSheet> createState() => _AddCustomerSheetState();
+  State<AddCustomerSheet> createState() => _AddCustomerSheetState();
 }
 
-class _AddCustomerSheetState extends State<_AddCustomerSheet> {
+class _AddCustomerSheetState extends State<AddCustomerSheet> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();

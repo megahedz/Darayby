@@ -11,6 +11,7 @@ import '../../ui/widgets.dart';
 import '../customers/customers_screen.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
+import 'cancel_invoice_sheet.dart';
 
 /// فاتورة مبيعات — نفس بنية المرجع: رقم الفاتورة والتاريخ، العميل،
 /// نقدي/آجل، طريقة الدفع، جدول البنود (الصنف/الكمية/السعر/الإجمالي مع حذف)،
@@ -165,6 +166,26 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         AppSession.instance.logout();
       }
     }
+  }
+
+  /// «إضافة عميل» من داخل الفاتورة — بنفس سلوك «إضافة مورد» في فاتورة
+  /// الشراء: نافذة واحدة، تحديث القائمة بعد الإنشاء، واختيار العميل الجديد
+  /// تلقائيًا (البند 3).
+  Future<void> _addCustomer() async {
+    final before = _customers.map((c) => (c as Map<String, dynamic>)['id']).toSet();
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => const AddCustomerSheet(),
+    );
+    if (created != true || !mounted) return;
+    await _refreshCustomers();
+    if (!mounted) return;
+    final added =
+        _customers.cast<Map<String, dynamic>>().where((c) => !before.contains(c['id']));
+    if (added.isNotEmpty) setState(() => _customerId = added.last['id'] as int);
   }
 
   /// توحيد الاسم للمقارنة: المسافات والألف/الياء/التاء المربوطة/التطويل —
@@ -582,7 +603,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'فاتورة مبيعات', showBack: true),
+      appBar: AppHeader(title: 'فاتورة مبيعات', showBack: true, actions: [
+        IconButton(
+          tooltip: 'إلغاء فاتورة',
+          icon: const Icon(Icons.cancel_outlined, color: AppColors.danger),
+          onPressed: () => showCancelInvoiceSheet(context, isSale: true),
+        ),
+      ]),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -638,22 +665,35 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           // ===== العميل =====
           _LabeledField(
             label: 'العميل',
-            child: DropdownButtonFormField<int>(
-              value: _customerId,
-              isDense: true,
-              isExpanded: true,
-              // لون القائمة صريح — من غيره بتطلع شريط رمادي غير مقروء.
-              dropdownColor: AppColors.surface,
-              menuMaxHeight: 360,
-              hint: const Text('اختر العميل', style: TextStyle(fontSize: 14)),
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.person_outline, size: 20)),
-              items: _customers
-                  .map((c) => DropdownMenuItem<int>(
-                        value: c['id'] as int,
-                        child: Text(c['name'] as String, style: const TextStyle(fontSize: 14)),
-                      ))
-                  .toList(),
-              onChanged: (v) => setState(() => _customerId = v),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    value: _customerId,
+                    isDense: true,
+                    isExpanded: true,
+                    // لون القائمة صريح — من غيره بتطلع شريط رمادي غير مقروء.
+                    dropdownColor: AppColors.surface,
+                    menuMaxHeight: 360,
+                    hint: const Text('اختر العميل', style: TextStyle(fontSize: 14)),
+                    decoration:
+                        const InputDecoration(prefixIcon: Icon(Icons.person_outline, size: 20)),
+                    items: _customers
+                        .map((c) => DropdownMenuItem<int>(
+                              value: c['id'] as int,
+                              child: Text(c['name'] as String,
+                                  style: const TextStyle(fontSize: 14)),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setState(() => _customerId = v),
+                  ),
+                ),
+                IconButton(
+                  onPressed: _addCustomer,
+                  tooltip: 'عميل جديد',
+                  icon: const Icon(Icons.person_add_alt_1, color: AppColors.primary),
+                ),
+              ],
             ),
           ),
           if (_customersLoading && _customers.isEmpty)
@@ -683,9 +723,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               padding: const EdgeInsets.only(top: 6),
               child: TextButton.icon(
                 onPressed: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const CustomersScreen()));
-                  await _load();
+                  await _addCustomer();
                 },
                 icon: const Icon(Icons.person_add_alt_1, size: 18),
                 label: const Text('مفيش عملاء، أضف عميل جديد'),

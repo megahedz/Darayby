@@ -236,6 +236,12 @@ def test_form_41_rows_reconcile_and_default_export_leaves_portal_columns_empty()
                         is_credit=True, supplier_id=supplier.id,
                         vat_amount=Decimal("140"), withholding_kind="supply",
                         tax={"wht_nature_code": 1, "wht_deduction_type_code": 1})
+        # البند 5: الخصم والإضافة بيتحسب وقت السداد (سند الصرف) مش وقت الفاتورة.
+        from app.accounting.transactions import record_supplier_payment
+        record_supplier_payment(
+            db, company_id=cid, entry_date=date.today(), amount=Decimal("1000"),
+            supplier_id=supplier.id, method="cash", withholding_kind="supply",
+            wht_nature_code=1, wht_deduction_type_code=1)
         db.commit()
 
     with SessionLocal() as db:

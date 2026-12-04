@@ -18,3 +18,25 @@ def next_sales_invoice_number(db: Session, company_id: int) -> str:
 def next_purchase_invoice_number(db: Session, company_id: int) -> str:
     count = db.query(func.count(PurchaseInvoice.id)).filter(PurchaseInvoice.company_id == company_id).scalar()
     return f"PUR-{count + 1:06d}"
+
+
+def next_credit_note_number(db: Session, company_id: int) -> str:
+    """رقم إشعار دائن (إلغاء فاتورة بيع) من نفس خدمة الترقيم."""
+    count = (
+        db.query(func.count(SalesInvoice.id))
+        .filter(SalesInvoice.company_id == company_id,
+                SalesInvoice.reverses_document_id.isnot(None))
+        .scalar()
+    )
+    return f"CN-{count + 1:06d}"
+
+
+def next_debit_note_number(db: Session, company_id: int) -> str:
+    """رقم إشعار مدين (إلغاء فاتورة شراء) من نفس خدمة الترقيم."""
+    count = (
+        db.query(func.count(PurchaseInvoice.id))
+        .filter(PurchaseInvoice.company_id == company_id,
+                PurchaseInvoice.reverses_document_id.isnot(None))
+        .scalar()
+    )
+    return f"DN-{count + 1:06d}"
