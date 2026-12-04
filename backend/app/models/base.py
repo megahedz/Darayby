@@ -92,27 +92,78 @@ def database_diagnostics() -> str:
         "stray quotes, or a SQLite/file path pasted by mistake."
     )
 
+SQLITE_CONNECT_ARGS = {"check_same_thread": False}
+
+POSTGRES_CONNECT_ARGS = {
+    # Fail fast instead of hanging for minutes on a sleeping/unreachable managed
+    # Postgres (Render free / Neon cold start), and keep the TCP connection
+    # alive across long startup work so the server does not drop us mid-ALTER
+    # with "SSL connection has been closed unexpectedly".
+    "connect_timeout": 10,
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 5,
+}
+
+
+# Managed Postgres (Neon/Render) drops idle connections: pre-ping detects dead
+# connections transparently and recycle stays below their idle TTL.
+_POOL_KWARGS = {"pool_pre_ping": True, "pool_recycle": 280}
+
 engine = create_engine(
     DATABASE_URL,
-    # SQLite needs this for FastAPI's threadpool; psycopg2 must NOT get it.
-    connect_args={
-        "check_same_thread": False,
-    } if DATABASE_URL.startswith("sqlite") else {
-        # Fail fast instead of hanging for minutes on a sleeping/unreachable
-        # managed Postgres (Render free / Neon cold start), and keep the TCP
-        # connection alive across long startup work so the server does not
-        # drop us mid-ALTER with "SSL connection has been closed unexpectedly".
-        "connect_timeout": 10,
-        "keepalives": 1,
-        "keepalives_idle": 30,
-        "keepalives_interval": 10,
-        "keepalives_count": 5,
-    },
-    # Managed Postgres (Neon/Render) drops idle connections: pre-ping detects
-    # dead connections transparently and recycle stays below their idle TTL.
-    pool_pre_ping=True,
-    pool_recycle=280,
+    connect_args=(
+        SQLITE_CONNECT_ARGS if DATABASE_URL.startswith("sqlite")
+        else POSTGRES_CONNECT_ARGS
+    ),
+    **_POOL_KWARGS,
 )
+
+
+def direct_database_url(url: str | None = None) -> str:
+    """The resolved URL with the pooler host removed.
+
+    Neon and Render hand out a pooled host (`...-pooler...`) for application
+    traffic. A pooled connection is a PgBouncer proxy, and a schema statement
+    sent through it could sit on a dead server-side connection: the deploy log
+    then showed ALTER TABLE products waiting five minutes and finally "SSL
+    connection has been closed unexpectedly" with no SQLSTATE and no session
+    holding a lock. Startup DDL is rare and short, so it uses the direct host.
+    """
+    resolved = resolve_database_url(url)
+    if not resolved.startswith("postgresql+psycopg2://"):
+        return resolved
+    scheme, _, rest = resolved.partition("://")
+    userinfo, at, hostpart = rest.rpartition("@")
+    host, slash, tail = hostpart.partition("/")
+    if "-pooler" not in host:
+        return resolved
+    return f"{scheme}://{userinfo}{at}{host.replace('-pooler', '')}{slash}{tail}"
+
+
+_schema_engine = None  # cached: one direct engine for the whole process
+
+
+def schema_engine():
+    """Engine for startup schema work: the direct host when the database URL
+    is pooled, otherwise the normal engine. Cached — the retry loop must not
+    open a new pool on every attempt."""
+    global _schema_engine
+    if _schema_engine is not None:
+        return _schema_engine
+    url = direct_database_url()
+    if url == DATABASE_URL:
+        _schema_engine = engine
+    else:
+        _schema_engine = create_engine(
+            url,
+            connect_args=POSTGRES_CONNECT_ARGS,
+            pool_size=2,
+            max_overflow=2,
+            **_POOL_KWARGS,
+        )
+    return _schema_engine
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()

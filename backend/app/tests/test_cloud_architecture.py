@@ -68,6 +68,28 @@ def test_database_url_env_parsing():
     assert u4.count("sslmode=") == 1
 
 
+def test_direct_url_strips_the_neon_pooler():
+    """Startup DDL uses the direct host: a pooled (PgBouncer) connection can
+    sit on a dead server-side connection, and the ALTER then waited five
+    minutes and died with "SSL connection has been closed unexpectedly" even
+    though no session held a lock."""
+    from app.models.base import direct_database_url
+
+    pooled = (
+        "postgresql://u:p@ep-x-pooler.c-7.us-east-2.aws.neon.tech/neondb"
+        "?sslmode=require"
+    )
+    assert direct_database_url(pooled) == (
+        "postgresql+psycopg2://u:p@ep-x.c-7.us-east-2.aws.neon.tech/neondb"
+        "?sslmode=require"
+    )
+    # A plain host is untouched (besides the usual normalisation).
+    assert direct_database_url("postgresql://u:p@db.example.com/hes") == (
+        "postgresql+psycopg2://u:p@db.example.com/hes?sslmode=require"
+    )
+    assert direct_database_url("sqlite:///./x.db") == "sqlite:///./x.db"
+
+
 def test_production_refuses_sqlite(monkeypatch):
     """The mandatory guard: Render sets HESABATAK_REQUIRE_POSTGRES=1 — booting
     on SQLite must fail hard instead of silently storing data on an ephemeral

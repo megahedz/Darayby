@@ -28,7 +28,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
-from app.models.base import engine as default_engine, IS_POSTGRES
+from app.models.base import schema_engine, IS_POSTGRES
 
 # table -> [(column, sql type, default literal or None for a nullable column)]
 NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
@@ -267,7 +267,8 @@ def ensure_schema_columns(bind: Engine | None = None, attempts: int = 3) -> list
     before giving up — each attempt is idempotent, so a partial first run
     (some columns added) is safe to resume.
     """
-    bind = bind or default_engine
+    # Startup DDL runs on the direct (non-pooler) host — see schema_engine().
+    bind = bind or schema_engine()
     last_exc: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:

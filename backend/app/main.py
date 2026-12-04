@@ -39,7 +39,9 @@ from app.models.operations import (
     FinancialYear, FixedAsset, BankAccount, CashTransaction, BankTransaction,
 )
 
-from app.models.base import Base, engine, SessionLocal, IS_POSTGRES, database_diagnostics
+from app.models.base import (
+    Base, engine, schema_engine, SessionLocal, IS_POSTGRES, database_diagnostics,
+)
 from app.models import Company, Customer, Supplier, Product, Account
 from app.models.company import User, CompanyUser
 from app.models.journal import JournalEntry, JournalEntryLine
@@ -158,8 +160,12 @@ def _startup_prepare_schema() -> None:
     the upgrade in the background a few seconds later.
     """
     from sqlalchemy import text
+    # DDL runs on the direct (non-pooler) host: a pooled connection can sit on
+    # a dead server-side connection and the ALTER then waits five minutes
+    # before "SSL connection has been closed unexpectedly", with no lock held.
+    ddl_engine = schema_engine()
     try:
-        with engine.begin() as conn:
+        with ddl_engine.begin() as conn:
             if IS_POSTGRES:
                 conn.execute(text("SET LOCAL lock_timeout = '5s'"))
                 conn.execute(text("SET LOCAL statement_timeout = '60s'"))
@@ -168,7 +174,7 @@ def _startup_prepare_schema() -> None:
             # running Postgres schema silently lags behind the models (no
             # alembic in this project).
             Base.metadata.create_all(bind=conn)
-        added = ensure_schema_columns(engine, attempts=2)
+        added = ensure_schema_columns(ddl_engine, attempts=2)
         if added:
             print(f"[startup] schema upgraded: {', '.join(added)}", flush=True)
         else:
@@ -183,10 +189,10 @@ def _startup_prepare_schema() -> None:
         # later deploy then waits for it until the compute suspends), and try
         # the idempotent pass once more before leaving it to the background.
         if IS_POSTGRES:
-            log_db_activity(engine)
-            if end_stale_transactions(engine):
+            log_db_activity(ddl_engine)
+            if end_stale_transactions(ddl_engine):
                 try:
-                    added = ensure_schema_columns(engine, attempts=2)
+                    added = ensure_schema_columns(ddl_engine, attempts=2)
                     print(
                         "[startup] schema upgraded after ending stale "
                         f"transactions: {', '.join(added) or 'nothing missing'}",
@@ -208,7 +214,7 @@ def _retry_schema_upgrade_in_background() -> None:
         for attempt in range(1, 121):
             time.sleep(5)
             try:
-                added = ensure_schema_columns(engine, attempts=1)
+                added = ensure_schema_columns(schema_engine(), attempts=1)
                 print(
                     f"[startup] background schema upgrade (attempt {attempt}) "
                     f"done: {', '.join(added) or 'nothing missing'}",
