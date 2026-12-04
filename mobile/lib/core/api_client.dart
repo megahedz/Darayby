@@ -864,7 +864,7 @@ class ApiClient {
     final path = employeeId == null
         ? '/companies/$companyId/employees'
         : '/companies/$companyId/employees/$employeeId';
-    return _postJson(employeeId == null ? 'POST' : 'PUT', path, body);
+    return _requestJson(employeeId == null ? 'POST' : 'PUT', path, body);
   }
 
   Future<Map<String, dynamic>> getPayrollSettings(int companyId, int year) async {
@@ -874,7 +874,7 @@ class ApiClient {
 
   Future<Map<String, dynamic>> savePayrollSettings(
       int companyId, int year, Map<String, dynamic> body) async {
-    return _postJson('PUT', '/companies/$companyId/payroll/settings/$year', body);
+    return _requestJson('PUT', '/companies/$companyId/payroll/settings/$year', body);
   }
 
   Future<List<dynamic>> getPayrollRuns(int companyId) async {
@@ -897,7 +897,7 @@ class ApiClient {
     required int lineId,
     required Map<String, dynamic> body,
   }) async {
-    return _postJson(
+    return _requestJson(
         'PUT', '/companies/$companyId/payroll/runs/$runId/lines/$lineId', body);
   }
 
@@ -916,7 +916,7 @@ class ApiClient {
 
   /// POST/PUT with a JSON body (the payroll and employee endpoints take
   /// structured payloads, unlike the query-param write endpoints above).
-  Future<Map<String, dynamic>> _postJson(
+  Future<Map<String, dynamic>> _requestJson(
       String method, String path, Map<String, dynamic> body) async {
     final res = await _send(() async {
       final req = http.Request(method, Uri.parse('$baseUrl$path'));
