@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../core/session.dart';
-import '../../core/support.dart';
 import '../../core/sync_manager.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -78,6 +77,8 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _current = section);
   }
 
+  
+
   @override
   void initState() {
     super.initState();
@@ -141,25 +142,10 @@ class _HomeShellState extends State<HomeShell> {
             ),
           Expanded(
             child: wide
-                ? Stack(
-                    children: [
-                      content,
-                      const Positioned(left: 16, bottom: 16, child: _WhatsAppFab()),
-                    ],
-                  )
+                ? content
                 : Column(
                     children: [
-                      Expanded(
-                        child: Stack(
-                          children: [
-                            content,
-                            // زر واتساب عائم يسار أسفل، مرفوع فوق الشريط
-                            // السفلي وبعيد عن زر + الوسط (البند 8).
-                            const Positioned(
-                                left: 16, bottom: 12, child: _WhatsAppFab()),
-                          ],
-                        ),
-                      ),
+                      Expanded(child: content),
                       _BottomBar(
                         current: _current,
                         onSelect: _go,
@@ -416,55 +402,6 @@ class _NewOperationButtonState extends State<_NewOperationButton>
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// زر واتساب العائم (البند 8): دايرة 56px خضراء بتاعة واتساب، على يسار
-/// الشاشة فوق الشريط السفلي، وبيفتح محادثة برسالة عربية جاهزة.
-class _WhatsAppFab extends StatelessWidget {
-  const _WhatsAppFab();
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'تواصل معنا على واتساب',
-      child: Semantics(
-        button: true,
-        label: 'تواصل معنا على واتساب',
-        child: Material(
-          color: const Color(0xFF25D366),
-          shape: const CircleBorder(),
-          elevation: 4,
-          shadowColor: const Color(0x5525D366),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () async {
-              final ok = await openWhatsAppSupport(
-                  message: 'أهلاً، محتاج مساعدة في برنامج ضرايبي');
-              if (!ok && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                        'تعذر فتح واتساب — اكتب الرقم: $supportPhoneDisplay'),
-                  ),
-                );
-              }
-            },
-            child: const SizedBox(
-              width: 56,
-              height: 56,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 34),
-                  Icon(Icons.phone_rounded, color: Color(0xFF25D366), size: 16),
-                ],
-              ),
-            ),
           ),
         ),
       ),

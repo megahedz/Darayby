@@ -310,7 +310,7 @@ _http_counter = [0]
 def _setup_company_with_one_sale() -> tuple[str, int]:
     """Register → create company → capital + one sale, all over HTTP."""
     _http_counter[0] += 1
-    phone = f"0110{_http_counter[0]:08d}"
+    phone = f"011{_http_counter[0]:08d}"
     res = http_client.post("/auth/register",
                            params={"full_name": "مستخدم SIX", "phone": phone,
                                    "email": f"{phone}@example.com", "password": "secret123"})
@@ -397,7 +397,7 @@ def test_http_new_endpoints_require_membership():
     # رقم عشوائي: قاعدة الاختبار SQLite مشتركة بين التشغيلات، والأرقام الثابتة
     # تصطدم بمستخدمين من تشغيل سابق (كان هذا يُفشل الاختبار عشوائيًا).
     import random
-    other_phone = f"0122{random.randint(0, 99999999):08d}"
+    other_phone = f"012{random.randint(0, 99999999):08d}"
     other = http_client.post("/auth/register",
                              params={"full_name": "غريب", "phone": other_phone,
                                      "email": f"{other_phone}@example.com", "password": "secret123"})

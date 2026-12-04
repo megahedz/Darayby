@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Numeric, Date
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Numeric, Date, DateTime
+from datetime import datetime
 from sqlalchemy.orm import relationship
 from .base import Base, TimestampMixin
 
@@ -12,7 +13,26 @@ class User(Base, TimestampMixin):
     email = Column(String(150), unique=True, nullable=True)
     password_hash = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    email_verified = Column(Boolean, default=False, nullable=False)
+    phone_verified = Column(Boolean, default=False, nullable=False)
+    # Email verification code (6 digits), expiry (15 min), and attempt counter
+    verification_code = Column(String(6), nullable=True)
+    verification_code_expires = Column(DateTime, nullable=True)
+    verification_attempts = Column(Integer, default=0, nullable=False)
 
+class SupportMessage(Base, TimestampMixin):
+    __tablename__ = "support_messages"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+    topic = Column(String(50), nullable=False)  # inquiry, problem, suggestion, service_training, other
+    message = Column(String, nullable=False)
+    reply_channel = Column(String(20), nullable=False, default="new")  # new, replied, closed
+    reply_contact = Column(String, nullable=True)  # user's email or phone
+    status = Column(String(20), nullable=False, default="new")  # new, replied, closed
+    app_version = Column(String(50), nullable=True)
+    platform = Column(String(50), nullable=True)
 
 class Company(Base, TimestampMixin):
     __tablename__ = "companies"
@@ -22,6 +42,7 @@ class Company(Base, TimestampMixin):
     business_type = Column(String(100), nullable=True)  # ورشة / محل / مقاولات ...
     currency = Column(String(10), nullable=False, default="EGP")
     fiscal_year_start_month = Column(Integer, nullable=False, default=1)  # 1..12
+    vat_registered = Column(Boolean, default=True, nullable=False)  # الشركات المسجلة تضمن عمل الضريبة normally; الغير مسجلة تخفي الضريبة entirely
     vat_enabled = Column(Boolean, default=False, nullable=False)
     vat_rate = Column(Numeric(5, 2), nullable=False, default=0)  # e.g. 14.00 for Egypt's standard VAT
     inventory_enabled = Column(Boolean, default=False, nullable=False)

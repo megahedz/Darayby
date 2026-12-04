@@ -78,6 +78,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   String? _bankKind;
   String _bankRef = '';
   double _vatRate = 0;
+  bool _vatRegistered = true;
   // «تطبيق ضريبة القيمة المضافة؟» (البند 1) — الافتراضي من إعدادات الشركة.
   // لما تتقفل: الضريبة = صفر، مفيش سطر VAT_INPUT، والفاتورة مش هتدخل
   // إقرار مشتريات ض.ق.م.
@@ -129,12 +130,13 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     setState(() {
       if (products != null) _products = products;
       if (settings != null) {
-        _vatRate = settings['vat_enabled'] == true
+        _vatRegistered = settings['vat_registered'] == true;
+        _vatRate = settings['vat_enabled'] == true && settings['vat_registered'] == true
             ? double.parse(settings['vat_rate'] as String)
             : 0.0;
         _withholdingEnabled = settings['withholding_enabled'] == true;
-        // الافتراضي «مطبَّقة» لما الشركة مفعّلة ض.ق.م، وإلا مطفأة.
-        _applyVat = settings['vat_enabled'] == true;
+        // VAT behavior driven by company setting only (vat_registered).
+        _applyVat = settings['vat_registered'] == true && settings['vat_enabled'] == true;
       }
     });
   }
@@ -381,16 +383,21 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         }
       }
     }
-    // ممنوع تكرار نفس الصنف في الفاتورة.
-    final seen = <String>{};
+    // السماح ببنود مكررة — لو نفس الصنف ظهر مرتين، ندمج الكميات تلقائيًا.
+    final mergedItems = <_Item>[];
+    final seenIds = <int>{};
     for (final i in _items) {
       if (i.lineTotal <= 0) continue;
-      if (i.productId == null && i.name.trim().isEmpty) continue;
-      final key = i.productId != null ? 'id:${i.productId}' : 'new:${_norm(i.name)}';
-      if (!seen.add(key)) {
-        _toast('الصنف «${i.name}» مكرر في الفاتورة — اجمع الكمية في بند واحد');
-        return;
+      if (i.productId != null && seenIds.contains(i.productId!)) {
+        // الصنف دا موجود تاني — نزود كميته للبند الأول.
+        final existing = mergedItems.where((item) => item.productId == i.productId).first;
+        existing.quantity = existing.quantity + i.quantity;
+        existing.descController.text = '${existing.description} + ${i.description}';
+        continue;
       }
+      if (i.productId == null && i.name.trim().isEmpty) continue;
+      mergedItems.add(i);
+      if (i.productId != null) seenIds.add(i.productId!);
     }
     setState(() => _saving = true);
     try {
@@ -398,7 +405,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       // مرة واحدة قبل ترحيل الفاتورة — مورد «بدون فاتورة» بدون أصناف.
       if (!_isNoInvoiceSupplier) {
         final created =
-            _items.where((i) => i.lineTotal > 0 && i.productId == null && i.name.trim().isNotEmpty).toList();
+            mergedItems.where((i) => i.lineTotal > 0 && i.productId == null && i.name.trim().isNotEmpty).toList();
         for (final i in created) {
           final res = await _api.createProduct(
             AppConfig.companyId,
@@ -434,7 +441,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       }
       // بنود بأصناف محددة → مبلغ الفاتورة = مجموع البنود، والمخزون يستلم
       // تلقائيًا (سعر الشراء/الكمية). بدون بنود → شراء مباشر للمصروف/المخزون.
-      final items = _items
+      final items = mergedItems
           .where((i) =>
               i.lineTotal > 0 &&
               (i.productId != null ||
@@ -474,7 +481,6 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         statementType: _statementType,
         whtNatureCode: _whtNatureCode,
         whtDeductionTypeCode: _whtDeductionTypeCode,
-        applyVat: _applyVat,
       );
       final num = res['invoice_number'];
       final invoiceId = res['invoice_id'] as int?;
@@ -878,7 +884,8 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'اكتب اسم الصنف: لو موجود في الأصناف بيتطابق تلقائيًا وبيتاخد من غير تكرار، '
-                  'ولو جديد بيتضاف للأصناف عند الحفظ. تكرار نفس الصنف في الفاتورة مرفوض.',
+                  'ولو جديد بيتضاف للأصناف عند الحفظ. '
+                  'لو ظهرت نفس الصنف مرتين في الفاتورة، يتم دمج الكميات تلقائيًا.',
                   style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                 ),
               ],
@@ -892,18 +899,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               children: [
                 SummaryRow(label: 'الإجمالي الفرعي', value: AppFmt.money(_subtotal)),
                 SummaryRow(label: 'خصم البنود', value: AppFmt.money(_items.fold<double>(0, (s, i) => s + i.discount))),
-                if (!_isNoInvoiceSupplier) ...[
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _applyVat,
-                    onChanged: (v) => setState(() => _applyVat = v),
-                    title: const Text('تطبيق ضريبة القيمة المضافة',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text(
-                      'مطفأة: الفاتورة تتسجل بدون ضريبة ومش هتدخل إقرار المشتريات',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                    ),
-                  ),
+                if (!_isNoInvoiceSupplier && _vatRegistered) ...[
                   SummaryRow(label: 'ضريبة القيمة المضافة (${AppFmt.num(_vatRate)}%)', value: AppFmt.money(_vat)),
                 ],
                 if (_withholdingEnabled)

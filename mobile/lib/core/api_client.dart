@@ -220,6 +220,7 @@ class ApiClient {
     int companyId, {
     String? name,
     String? businessType,
+    bool? vatRegistered,
     bool? vatEnabled,
     double? vatRate,
     bool? inventoryEnabled,
@@ -236,6 +237,7 @@ class ApiClient {
     return _post('/companies/$companyId/settings', {
       if (name != null && name.trim().isNotEmpty) 'name': name,
       if (businessType != null) 'business_type': businessType,
+      if (vatRegistered != null) 'vat_registered': vatRegistered.toString(),
       if (vatEnabled != null) 'vat_enabled': vatEnabled.toString(),
       if (vatRate != null) 'vat_rate': vatRate.toString(),
       if (inventoryEnabled != null) 'inventory_enabled': inventoryEnabled.toString(),
@@ -410,9 +412,6 @@ class ApiClient {
     int? whtDeductionTypeCode,
     /// رقم الشيك/التحويل عند الدفع بالبنك — يُحفظ على الفاتورة كمرجع.
     String? reference,
-    /// «تطبيق ض.ق.م؟» — عند الإطفاء: لا ضريبة، ولا سطر VAT_INPUT،
-    /// والفاتورة تُستبعد من إقرار مشتريات ض.ق.م (البند 1).
-    bool applyVat = true,
   }) {
     return _post('/companies/$companyId/operations/purchase', {
       'amount': amount.toString(),
@@ -434,7 +433,6 @@ class ApiClient {
         'wht_deduction_type_code': whtDeductionTypeCode.toString(),
       if (reference != null && reference.trim().isNotEmpty)
         'reference': reference.trim(),
-      'apply_vat': applyVat.toString(),
     }, useQueryParams: true);
   }
 
@@ -1037,6 +1035,29 @@ class ApiClient {
       }
     }
     throw ApiNetworkException(lastError);
+  }
+
+  /// إرسال رسالة دعم/تواصل معنا.
+  Future<Map<String, dynamic>> createSupportMessage({
+    required int companyId,
+    required String topic,
+    required String message,
+    required String replyChannel,
+    String? replyContact,
+    String? appVersion,
+    String? platform,
+  }) {
+    return _post('/companies/$companyId/support/messages', {
+      'topic': topic,
+      'message': message,
+      'reply_channel': replyChannel,
+      if (replyContact != null && replyContact.trim().isNotEmpty)
+        'reply_contact': replyContact.trim(),
+      if (appVersion != null && appVersion.trim().isNotEmpty)
+        'app_version': appVersion.trim(),
+      if (platform != null && platform.trim().isNotEmpty)
+        'platform': platform.trim(),
+    }, useQueryParams: true);
   }
 
   void _checkOk(http.Response res) {

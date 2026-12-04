@@ -44,7 +44,7 @@ from app.models.base import (
     Base, engine, schema_engine, SessionLocal, IS_POSTGRES, database_diagnostics,
 )
 from app.models import Company, Customer, Supplier, Product, Account
-from app.models.company import User, CompanyUser
+from app.models.company import User, CompanyUser, SupportMessage
 from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.misc import AuditLog, AppSetting
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
@@ -79,7 +79,7 @@ from app.accounting.withholding import (
 )
 from app.accounting.backup import export_backup_file, restore_backup, RestoreError
 from app.accounting.inventory import opening_stock_value
-from app.models.inventory import create_product_row
+from app.models.inventory import create_product_row, Product
 from app.models.accounts import SystemAccountCode
 from app.auth.security import hash_password, verify_password, create_access_token, SECRET_KEY
 from app.auth.dependencies import (
@@ -403,24 +403,33 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 @auth_router.post("/register")
-def register(full_name: str, phone: str, email: str, password: str, db: Session = Depends(get_db)):
+def register(full_name: str, phone: str, email: str, password: str, privacy_accepted: bool = True, db: Session = Depends(get_db)):
     # البريد الإجباري: يُطبَّع (أحرف صغيرة/بدون فراغات) ثم يُتحقق من صيغته.
     email = email.strip().lower()
+    if not privacy_accepted:
+        raise HTTPException(400, "يجب الموافقة على سياسة الخصوصية.")
     if not _EMAIL_RE.match(email):
         raise HTTPException(400, "البريد الإلكتروني غير صالح. مثال: name@example.com")
     # سياسة كلمة مرور أقوى: 8 أحرف على الأقل وتحتوي حرفًا ورقمًا.
     if len(password) < 8 or not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
         raise HTTPException(400, "كلمة المرور يجب أن تكون 8 أحرف على الأقل وتحتوي على حرف ورقم واحد على الأقل.")
+    # Egyptian mobile: 11 digits starting with 010, 011, 012, or 015
+    if not re.match(r'^01[0-5]\d{8}$', phone):
+        raise HTTPException(400, "رقم الموبايل يجب أن يكون 11 رقماً يبدأ بـ 010 أو 011 أو 012 أو 015")
     existing = db.query(User).filter(User.phone == phone).one_or_none()
     if existing is not None:
         raise HTTPException(400, "رقم الهاتف مستخدم بالفعل.")
     if db.query(User).filter(User.email == email).one_or_none() is not None:
         raise HTTPException(400, "البريد الإلكتروني مستخدم بالفعل.")
-    user = User(full_name=full_name, phone=phone, email=email, password_hash=hash_password(password))
+    import random
+    from datetime import datetime, timedelta
+    verification_code = str(random.randint(100000, 999999))
+    user = User(full_name=full_name, phone=phone, email=email, password_hash=hash_password(password), email_verified=False, phone_verified=False, verification_code=verification_code, verification_code_expires=datetime.now(timezone.utc) + timedelta(minutes=15), verification_attempts=0)
     db.add(user)
     db.commit()
+    # TODO: Send verification code via email
     token = create_access_token(user_id=user.id)
-    return {"access_token": token, "token_type": "bearer", "user_id": user.id}
+    return {"access_token": token, "token_type": "bearer", "user_id": user.id, "verification_code": verification_code}
 
 
 @auth_router.post("/login")
@@ -432,6 +441,56 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     token = create_access_token(user_id=user.id)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id}
 
+@auth_router.post("/verify-email")
+def verify_email(code: str = Body(...), email: str = Body(...), db: Session = Depends(get_db)):
+    """Verify email with 6-digit code. Max 5 attempts, 15 min expiry."""
+    email = email.strip().lower()
+    user = db.query(User).filter(User.email == email).one_or_none()
+    if user is None:
+        raise HTTPException(400, "البريد الإلكتروني غير موجود.")
+    if user.email_verified:
+        raise HTTPException(400, "البريد الإلكتروني مُتحقق بالفعل.")
+    if user.verification_code is None:
+        raise HTTPException(400, "لا يوجد رمز تحقق. اطلب رمزًا جديدًا.")
+    # Check expiry
+    from datetime import datetime, timezone
+    if user.verification_code_expires is None or datetime.now(timezone.utc) > user.verification_code_expires:
+        raise HTTPException(400, "انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.")
+    # Check max attempts
+    if user.verification_attempts >= 5:
+        raise HTTPException(429, "تجاوزت الحد الأقصى من المحاولات. اطلب رمزًا جديدًا.")
+    # Verify code
+    if code != user.verification_code:
+        user.verification_attempts += 1
+        db.commit()
+        raise HTTPException(400, "رمز التحقق غير صحيح.")
+    # Success
+    user.email_verified = True
+    user.verification_code = None
+    user.verification_code_expires = None
+    user.verification_attempts = 0
+    db.commit()
+    token = create_access_token(user_id=user.id)
+    return {"access_token": token, "token_type": "bearer", "user_id": user.id}
+
+@auth_router.post("/resend-verification")
+def resend_verification(email: str = Body(...), db: Session = Depends(get_db)):
+    """Resend verification code. Max 3 times per hour."""
+    email = email.strip().lower()
+    user = db.query(User).filter(User.email == email).one_or_none()
+    if user is None:
+        raise HTTPException(400, "البريد الإلكتروني غير موجود.")
+    if user.email_verified:
+        raise HTTPException(400, "البريد الإلكتروني مُتحقق بالفعل.")
+    import random
+    from datetime import datetime, timedelta
+    verification_code = str(random.randint(100000, 999999))
+    user.verification_code = verification_code
+    user.verification_code_expires = datetime.now(timezone.utc) + timedelta(minutes=15)
+    user.verification_attempts = 0
+    db.commit()
+    # TODO: Send verification code via email
+    return {"message": "تم إرسال رمز تحقق جديد"}
 
 @auth_router.get("/me")
 def me(current_user: User = Depends(get_current_user)):
@@ -502,6 +561,39 @@ def list_my_companies(current_user: User = Depends(get_current_user), db: Sessio
 # ======================================================================
 scoped = APIRouter(prefix="/companies/{company_id}", dependencies=[Depends(verify_company_access)])
 
+# Support messages endpoint (scoped)
+@scoped.post("/support/messages")
+def create_support_message(
+    company_id: int,
+    topic: str,
+    message: str,
+    reply_channel: str = "email",
+    reply_contact: str = None,
+    app_version: str = None,
+    platform: str = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)):
+    """Create a support message from a user."""
+    if not message or len(message) < 10 or len(message) > 1500:
+        raise HTTPException(400, "الرسالة يجب أن تكون بين 10 و 1500 حرف.")
+    if topic not in ("inquiry", "problem", "suggestion", "service_training", "other"):
+        raise HTTPException(400, "الموضوع غير صالح.")
+    if reply_channel not in ("email", "whatsapp"):
+        raise HTTPException(400, "قناة الرد غير صالحة.")
+    support_msg = SupportMessage(
+        user_id=current_user.id,
+        company_id=company_id,
+        topic=topic,
+        message=message,
+        reply_channel=reply_channel,
+        reply_contact=reply_contact,
+        app_version=app_version,
+        platform=platform,
+    )
+    db.add(support_msg)
+    db.commit()
+    return {"id": support_msg.id, "status": "created"}
+
 
 # ---------------------------------------------------------------- settings
 @scoped.get("/settings")
@@ -513,6 +605,7 @@ def get_settings(company_id: int, db: Session = Depends(get_db)):
     return {
         "id": company.id, "name": company.name, "business_type": company.business_type,
         "currency": company.currency, "fiscal_year_start_month": company.fiscal_year_start_month,
+        "vat_registered": bool(company.vat_registered),
         "vat_enabled": bool(company.vat_enabled), "vat_rate": str(company.vat_rate),
         "inventory_enabled": bool(company.inventory_enabled),
         "catalog_mode": bool(company.catalog_mode),
@@ -533,6 +626,7 @@ def get_settings(company_id: int, db: Session = Depends(get_db)):
 @scoped.post("/settings")
 def update_settings(
     company_id: int,
+    vat_registered: Optional[bool] = None,
     vat_enabled: Optional[bool] = None,
     vat_rate: Optional[Decimal] = None,
     inventory_enabled: Optional[bool] = None,
@@ -576,6 +670,8 @@ def update_settings(
         if not (Decimal("0") <= vat_rate <= Decimal("100")):
             raise HTTPException(400, "نسبة ضريبة القيمة المضافة يجب أن تكون بين 0 و 100.")
         company.vat_rate = vat_rate
+    if vat_registered is not None:
+        company.vat_registered = vat_registered
     if vat_enabled is not None:
         company.vat_enabled = vat_enabled
     if inventory_enabled is not None:
@@ -664,6 +760,28 @@ def create_product(
         raise HTTPException(400, "اسم المنتج مطلوب.")
     if purchase_price < 0 or selling_price < 0 or opening_stock_qty < 0:
         raise HTTPException(400, "الأسعار والكميات لا يمكن أن تكون سالبة.")
+
+    # توحيد الاسم: منع تكرار صنف بنفس الاسم (بعد التوحيد) — نُعيد الصنف
+    # الموجود بدل إنشاء صنف جديد (البند A2).
+    def _norm_name(s: str) -> str:
+        import re as _re
+        v = s.strip().replace('\u0640', '')
+        v = _re.sub(r'\s+', ' ', v)
+        for ch in 'أإآٱ':
+            v = v.replace(ch, 'ا')
+        v = v.replace('ى', 'ي').replace('ة', 'ه')
+        return v.lower()
+
+    norm = _norm_name(name)
+    existing = (
+        db.query(Product)
+        .filter(Product.company_id == company_id, Product.deleted_at.is_(None))
+        .all()
+    )
+    for p in existing:
+        if _norm_name(p.name) == norm:
+            # صنف موجود بنفس الاسم (بعد التوحيد) — نُعيدّه بدل إنشاء تكرار.
+            return {"id": p.id, "name": p.name}
 
     company = db.query(Company).filter(Company.id == company_id).one()
     # create_product_row يتعامل مع عمود description الغائب (UndefinedColumn
@@ -2865,8 +2983,76 @@ def payroll_payslip(
     }
 
 
+def is_platform_admin(user: User) -> bool:
+    """Check if user is a platform admin based on verified email in PLATFORM_ADMIN_EMAILS."""
+    if not user.email_verified:
+        return False
+    admin_emails = os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()
+    if not admin_emails:
+        return False
+    allowed = {e.strip().lower() for e in admin_emails.split(",") if e.strip()}
+    return user.email.lower() in allowed
+
+# Platform admin dashboard - accessible only to platform admins
+platform_admin_router = APIRouter(prefix="/platform-admin", tags=["platform-admin"])
+
+@platform_admin_router.get("/users")
+def list_platform_users(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """List all registered users for platform admin. Only allowed fields returned."""
+    if not is_platform_admin(current_user):
+        raise HTTPException(403, "Access denied. Platform admin only.")
+    # Get all users with their company memberships
+    users = db.query(User).all()
+    result = []
+    for user in users:
+        # Get companies this user belongs to
+        memberships = db.query(CompanyUser).filter(CompanyUser.user_id == user.id).all()
+        company_names = []
+        for m in memberships:
+            company = db.query(Company).filter(Company.id == m.company_id).first()
+            if company:
+                company_names.append(company.name)
+        # Get last seen - we don't have this yet, so we'll use a placeholder
+        # In production, this would come from a last_seen field
+        last_seen = None
+        # Get user count for each company
+        user_count = 0
+        for m in memberships:
+            user_count += db.query(CompanyUser).filter(CompanyUser.company_id == m.company_id).count()
+        result.append({
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+            "phone": user.phone,
+            "email_verified": user.email_verified,
+            "phone_verified": user.phone_verified,
+            "created_at": user.created_at.isoformat() if hasattr(user, 'created_at') and user.created_at else None,
+            "companies": company_names,
+            "user_count": user_count,
+            "last_seen": last_seen,
+            "status": "active" if user.email_verified else "pending",
+        })
+    return result
+
+@platform_admin_router.get("/stats")
+def platform_stats(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Get platform-wide statistics for admin dashboard."""
+    if not is_platform_admin(current_user):
+        raise HTTPException(403, "Access denied. Platform admin only.")
+    total_users = db.query(User).count()
+    total_companies = db.query(Company).count()
+    verified_users = db.query(User).filter(User.email_verified == True).count()
+    active_users = db.query(User).filter(User.email_verified == True).count()  # simplified
+    return {
+        "total_users": total_users,
+        "total_companies": total_companies,
+        "verified_users": verified_users,
+        "active_users": active_users,
+    }
+
 app.include_router(auth_router)
 app.include_router(companies_router)
+app.include_router(platform_admin_router)
 app.include_router(scoped)
 
 

@@ -129,7 +129,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     setState(() {
       if (products != null) _products = products;
       if (settings != null) {
-        _vatRate = settings['vat_enabled'] == true
+        _vatRate = settings['vat_enabled'] == true && settings['vat_registered'] == true
             ? double.parse(settings['vat_rate'] as String)
             : 0.0;
         _withholdingEnabled = settings['withholding_enabled'] == true;
@@ -379,22 +379,26 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         }
       }
     }
-    // ممنوع تكرار نفس الصنف في الفاتورة.
-    final seen = <String>{};
+    // السماح ببنود مكررة — لو نفس الصنف ظهر مرتين، ندمج الكميات تلقائيًا.
+    final mergedItems = <_InvoiceItem>[];
+    final seenIds = <int>{};
     for (final i in _items) {
       if (i.lineTotal <= 0) continue;
-      if (i.productId == null && i.name.trim().isEmpty) continue;
-      final key = i.productId != null ? 'id:${i.productId}' : 'new:${_norm(i.name)}';
-      if (!seen.add(key)) {
-        _toast('الصنف «${i.name}» مكرر في الفاتورة — اجمع الكمية في بند واحد');
-        return;
+      if (i.productId != null && seenIds.contains(i.productId!)) {
+        final existing = mergedItems.where((item) => item.productId == i.productId).first;
+        existing.quantity = existing.quantity + i.quantity;
+        existing.description = '${existing.description} + ${i.description}';
+        continue;
       }
+      if (i.productId == null && i.name.trim().isEmpty) continue;
+      mergedItems.add(i);
+      if (i.productId != null) seenIds.add(i.productId!);
     }
     setState(() => _saving = true);
     try {
       // الأصناف الجديدة (المكتوبة يدويًا وغير الموجودة) تُضاف لدليل الأصناف
       // مرة واحدة قبل ترحيل الفاتورة.
-      final created = _items
+      final created = mergedItems
           .where((i) => i.lineTotal > 0 && i.productId == null && i.name.trim().isNotEmpty)
           .toList();
       for (final i in created) {
@@ -428,7 +432,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         ];
       }
       if (created.isNotEmpty && mounted) setState(() {});
-      final items = _items
+      final items = mergedItems
           .where((i) =>
               i.lineTotal > 0 &&
               (i.productId != null ||

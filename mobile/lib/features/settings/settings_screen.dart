@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
-import '../../core/support.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../dashboard/dashboard_screen.dart' show showBackupSheet;
@@ -26,6 +25,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _vatRate = TextEditingController();
   final _taxCard = TextEditingController();
   bool _vatEnabled = false;
+  bool _vatRegistered = false; // whether the company is VAT-registered
   bool _inventoryEnabled = false;
   bool _withholdingEnabled = false;
   // البند 4: دورية ض.ق.م + تعديلات 2025 + نموذج 8 تيسيرات + نظام الدفعات.
@@ -88,6 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _name.text = s['name'] as String? ?? '';
         _businessType.text = s['business_type'] as String? ?? '';
         _vatEnabled = s['vat_enabled'] == true;
+        _vatRegistered = s['vat_registered'] == true;
         _vatRate.text = s['vat_rate'] as String? ?? '14';
         _inventoryEnabled = s['inventory_enabled'] == true;
         _withholdingEnabled = s['withholding_enabled'] == true;
@@ -134,6 +135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         AppConfig.companyId,
         name: _name.text,
         businessType: _businessType.text.trim().isEmpty ? null : _businessType.text.trim(),
+        vatRegistered: _vatRegistered,
         vatEnabled: _vatEnabled,
         vatRate: rate,
         inventoryEnabled: _inventoryEnabled,
@@ -161,21 +163,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .showSnackBar(const SnackBar(content: Text('تعذر حفظ الإعدادات. حاول مرة أخرى.')));
     } finally {
       if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  /// فتح محادثة واتساب الدعم — ولو الجهاز ما قدرش يفتحها نعرض الرقم نفسه
-  /// بدل ما الفتحة تفشل بصمت.
-  Future<void> _openWhatsApp() async {
-    final version = AppConfig.appVersion;
-    final ok = await openWhatsAppSupport(
-      message: 'السلام عليكم، محتاج مساعدة في تطبيق ضرايبي'
-          '${version.isEmpty ? '' : ' (إصدار $version)'}.',
-    );
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر فتح واتساب — اكتب الرقم: $supportPhoneDisplay')),
-      );
     }
   }
 
@@ -290,16 +277,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ],
                             const SizedBox(height: 14),
-                            SwitchListTile(
-                              value: _vatEnabled,
-                              onChanged: _canManageSettings ? (v) => setState(() => _vatEnabled = v) : null,
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('تفعيل ضريبة القيمة المضافة',
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                              subtitle: const Text('تُحسب تلقائيًا على الفواتير',
-                                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                            ),
-                            if (_vatEnabled) ...[
+                            if (!_vatRegistered)
+                              SwitchListTile(
+                                value: false,
+                                onChanged: null,
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('الشركة غير مسجلة في القيمة المضافة',
+                                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.danger)),
+                                subtitle: const Text(' تُخفي التطبيق حقول الضريبة وتظهر رسالة في شاشة الضرائب',
+                                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              )
+                            else
+                              SwitchListTile(
+                                value: _vatEnabled,
+                                onChanged: _canManageSettings ? (v) => setState(() => _vatEnabled = v) : null,
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('تفعيل ضريبة القيمة المضافة',
+                                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                                subtitle: const Text('تُحسب تلقائيًا على الفواتير',
+                                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              ),
+                            if (_vatEnabled && _vatRegistered) ...[
                               TextField(
                                 controller: _vatRate,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -422,6 +420,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               const SizedBox(height: 4),
                               const Text('بداية السنة المالية',
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                            if (!_vatRegistered)
+                              const Text('(الشركة غير مسجلة في الضريبة — لن تُحسب الضرائب على الفواتير)',
+                                  style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
                             const SizedBox(height: 6),
                             DropdownButtonFormField<int>(
                               value: _fiscalStart,
@@ -486,46 +487,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               onPressed: () => showBackupSheet(context),
                               icon: const Icon(Icons.backup_outlined, size: 20),
                               label: const Text('إدارة النسخة الاحتياطية'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // ===== الدعم على واتساب =====
-                      SectionCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Row(
-                              children: [
-                                IconTile(
-                                  icon: Icons.support_agent_rounded,
-                                  background: AppColors.greenTint,
-                                  color: AppColors.greenDark,
-                                  size: 40,
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text('الدعم والمساعدة',
-                                      style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.navy)),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'لو واجهت مشكلة أو عندك اقتراح، كلّمنا على واتساب — '
-                              '$supportPhoneDisplay',
-                              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                            ),
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              onPressed: _openWhatsApp,
-                              icon: const Icon(Icons.chat_rounded, size: 20),
-                              label: const Text('تواصل معنا على واتساب'),
                             ),
                           ],
                         ),
