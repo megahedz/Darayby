@@ -153,16 +153,22 @@ def schema_engine():
     if _schema_engine is not None:
         return _schema_engine
     url = direct_database_url()
-    if url == DATABASE_URL:
-        _schema_engine = engine
-    else:
-        _schema_engine = create_engine(
-            url,
-            connect_args=POSTGRES_CONNECT_ARGS,
-            pool_size=2,
-            max_overflow=2,
-            **_POOL_KWARGS,
-        )
+    if url == DATABASE_URL and not url.startswith("postgresql"):
+        _schema_engine = engine  # SQLite: nothing to work around
+        return _schema_engine
+    from sqlalchemy.pool import NullPool
+    # No pooling and no pre-ping for schema work: every statement runs on a
+    # brand-new TCP+TLS connection. A reused connection that died silently
+    # (half-open after the server or a NAT dropped it) accepts the write on
+    # this side and then waits for a reply that never comes — exactly the
+    # five minutes of silence and "SSL connection has been closed" seen on
+    # every deploy, while no session held a lock and statement_timeout never
+    # fired.
+    _schema_engine = create_engine(
+        url,
+        connect_args=POSTGRES_CONNECT_ARGS,
+        poolclass=NullPool,
+    )
     return _schema_engine
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
