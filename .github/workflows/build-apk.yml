@@ -8,7 +8,7 @@ on:
       api_base_url:
         description: "Backend URL the app should call (e.g. your Render URL)"
         required: true
-        default: "https://hesabatak-backend-srps.onrender.com"
+        default: "https://darayby.onrender.com"
   push:
     branches: [main]
 
@@ -89,7 +89,7 @@ jobs:
         working-directory: mobile
         run: >
           flutter build apk --release
-          --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://hesabatak-backend-srps.onrender.com' }}
+          --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://darayby.onrender.com' }}
 
       # اسم الملف النهائي يحمل اسم البرنامج ورقم الإصدار، مثل:
       # darayby-0.7.4.apk — مباشرة من pubspec.yaml (version: 0.7.4+11)
@@ -158,7 +158,7 @@ jobs:
           if [ -f web/CNAME ]; then BASE=/; else BASE=/hesabatak/; fi
           echo "base-href: $BASE"
           flutter build web --release --base-href "$BASE" \
-            --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://hesabatak-backend-srps.onrender.com' }}
+            --dart-define=API_BASE_URL=${{ github.event.inputs.api_base_url || 'https://darayby.onrender.com' }}
 
       - name: Upload web build artifact (for manual hosting)
         uses: actions/upload-artifact@v4

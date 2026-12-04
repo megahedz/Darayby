@@ -74,7 +74,7 @@ flutter build web --release --base-href / \
 
 ### الرابط الشغال دلوقتي (بدون أي إعداد)
 
-**https://hesabatak-backend-srps.onrender.com**
+**https://darayby.onrender.com**
 
 نفس خدمة Render اللي شغالة أصلًا بتقدّم الواجهة والـ API من نفس النطاق:
 نسخة الويب المبنية (`flutter build web --release --base-href /`) متضمنة في

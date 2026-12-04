@@ -16,7 +16,7 @@ on:
       url:
         description: "Backend health URL"
         required: false
-        default: "https://hesabatak-backend-srps.onrender.com/health"
+        default: "https://darayby.onrender.com/health"
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: Ping backend health endpoint
         env:
-          URL: ${{ github.event.inputs.url || 'https://hesabatak-backend-srps.onrender.com/health' }}
+          URL: ${{ github.event.inputs.url || 'https://darayby.onrender.com/health' }}
         run: |
           set -e
           echo "Pinging $URL"
