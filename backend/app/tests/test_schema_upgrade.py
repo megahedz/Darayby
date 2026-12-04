@@ -16,9 +16,13 @@ from pathlib import Path
 os.environ.setdefault("HESABATAK_ALLOW_DEV_SECRET", "1")
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 from app.models.base import Base
-from app.schema_upgrade import ensure_schema_columns, NEW_COLUMNS
+from app.models.inventory import Product, create_product_row
+from app.schema_upgrade import (
+    ensure_schema_columns, NEW_COLUMNS, product_description_available,
+)
 
 # products as the first deploy created it — no `description` column.
 _LEGACY_PRODUCTS = """
@@ -75,6 +79,45 @@ def test_products_table_is_writable_after_the_startup_upgrade():
         row = conn.execute(text(
             "SELECT description FROM products WHERE name = 'سلك'")).one()
     assert row[0] == "مقاس 12"
+
+
+def test_product_saves_even_when_the_column_cannot_be_added(monkeypatch):
+    """Production regression: the ALTER never completes on Neon (it waits for
+    the table lock and the connection is dropped), so the column is still
+    missing. Saving a product must still work — the description is simply
+    skipped until the column exists."""
+    import app.schema_upgrade as upgrade
+
+    engine = _legacy_engine()  # the ALTER was never run here
+    monkeypatch.setattr(upgrade, "_PRODUCT_DESCRIPTION", None)
+    monkeypatch.setattr(upgrade, "_PRODUCT_DESCRIPTION_WARNED", False)
+    assert product_description_available(engine) is False
+
+    with Session(engine) as session:
+        product = create_product_row(
+            session, company_id=1, name="سلك", unit="قطعة",
+            description="مقاس 12", purchase_price=500, selling_price=0,
+        )
+        session.commit()
+        names = [p.name for p in session.query(Product).all()]
+    assert names == ["سلك"]
+    assert product.id is not None
+
+
+def test_description_is_written_once_the_column_exists(monkeypatch):
+    import app.schema_upgrade as upgrade
+
+    engine = _legacy_engine()
+    ensure_schema_columns(engine)
+    monkeypatch.setattr(upgrade, "_PRODUCT_DESCRIPTION", None)
+    assert product_description_available(engine) is True
+    with Session(engine) as session:
+        product = create_product_row(
+            session, company_id=1, name="سلك", unit="قطعة",
+            description="مقاس 12", purchase_price=500, selling_price=0,
+        )
+        session.commit()
+        assert session.get(Product, product.id).description == "مقاس 12"
 
 
 def test_curated_defaults_cover_every_new_column_of_these_tables():

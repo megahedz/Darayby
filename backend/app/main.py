@@ -29,7 +29,7 @@ from fastapi import FastAPI, APIRouter, Depends, HTTPException, Body, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.models.attachments import (
     Attachment, MAX_ATTACHMENT_BYTES, ALLOWED_CONTENT_TYPES,
@@ -50,6 +50,7 @@ from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_comp
 from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
 from app.schema_upgrade import (
     ensure_schema_columns, end_stale_transactions, log_db_activity,
+    product_description_available,
 )
 from app.accounting.engine import AccountingService, AccountingError
 from app.accounting.transactions import (
@@ -74,6 +75,7 @@ from app.accounting.pdf import build_withholding_notice
 from app.accounting.withholding import kind_label as withholding_kind_label, WITHHOLDING_KINDS
 from app.accounting.backup import export_backup_file, restore_backup, RestoreError
 from app.accounting.inventory import opening_stock_value
+from app.models.inventory import create_product_row
 from app.models.accounts import SystemAccountCode
 from app.auth.security import hash_password, verify_password, create_access_token, SECRET_KEY
 from app.auth.dependencies import (
@@ -537,11 +539,18 @@ def update_settings(
 # ---------------------------------------------------------------- products
 @scoped.get("/products")
 def list_products(company_id: int, db: Session = Depends(get_db)):
-    products = db.query(Product).filter(Product.company_id == company_id,
-                                        Product.deleted_at.is_(None)).all()
+    has_description = product_description_available(db.get_bind())
+    query = db.query(Product).filter(Product.company_id == company_id,
+                                      Product.deleted_at.is_(None))
+    if has_description:
+        # العمود deferred: بنطلبه هنا صريحًا عشان ييجي مع نفس الاستعلام
+        # بدل استعلام إضافي لكل صنف (N+1).
+        query = query.options(undefer(Product.description))
+    products = query.all()
     return [{
         "id": p.id, "name": p.name, "sku": p.sku, "barcode": p.barcode,
-        "unit": p.unit, "description": p.description,
+        "unit": p.unit,
+        **(({"description": p.description}) if has_description else {}),
         "purchase_price": str(p.purchase_price),
         "selling_price": str(p.selling_price), "current_stock": str(p.current_stock),
         "minimum_stock": str(p.minimum_stock),
@@ -571,14 +580,14 @@ def create_product(
         raise HTTPException(400, "الأسعار والكميات لا يمكن أن تكون سالبة.")
 
     company = db.query(Company).filter(Company.id == company_id).one()
-    product = Product(
-        company_id=company_id, name=name.strip(), sku=sku, barcode=barcode,
-        unit=unit, description=description,
+    # create_product_row يتعامل مع عمود description الغائب (UndefinedColumn
+    # كان بيرجع 500 عند حفظ صنف جديد) — شوف الدالة في models/inventory.py.
+    product = create_product_row(
+        db, company_id=company_id, name=name.strip(), sku=sku,
+        barcode=barcode, unit=unit, description=description,
         purchase_price=purchase_price, selling_price=selling_price,
-        minimum_stock=minimum_stock, current_stock=0,
+        minimum_stock=minimum_stock,
     )
-    db.add(product)
-    db.flush()
 
     # catalog_mode: تعريف فقط — لا مخزون افتتاحي ولا قيد مساهمة رأس مال.
     if opening_stock_qty > 0 and not company.catalog_mode:

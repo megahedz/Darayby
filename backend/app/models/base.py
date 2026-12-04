@@ -157,6 +157,17 @@ def schema_engine():
         _schema_engine = engine  # SQLite: nothing to work around
         return _schema_engine
     from sqlalchemy.pool import NullPool
+
+    # حدود صارمة للـ DDL: `lock_timeout` يخلي ALTER يفشل في 3 ثواني لو في
+    # جلسة ماسكة قفل products (بدل ما يفضل معلّق لانهائي)، و`statement_timeout`
+    # يحدّد عمر الجملة كلها. من غيرهم الـ deploy كان يقعد 5 دقايق صامت وينتهي
+    # بـ "SSL connection has been closed unexpectedly" بدون أي سبب واضح.
+    schema_connect_args = dict(POSTGRES_CONNECT_ARGS)
+    schema_connect_args["options"] = (
+        "-c lock_timeout=3000 -c statement_timeout=30000 "
+        "-c idle_in_transaction_session_timeout=60000"
+    )
+    schema_connect_args["application_name"] = "darayby-schema"
     # No pooling and no pre-ping for schema work: every statement runs on a
     # brand-new TCP+TLS connection. A reused connection that died silently
     # (half-open after the server or a NAT dropped it) accepts the write on
@@ -166,7 +177,7 @@ def schema_engine():
     # fired.
     _schema_engine = create_engine(
         url,
-        connect_args=POSTGRES_CONNECT_ARGS,
+        connect_args=schema_connect_args,
         poolclass=NullPool,
     )
     return _schema_engine

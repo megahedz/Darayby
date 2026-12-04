@@ -31,7 +31,9 @@ from sqlalchemy.orm import Session
 from app.models.company import Company
 from app.models.accounts import Account
 from app.models.parties import Customer, Supplier
-from app.models.inventory import Product, StockMovement
+from app.models.inventory import (
+    Product, StockMovement, create_product_row,
+)
 from app.models.documents import (
     SalesInvoice, SalesInvoiceItem, PurchaseInvoice, PurchaseInvoiceItem,
     Payment, Expense, PaymentMethod, PaymentDirection,
@@ -404,13 +406,17 @@ def _restore_in_session(db: Session, company_id: int, payload: dict) -> int:
             supplier_kind=str(s.get("supplier_kind") or "registered"),
         ))
     for p in payload["products"]:
-        db.add(Product(
-            id=int(p["id"]), company_id=company_id, name=str(p["name"]),
-            sku=p.get("sku"), barcode=p.get("barcode"), unit=p.get("unit") or "قطعة",
+        # create_product_row بدل Product(...) مباشرة: بيشتغل حتى لو عمود
+        # products.description لسه مش موجود في القاعدة السحابية.
+        create_product_row(
+            db, product_id=int(p["id"]), company_id=company_id,
+            name=str(p["name"]), sku=p.get("sku"), barcode=p.get("barcode"),
+            unit=p.get("unit") or "قطعة",
             # stock columns recomputed below from stock_movements
-            purchase_price=0, selling_price=_parse_dec(p.get("selling_price", 0), "selling_price"),
-            current_stock=0, minimum_stock=_parse_dec(p.get("minimum_stock", 0), "minimum_stock"),
-        ))
+            purchase_price=0,
+            selling_price=_parse_dec(p.get("selling_price", 0), "selling_price"),
+            minimum_stock=_parse_dec(p.get("minimum_stock", 0), "minimum_stock"),
+        )
     db.flush()
 
     # ---- journal entries + lines (original IDs, resolved to new account ids) ----

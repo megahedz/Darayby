@@ -146,6 +146,75 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
 }
 
 
+_PRODUCT_DESCRIPTION: bool | None = None  # True once the column is known
+_PRODUCT_DESCRIPTION_WARNED = False
+
+
+def product_description_available(bind: Engine | None = None) -> bool:
+    """Does `products.description` exist in the database right now?
+
+    The column could not be added to the production Neon database (the ALTER
+    waits for a table lock and the connection is dropped), so the app must keep
+    working without it: catalog reads skip the column and new products are
+    saved without it instead of failing the whole request with HTTP 500.
+    """
+    global _PRODUCT_DESCRIPTION, _PRODUCT_DESCRIPTION_WARNED
+    if _PRODUCT_DESCRIPTION:
+        return True  # موجود — مش محتاجين نعيد الفحص
+    from app.models.base import engine as main_engine
+    try:
+        inspector = inspect(bind or main_engine)
+        present = inspector.has_table("products") and any(
+            c["name"] == "description" for c in inspector.get_columns("products")
+        )
+    except Exception as e:  # noqa: BLE001 - a transient failure must not block writes
+        print(f"[startup] could not check products.description: {e!r}", flush=True)
+        return True
+    # ما بنخزّنش النتيجة السلبية: أول ما العمود يتضاف (محاولة تالية) القراءة
+    # ترجع True تلقائيًا بدل ما تفضل محبوسة على False في العملية دي.
+    if present:
+        _PRODUCT_DESCRIPTION = True
+    elif not _PRODUCT_DESCRIPTION_WARNED:
+        _PRODUCT_DESCRIPTION_WARNED = True
+        print(
+            "[startup] products.description is still missing — products are "
+            "saved without a description until the column can be added",
+            flush=True,
+        )
+    return present
+
+
+def diagnose_ddl_blockers(ddl: str) -> None:
+    """Explain a DDL that timed out: who holds `products`, and is there an
+    abandoned prepared transaction (pg_prepared_xacts), which holds locks but
+    does NOT appear in pg_stat_activity."""
+    from app.models.base import engine as main_engine
+    try:
+        with main_engine.connect() as conn:
+            holders = conn.execute(text(
+                "SELECT l.pid, l.mode, l.granted, a.state, "
+                "a.wait_event_type, a.wait_event, "
+                "round(extract(epoch from (now() - a.xact_start))) AS age_s, "
+                "left(coalesce(a.query, ''), 80) "
+                "FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid "
+                "WHERE l.relation = 'products'::regclass"
+            )).fetchall()
+            prepared = conn.execute(text(
+                "SELECT gid, prepared, owner, database FROM pg_prepared_xacts"
+            )).fetchall()
+        print(f"[startup] DDL blocked: {ddl}", flush=True)
+        for row in holders:
+            print(f"[startup] products lock: {row}", flush=True)
+        if not holders:
+            print("[startup] products lock: nobody holds or waits for it", flush=True)
+        for row in prepared:
+            print(f"[startup] prepared xact: {row}", flush=True)
+        if not prepared:
+            print("[startup] prepared xact: none", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"[startup] blocker diagnosis failed: {e!r}", flush=True)
+
+
 def _is_transient_schema_error(exc: Exception) -> bool:
     """A connection drop / SSL reset / timeout is transient and worth retrying;
     a real SQL error (syntax, permission, lock) is not."""
@@ -269,10 +338,14 @@ def ensure_schema_columns(bind: Engine | None = None, attempts: int = 3) -> list
     """
     # Startup DDL runs on the direct (non-pooler) host — see schema_engine().
     bind = bind or schema_engine()
+    global _PRODUCT_DESCRIPTION
     last_exc: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
-            return _ensure_schema_columns_once(bind)
+            added = _ensure_schema_columns_once(bind)
+            if "products.description" in added:
+                _PRODUCT_DESCRIPTION = True
+            return added
         except Exception as e:
             last_exc = e
             if not _is_transient_schema_error(e) or attempt == attempts:
@@ -292,19 +365,26 @@ def _alter(conn, ddl: str) -> bool:
     """Run one ADD COLUMN. A column another instance already added (two
     deploys booting at the same second on Postgres) must not kill startup —
     every other error still does."""
+    started = time.monotonic()
     try:
         conn.execute(text(ddl))
+        print(
+            f"[startup] schema DDL done in {time.monotonic() - started:.1f}s {ddl}",
+            flush=True,
+        )
         return True
     except Exception as e:  # pragma: no cover - depends on deploy timing
+        elapsed = time.monotonic() - started
         message = str(e).lower()
         if "duplicate" in message or "already exists" in message:
             print(f"[startup] schema: skipped (already applied) {ddl}")
             return False
         print(
-            f"[startup] schema DDL failed: {ddl} :: "
+            f"[startup] schema DDL failed after {elapsed:.1f}s: {ddl} :: "
             f"{pg_error_detail(e)} {e!r}",
             flush=True,
         )
+        diagnose_ddl_blockers(ddl)
         raise
 
 
