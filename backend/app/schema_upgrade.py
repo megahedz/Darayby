@@ -335,33 +335,61 @@ def _ensure_schema_columns_once(bind: Engine) -> list[str]:
             ))
     except Exception:  # noqa: BLE001
         pass
-    inspector = inspect(bind)
     added: list[str] = []
     with bind.begin() as conn:
         if bind.dialect.name == "postgresql":
-            # ALTER TABLE takes an ACCESS EXCLUSIVE lock and Postgres waits for
-            # it FOREVER by default. If any connection still holds the lock on
-            # `products` (a killed deploy's backend that has not been reaped
-            # yet), startup hangs in "Waiting for application startup" and
-            # Render kills the deploy with "port scan timeout" — and NOT ONE
-            # error appears in the log. Bound it so the caller's retry / boot
-            # anyway fallback can react.
             conn.execute(text("SET LOCAL lock_timeout = '5s'"))
             conn.execute(text("SET LOCAL statement_timeout = '60s'"))
-        for table, columns in NEW_COLUMNS.items():
-            if not inspector.has_table(table):
-                continue
-            print(f"[startup] checking columns for {table}", flush=True)
-            existing = {c["name"] for c in inspector.get_columns(table)}
-            for name, sql_type, default in columns:
-                if name in existing:
+            # Serialize DDL across concurrent deploys: only one instance runs
+            # the schema pass; the others skip and retry later. Without this,
+            # two boots (Render zero-downtime) inspect/ALTER the same table at
+            # once and one of them waits on the other's lock until timeout.
+            got = conn.execute(text(
+                "SELECT pg_try_advisory_lock(42424242)"
+            )).scalar()
+            if not got:
+                print("[startup] schema: another instance is upgrading; skipping", flush=True)
+                return []
+        try:
+            # Helper to check table existence without a separate connection.
+            def _has_table(tname: str) -> bool:
+                if bind.dialect.name != "postgresql":
+                    return inspect(bind).has_table(tname)
+                r = conn.execute(text(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_schema = current_schema() AND table_name = :t"
+                ), {"t": tname}).fetchone()
+                return r is not None
+
+            def _existing_columns(tname: str) -> set[str]:
+                if bind.dialect.name != "postgresql":
+                    return {c["name"] for c in inspect(bind).get_columns(tname)}
+                rows = conn.execute(text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() AND table_name = :t"
+                ), {"t": tname}).fetchall()
+                return {r[0] for r in rows}
+
+            for table, columns in NEW_COLUMNS.items():
+                if not _has_table(table):
                     continue
-                ddl = f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"
-                if default is not None:
-                    ddl += f" DEFAULT {default} NOT NULL"
-                if _alter(conn, ddl):
-                    added.append(f"{table}.{name}")
-        added += _add_model_columns_missing_from_db(conn, inspector, bind)
+                print(f"[startup] checking columns for {table}", flush=True)
+                existing = _existing_columns(table)
+                for name, sql_type, default in columns:
+                    if name in existing:
+                        continue
+                    ddl = f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"
+                    if default is not None:
+                        ddl += f" DEFAULT {default} NOT NULL"
+                    if _alter(conn, ddl):
+                        added.append(f"{table}.{name}")
+            added += _add_model_columns_missing_from_db(conn, bind)
+        finally:
+            if bind.dialect.name == "postgresql":
+                try:
+                    conn.execute(text("SELECT pg_advisory_unlock(42424242)"))
+                except Exception:  # noqa: BLE001
+                    pass
     return added
 
 
@@ -428,7 +456,7 @@ def _alter(conn, ddl: str) -> bool:
         raise
 
 
-def _add_model_columns_missing_from_db(conn, inspector, bind: Engine) -> list[str]:
+def _add_model_columns_missing_from_db(conn, bind: Engine) -> list[str]:
     """Safety net: a model column that NEW_COLUMNS forgot is invisible in the
     live database and every SELECT/INSERT/RETURNING of that model then fails
     (the mobile app saw HTTP 500 when saving an invoice with a new item name,
@@ -441,15 +469,25 @@ def _add_model_columns_missing_from_db(conn, inspector, bind: Engine) -> list[st
     """
     from app import models as _models  # noqa: F401 — register every mapped table
     from app.models.base import Base
-    # مفتّش جديد: مفتّش الدالة الأساسية يخزّن نتيجة get_columns قبل الـALTER،
-    # فإعادة استخدامه تجعل الطبقة الآمنة تظن العمود ناقصًا وتضيفه مرتين.
-    inspector = inspect(bind)
     added: list[str] = []
     for table in Base.metadata.sorted_tables:
-        if not inspector.has_table(table.name):
-            continue
+        if bind.dialect.name == "postgresql":
+            has = conn.execute(text(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = current_schema() AND table_name = :t"
+            ), {"t": table.name}).fetchone() is not None
+            if not has:
+                continue
+            existing = {r[0] for r in conn.execute(text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = :t"
+            ), {"t": table.name}).fetchall()}
+        else:
+            insp = inspect(bind)
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
         print(f"[startup] safety-net checking {table.name}", flush=True)
-        existing = {c["name"] for c in inspector.get_columns(table.name)}
         for column in table.columns:
             if column.name in existing:
                 continue

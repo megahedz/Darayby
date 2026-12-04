@@ -193,6 +193,10 @@ def _startup_prepare_schema() -> None:
             if IS_POSTGRES:
                 conn.execute(text("SET LOCAL lock_timeout = '5s'"))
                 conn.execute(text("SET LOCAL statement_timeout = '60s'"))
+                got = conn.execute(text("SELECT pg_try_advisory_lock(42424242)")).scalar()
+                if not got:
+                    print("[startup] schema: another instance is upgrading; skipping", flush=True)
+                    return
             # create_all only creates missing TABLES — columns added to an
             # existing cloud table must be ALTERed in by hand, otherwise the
             # running Postgres schema silently lags behind the models (no
