@@ -206,8 +206,7 @@ def _retry_schema_upgrade_in_background() -> None:
     ).start()
 
 
-@app.on_event("startup")
-def on_startup():
+def _require_cloud_postgres() -> None:
     # ARCHITECTURE (mandatory): production must run on cloud PostgreSQL.
     # The Render deployment sets HESABATAK_REQUIRE_POSTGRES=1 — the server
     # then REFUSES to boot on SQLite, so the "ephemeral disk" failure mode
@@ -218,9 +217,38 @@ def on_startup():
             "(postgresql://...). SQLite is not allowed as the source of truth. "
             + database_diagnostics()
         )
+
+
+@app.on_event("startup")
+def on_startup():
+    # Only environment checks run before the port opens — they touch no network.
+    _require_cloud_postgres()
     # One masked line in the deploy log stating exactly how the DB is configured
     # (set/correct scheme / not set / wrong scheme) — no credentials are printed.
-    print(f"[startup] database: {database_diagnostics()}")
+    print(f"[startup] database: {database_diagnostics()}", flush=True)
+    # NOTHING network-bound may run inside startup on Render. Its port scan
+    # starts with the process, and a managed Postgres that is suspended or slow
+    # (Neon suspends an idle compute) makes a single query wait for minutes —
+    # the deploy then failed with "no open ports detected" while the log showed
+    # no error at all. The port opens here; connecting, migrating and seeding
+    # run in this background thread and may take as long as the database needs.
+    if IS_POSTGRES:
+        threading.Thread(
+            target=_ensure_database_ready, daemon=True, name="db-bootstrap"
+        ).start()
+    else:
+        # SQLite is local and instant: dev and the pytest suite keep the old
+        # deterministic behaviour (tables exist before the first request).
+        _ensure_database_ready()
+
+
+def _ensure_database_ready() -> None:
+    """Connect, migrate and seed the cloud database AFTER the port is open.
+
+    Every step is logged with flush=True so the deploy log shows exactly how
+    far the bootstrap got, while the process keeps serving /health.
+    """
+    _require_cloud_postgres()
     from sqlalchemy import text
     if IS_POSTGRES:
         # Fail fast with a clear message if the cloud DB is unreachable.
@@ -228,23 +256,35 @@ def on_startup():
         # retry a few times before declaring failure so a transient SSL reset
         # on a cold instance does not kill the whole deploy.
         last_exc = None
-        for attempt in range(1, 4):
+        for attempt in range(1, 11):
             try:
                 with engine.connect() as conn:
                     conn.execute(text("SELECT 1"))
                 last_exc = None
+                print(
+                    f"[startup] database reachable (attempt {attempt})",
+                    flush=True,
+                )
                 break
             except Exception as e:
                 last_exc = e
                 print(
                     f"[startup] database connectivity attempt "
-                    f"{attempt}/3 failed: {e!r}; retrying..."
+                    f"{attempt}/10 failed: {e!r}; retrying...",
+                    flush=True,
                 )
                 time.sleep(2 * attempt)
         if last_exc is not None:
-            raise RuntimeError(
-                f"Cannot reach the PostgreSQL database (DATABASE_URL): {last_exc}"
+            # The API stays up and /health keeps answering: the deploy is
+            # healthy, and the database is retried by the next restart once
+            # its compute is awake again.
+            print(
+                "[startup] ❌ cannot reach the PostgreSQL database "
+                f"(DATABASE_URL): {last_exc!r} — the service keeps running; "
+                "restart it once the database answers",
+                flush=True,
             )
+            return
     # Bounded, non-fatal: a blocked ALTER must never keep the port closed.
     _startup_prepare_schema()
     # Back-fill ledger accounts that older companies were created before
