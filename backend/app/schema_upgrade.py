@@ -121,6 +121,9 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
     "payments": [
         ("applied_invoice_id", "INTEGER", None),
     ],
+    "wht_deductions": [
+        ("source_kind", "VARCHAR(20)", "'purchase'"),
+    ],
     # لقطة tax_deductible وقت الترحيل — تبقى التقارير ثابتة لو الحساب اتغير بعدها.
     "journal_entry_lines": [
         ("tax_deductible", "BOOLEAN", None),
