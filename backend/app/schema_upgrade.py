@@ -153,9 +153,76 @@ def _is_transient_schema_error(exc: Exception) -> bool:
     needles = (
         "ssl connection", "connection", "server closed", "timeout",
         "connection reset", "broken pipe", "could not connect",
-        "connection refused", "network", "terminat",
+        "connection refused", "network", "terminat", "lock timeout",
     )
     return any(n in msg for n in needles)
+
+
+def pg_error_detail(exc: Exception) -> str:
+    """SQLSTATE / primary message of a psycopg2 error — the part repr() hides."""
+    orig = getattr(exc, "orig", None)
+    if orig is None:
+        return ""
+    parts: list[str] = []
+    code = getattr(orig, "pgcode", None)
+    if code:
+        parts.append(f"pgcode={code}")
+    diag = getattr(orig, "diag", None)
+    if diag is not None:
+        for attr in ("sqlstate", "message_primary", "message_detail"):
+            value = getattr(diag, attr, None)
+            if value:
+                parts.append(f"{attr}={value}")
+    return " ".join(parts)
+
+
+def log_db_activity(bind: Engine) -> None:
+    """Log every session on this database: who holds the DDL lock and for how
+    long. A deploy that dies mid-ALTER leaves an `idle in transaction` session
+    holding the ACCESS EXCLUSIVE lock on `products`; every later deploy then
+    waits for it, the managed Postgres sees no activity, suspends the compute
+    after five minutes and finally closes the socket."""
+    try:
+        with bind.connect() as conn:
+            rows = conn.execute(text(
+                "SELECT pid, state, wait_event_type, wait_event, "
+                "round(extract(epoch from (now() - xact_start))) AS xact_age_s, "
+                "left(coalesce(query, ''), 70) AS q "
+                "FROM pg_stat_activity WHERE datname = current_database() "
+                "ORDER BY xact_start NULLS LAST LIMIT 20"
+            )).fetchall()
+        for pid, state, wait_type, wait_event, age, q in rows:
+            print(
+                f"[startup] db session pid={pid} state={state} "
+                f"wait={wait_type}/{wait_event} age={age}s q={q!r}",
+                flush=True,
+            )
+    except Exception as e:  # noqa: BLE001
+        print(f"[startup] db session snapshot failed: {e!r}", flush=True)
+
+
+def end_stale_transactions(bind: Engine) -> int:
+    """End sessions that sit idle inside a transaction — exactly the ones that
+    hold the table lock this startup needs. Nothing is lost: an idle-in-
+    transaction session has no statement in flight, and the ADD COLUMN pass is
+    idempotent and simply runs again."""
+    try:
+        with bind.connect() as conn:
+            rows = conn.execute(text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = current_database() "
+                "AND pid <> pg_backend_pid() "
+                "AND state IN ('idle in transaction', "
+                "'idle in transaction (aborted)') "
+                "AND now() - state_change > interval '5 seconds'"
+            )).fetchall()
+        ended = [row[0] for row in rows]
+        if ended:
+            print(f"[startup] ended stale idle transactions: {ended}", flush=True)
+        return len(ended)
+    except Exception as e:  # noqa: BLE001
+        print(f"[startup] could not end stale transactions: {e!r}", flush=True)
+        return 0
 
 
 def _ensure_schema_columns_once(bind: Engine) -> list[str]:
@@ -232,6 +299,11 @@ def _alter(conn, ddl: str) -> bool:
         if "duplicate" in message or "already exists" in message:
             print(f"[startup] schema: skipped (already applied) {ddl}")
             return False
+        print(
+            f"[startup] schema DDL failed: {ddl} :: "
+            f"{pg_error_detail(e)} {e!r}",
+            flush=True,
+        )
         raise
 
 

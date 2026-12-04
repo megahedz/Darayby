@@ -46,7 +46,9 @@ from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.misc import AuditLog, AppSetting
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
 from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
-from app.schema_upgrade import ensure_schema_columns
+from app.schema_upgrade import (
+    ensure_schema_columns, end_stale_transactions, log_db_activity,
+)
 from app.accounting.engine import AccountingService, AccountingError
 from app.accounting.transactions import (
     record_sale, record_purchase, record_customer_payment,
@@ -173,10 +175,30 @@ def _startup_prepare_schema() -> None:
             print("[startup] schema: up to date", flush=True)
     except Exception as e:  # noqa: BLE001 - the deploy must not die here
         print(
-            f"[startup] ⚠️ schema upgrade incomplete: {e!r} — booting anyway "
-            "and retrying in the background",
+            f"[startup] ⚠️ schema upgrade incomplete: {e!r} — booting anyway",
             flush=True,
         )
+        # Show who holds the lock, end the sessions that sit idle inside a
+        # transaction (a deploy killed mid-ALTER leaves one behind and every
+        # later deploy then waits for it until the compute suspends), and try
+        # the idempotent pass once more before leaving it to the background.
+        if IS_POSTGRES:
+            log_db_activity(engine)
+            if end_stale_transactions(engine):
+                try:
+                    added = ensure_schema_columns(engine, attempts=2)
+                    print(
+                        "[startup] schema upgraded after ending stale "
+                        f"transactions: {', '.join(added) or 'nothing missing'}",
+                        flush=True,
+                    )
+                    return
+                except Exception as retry_error:  # noqa: BLE001
+                    print(
+                        f"[startup] schema upgrade still failing: "
+                        f"{retry_error!r}",
+                        flush=True,
+                    )
         _retry_schema_upgrade_in_background()
 
 
