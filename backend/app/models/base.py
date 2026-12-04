@@ -164,7 +164,7 @@ def schema_engine():
     # بـ "SSL connection has been closed unexpectedly" بدون أي سبب واضح.
     schema_connect_args = dict(POSTGRES_CONNECT_ARGS)
     schema_connect_args["options"] = (
-        "-c lock_timeout=10000 -c statement_timeout=60000 "
+        "-c lock_timeout=30000 -c statement_timeout=120000 "
         "-c idle_in_transaction_session_timeout=60000"
     )
     schema_connect_args["application_name"] = "darayby-schema"

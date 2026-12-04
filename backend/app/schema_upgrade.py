@@ -322,6 +322,17 @@ def _ensure_schema_columns_once(bind: Engine) -> list[str]:
     # lock_timeout window (3s → 10s after the last change).
     try:
         end_stale_transactions(bind)
+        # Also clear plain idle connections left by a previous (killed) deploy:
+        # they can still hold ACCESS SHARE locks that block our ALTER.
+        with bind.connect() as c:
+            c.execution_options(isolation_level="AUTOCOMMIT")
+            c.execute(text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = current_database() "
+                "AND pid <> pg_backend_pid() "
+                "AND state IN ('idle', 'idle in transaction', "
+                "'idle in transaction (aborted)')"
+            ))
     except Exception:  # noqa: BLE001
         pass
     inspector = inspect(bind)
@@ -340,6 +351,7 @@ def _ensure_schema_columns_once(bind: Engine) -> list[str]:
         for table, columns in NEW_COLUMNS.items():
             if not inspector.has_table(table):
                 continue
+            print(f"[startup] checking columns for {table}", flush=True)
             existing = {c["name"] for c in inspector.get_columns(table)}
             for name, sql_type, default in columns:
                 if name in existing:
@@ -436,6 +448,7 @@ def _add_model_columns_missing_from_db(conn, inspector, bind: Engine) -> list[st
     for table in Base.metadata.sorted_tables:
         if not inspector.has_table(table.name):
             continue
+        print(f"[startup] safety-net checking {table.name}", flush=True)
         existing = {c["name"] for c in inspector.get_columns(table.name)}
         for column in table.columns:
             if column.name in existing:
