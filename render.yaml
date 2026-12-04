@@ -8,7 +8,10 @@ services:
     healthCheckPath: /health
     envVars:
       - key: HESABATAK_SECRET_KEY
-        generateValue: true   # Render generates a real random secret for you automatically
+        # لا يوزّع blueprint قيمة عشوائية جديدة: انسخ نفس القيمة من خدمة
+        # darayby-app عشان جلسات المستخدمين الحالية تفضل شغّالة (توكن JWT
+        # موقّع بالمفتاح القديم).
+        sync: false
       - key: DATABASE_URL
         sync: false           # set to your cloud PostgreSQL URL (Neon) — NEVER a SQLite path.
                               # The app refuses to start on SQLite when HESABATAK_REQUIRE_POSTGRES=1.
