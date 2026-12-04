@@ -1,6 +1,6 @@
 name: Keep-Alive (Render free tier)
 
-# يوقظ خدمة Render المجانية كل 14 دقيقة حتى لا تنام.
+# يوقظ خدمة Render المجانية كل 5 دقائق حتى لا تنام.
 # Render free tier ينام بعد 15 دقيقة خمول؛ كل طلب يُعيد ضبط المؤقت.
 # 750 ساعة/شهر = خدمة واحدة 24/7 (ضمن Free allowance) — لا تكرر هذا
 # workflow لخدمات إضافية ( sinon تتجاوز 750h).
@@ -10,7 +10,7 @@ name: Keep-Alive (Render free tier)
 
 on:
   schedule:
-    - cron: "*/14 * * * *"   # كل 14 دقيقة، UTC
+    - cron: "*/5 * * * *"   # كل 5 دقيقة، UTC
   workflow_dispatch:          # إيقاظ يدوي
     inputs:
       url:

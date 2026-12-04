@@ -41,7 +41,7 @@ const RESOURCES = {"canvaskit/skwasm.js": "1ef3ea3a0fec4569e5d531da25f34095",
 "icons/Icon-192.png": "8bae2c205b94b0ea201615764fcddc32",
 "icons/Icon-maskable-192.png": "480f97362ed824fb9056e9e42f069ed3",
 "apple-touch-icon.png": "f361e8bdfeed3ad8f7b356ac0eef5131",
-"flutter_bootstrap.js": "2dc7e088eabe46f3780cc40f77f3a1dd",
+"flutter_bootstrap.js": "a48f622af3cfd037d9d344bd31c337cc",
 "manifest.json": "c8d7896b02b143830e400595815ce9a7",
 "favicon.png": "76996ac76fd097327b21f888d96a1dea"};
 // The application shell files that are downloaded before a service worker can
