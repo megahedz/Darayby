@@ -266,6 +266,15 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = 'من فضلك أكمل كل البيانات المطلوبة');
       return;
     }
+    // رقم الموبايل المصري: 11 رقم يبدأ بـ 010/011/012/015 — نفس قاعدة السيرفر.
+    if (_isRegisterMode && !RegExp(r'^01[0-5]\d{8}$').hasMatch(phone)) {
+      setState(() => _error = 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015\nمثال: 01012345678');
+      return;
+    }
+    if (!_isRegisterMode && RegExp(r'[A-Za-z]').hasMatch(phone)) {
+      setState(() => _error = 'سجّل الدخول برقم الموبايل نفسه اللي سجّلت بيه (11 رقم)');
+      return;
+    }
     if (_isRegisterMode && !_privacyAccepted) {
       setState(() => _error = 'لازم توافق على سياسة الخصوصية عشان تكمّل');
       return;
@@ -685,15 +694,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                           TextField(
                             controller: _phoneController,
-                            // نص عادي (وليس كيبورد رقمي): يقبل رقم هاتف أو
-                            // اسم مستخدم بالحروف مثل Megahed.
-                            keyboardType: TextInputType.text,
+                            // السيرفر بيسجّل الدخول برقم الموبايل بس (مفيش
+                            // اسم مستخدم)， فالكيبورد رقمي والوصف واضح — عشان
+                            // محدش يكتب اسمه في الخانة دي ويستنى كتير على الفاضي.
+                            keyboardType: TextInputType.phone,
                             autocorrect: false,
                             enableSuggestions: false,
                             textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
-                              labelText: 'رقم الهاتف أو اسم المستخدم',
-                              prefixIcon: Icon(Icons.person_outline),
+                              labelText: 'رقم الموبايل',
+                              hintText: '01xxxxxxxxx',
+                              prefixIcon: Icon(Icons.phone_android_outlined),
                             ),
                           ),
                           const SizedBox(height: 14),

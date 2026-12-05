@@ -6,14 +6,16 @@ import 'session.dart';
 
 /// Central place for environment config.
 ///
-/// 10.0.2.2 is the special alias the Android emulator uses to reach
-/// "localhost" on the host machine it's running on. On a real device,
-/// change this to your computer's LAN IP (e.g. http://192.168.1.20:8000)
-/// with both devices on the same Wi-Fi.
+/// الافتراضي هو السيرفر الحقيقي (Render)، فأي APK يُبنى من غير
+/// `--dart-define=API_BASE_URL=...` يشتغل على الموبايل على طول.
+///
+/// للتطوير المحلي مرّر العنوان صراحة، مثلًا:
+///   flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000   (محاكي أندروبد)
+///   flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000 (موبايل على نفس الواي فاي)
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000',
+    defaultValue: 'https://darayby.onrender.com',
   );
 
   /// إصدار التطبيق كما هو مبني فعلًا — يُقرأ وقت الإقلاع من الحزمة نفسها:
