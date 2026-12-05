@@ -21,6 +21,11 @@ services:
       # عمرها ما تتكتب في الكود أو الريبو أو أي استجابة API.
       - key: SUPPORT_TO_EMAIL
         sync: false
+      # الطريق الأساسي للبريد: Brevo HTTP API على 443 (Render بيسدّ بورتات
+      # SMTP الصادرة). المفتاح من Brevo → SMTP & API → API Keys (xkeysib-…).
+      # لو موجود، SMTP تحت ما بيتستخدمش.
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
