@@ -167,8 +167,18 @@ async def _security_headers(request, call_next):
 @app.get("/health")
 def health():
     """نقطة تهيئة خفيفة يستدعيها التطبيق فور فتحه لإيقاظ السيرفر النائم
-    (Render free tier) قبل ما المستخدم يضغط تسجيل الدخول."""
-    return {"status": "ok"}
+    (Render free tier) قبل ما المستخدم يضغط تسجيل الدخول.
+
+    بترجع كذلك هل البريد/الواتساب مضبوطين — عشان تشخيص «الكود مش واصل»
+    من غير ما حد يفتح لوحة Render. أسماء المتغيرات بس، مفيش أي قيمة.
+    """
+    return {
+        "status": "ok",
+        "email": support_delivery.email_configured(),
+        "email_channel": "brevo-api" if support_delivery._env("BREVO_API_KEY")
+        else ("smtp" if support_delivery.email_configured() else "none"),
+        "whatsapp": support_delivery.whatsapp_configured(),
+    }
 
 
 def _startup_prepare_schema() -> None:

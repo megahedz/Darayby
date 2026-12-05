@@ -55,7 +55,14 @@ def _clean_header(value: object) -> str:
 
 
 def email_configured() -> bool:
-    return bool(_env("SMTP_HOST") and _env("SUPPORT_TO_EMAIL"))
+    """البريد جاهز لو فيه API key لـ Brevo (HTTP على 443) أو SMTP كامل.
+
+    Render بيسدّ بورتات SMTP الصادرة (25/465/587) على كثير من الخطط، فـ
+    SMTP بيفشل بصمت. `BREVO_API_KEY` بيمشي على HTTPS (443) ويفضل هو
+    الطريق الأساسي، وSMTP بيبقى بديل.
+    """
+    return bool(_env("BREVO_API_KEY")
+                or (_env("SMTP_HOST") and _env("SUPPORT_TO_EMAIL")))
 
 
 def whatsapp_configured() -> bool:
@@ -64,8 +71,64 @@ def whatsapp_configured() -> bool:
 
 
 # ------------------------------------------------------------------ sending
+def _split_sender(raw: str) -> tuple[str, str]:
+    """«الاسم <mail@x>» → (الاسم، الإيميل)؛ غير كده الاسم فاضي."""
+    text = _clean_header(raw)
+    if "<" in text and ">" in text:
+        name, _, rest = text.partition("<")
+        return name.strip(), rest.split(">", 1)[0].strip()
+    return "", text
+
+
+def _send_via_brevo_api(to: str, subject: str, body: str,
+                        reply_to: str | None = None) -> bool | None:
+    """Brevo HTTP API على 443 — مفيش بورتات SMTP ولا حجب من Render.
+
+    None = مفيش BREVO_API_KEY (نسيب SMTP يتولى)، True/False = نتيجة الإرسال.
+    """
+    key = _env("BREVO_API_KEY")
+    if not key:
+        return None
+    to = _clean_header(to)
+    if not to:
+        return False
+    name, sender_email = _split_sender(
+        _env("SMTP_FROM") or _env("SUPPORT_TO_EMAIL") or _env("SMTP_USER"))
+    if not sender_email or "@" not in sender_email:
+        logger.warning("[support] BREVO_API_KEY set but no valid sender email")
+        return False
+    payload: dict[str, object] = {
+        "sender": {"email": sender_email, **({"name": name} if name else {})},
+        "to": [{"email": to}],
+        "subject": _clean_header(subject),
+        "textContent": body,
+    }
+    if reply_to:
+        payload["replyTo"] = {"email": _clean_header(reply_to)}
+    try:
+        import httpx
+        res = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": key, "accept": "application/json"},
+            json=payload,
+            timeout=20,
+        )
+    except Exception as exc:  # noqa: BLE001 — never leak keys to users
+        logger.warning("[support] brevo api delivery failed (%s)", exc.__class__.__name__)
+        return False
+    if res.status_code >= 300:
+        # جسم خطأ Brevo مفيهوش المفتاح — يوضح السبب (sender غير موثّق مثلًا).
+        logger.warning("[support] brevo api rejected: %s %s",
+                       res.status_code, res.text[:300])
+        return False
+    return True
+
+
 def send_email(to: str, subject: str, body: str, reply_to: str | None = None) -> bool:
-    """إرسال بريد نصّي بسيط عبر SMTP. False لو الإعدادات ناقصة أو فشل الإرسال."""
+    """إرسال بريد نصّي بسيط عبر Brevo HTTP API أو SMTP. False لو فشل."""
+    via_api = _send_via_brevo_api(to, subject, body, reply_to)
+    if via_api is not None:
+        return via_api
     host = _env("SMTP_HOST")
     to = _clean_header(to)
     if not host or not to:
@@ -98,7 +161,10 @@ def send_email(to: str, subject: str, body: str, reply_to: str | None = None) ->
         server.send_message(msg)
         return True
     except Exception as exc:  # noqa: BLE001 — never leak SMTP details to users
-        print(f"[support] email delivery failed ({exc.__class__.__name__})", flush=True)
+        # نوع الخطأ + نصه يوضح السبب في لوج Render (بورتات محجوبة/بيانات غلط)
+        # — من غير الباسورد نفسه.
+        logger.warning("[support] smtp delivery failed: %s: %s",
+                       exc.__class__.__name__, str(exc)[:200])
         return False
     finally:
         if server is not None:
