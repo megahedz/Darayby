@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
@@ -11,10 +12,37 @@ import 'contact_form_sheet.dart';
 
 /// «المزيد» — كل ما لا يتسع له الشريط السفلي، مقسّمًا إلى مجموعات، مع
 /// الشاشات غير المبنية بعد موسومة بوضوح «شاشة لاحقة».
-class MoreScreen extends StatelessWidget {
+class MoreScreen extends StatefulWidget {
   const MoreScreen({super.key, required this.onOpenSection});
 
   final ValueChanged<String> onOpenSection;
+
+  @override
+  State<MoreScreen> createState() => _MoreScreenState();
+}
+
+class _MoreScreenState extends State<MoreScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // «لوحة الإدارة» بس لما السيرفر يقول is_platform_admin = true. الإعدادات
+    // (PLATFORM_ADMIN_EMAILS) قد تُضبط بعد تسجيل الدخول، فنقرأ /auth/me عند
+    // فتح هذه الشاشة لكي تظهر اللوحة بغير إعادة تسجيل.
+    _refreshIdentity();
+  }
+
+  Future<void> _refreshIdentity() async {
+    final session = AppSession.instance;
+    if (!session.isLoggedIn) return;
+    try {
+      final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+      final me = await api.me();
+      session.setPlatformAdmin(me['is_platform_admin'] == true);
+      await session.setEmailVerified(me['email_verified'] == true);
+    } catch (_) {
+      // ما نمنع المستخدم — اللوحة بس ما تظهر.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +203,7 @@ class MoreScreen extends StatelessWidget {
                   onTap: items[i].onTap ??
                       (items[i].section == null
                           ? null
-                          : () => onOpenSection(items[i].section!)),
+                          : () => widget.onOpenSection(items[i].section!)),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                     child: Row(
