@@ -10,7 +10,10 @@ name: Keep-Alive (Render free tier)
 
 on:
   schedule:
-    - cron: "*/5 * * * *"   # كل 5 دقيقة، UTC
+    # سطرين بـ offset مختلف: GitHub بيأخّر الـ schedule وقت الزحمة، والوقتين
+    # مع بعض بيقلّلوا فرصة إن الخدمة تنام (Render بينيم بعد 15 دقيقة).
+    - cron: "*/5 * * * *"   # كل 5 دقايق، UTC
+    - cron: "2-59/5 * * * *" # نفس الإيقاع بإزاحة دقيقتين
   workflow_dispatch:          # إيقاظ يدوي
     inputs:
       url:

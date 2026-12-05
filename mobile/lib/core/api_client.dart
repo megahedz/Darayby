@@ -25,10 +25,20 @@ class ApiClient {
   /// it a generous-but-bounded window instead of hanging forever.
   static const _timeout = Duration(seconds: 45);
 
+  /// Login/register get a longer window: on Render's free tier the service may
+  /// still be booting during the very first request after a night's sleep.
+  static const _authTimeout = Duration(seconds: 60);
+
   /// One silent retry for transient network failures (mobile networks drop
   /// DNS/signal for a second all the time). Applied to network-level errors
   /// only — never to HTTP error statuses, which are deterministic.
   static const _maxAttempts = 2;
+
+  /// Render free tier answers 502/503/504 from its proxy while the service is
+  /// booting — that is a cold start, not an app error, so we wait and retry
+  /// instead of showing «تعذر الاتصال» to the user.
+  static const _coldStatuses = {502, 503, 504};
+  static const _coldPause = Duration(seconds: 4);
 
   Map<String, String> get _headers {
     final token = AppSession.instance.token;
@@ -62,7 +72,8 @@ class ApiClient {
       () => http.post(
         Uri.parse('$baseUrl/auth/login'),
         body: {'username': phone, 'password': password},
-      ).timeout(const Duration(seconds: 90)),
+      ),
+      timeout: _authTimeout,
     );
     _checkOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
@@ -87,7 +98,8 @@ class ApiClient {
           'privacy_accepted': privacyAccepted ? 'true' : 'false',
         }),
         headers: _headers,
-      ).timeout(const Duration(seconds: 90)),
+      ),
+      timeout: _authTimeout,
     );
     _checkOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
@@ -1025,15 +1037,27 @@ class ApiClient {
   /// Wraps every HTTP call with a timeout and one retry on network-level
   /// failures. Rethrows as [ApiNetworkException] so screens can show a single
   /// friendly "no connection" message instead of a stack of socket details.
-  Future<http.Response> _send(Future<http.Response> Function() request) async {
+  Future<http.Response> _send(
+    Future<http.Response> Function() request, {
+    Duration? timeout,
+  }) async {
     Object? lastError;
     for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
       try {
-        return await request().timeout(_timeout);
+        final res = await request().timeout(timeout ?? _timeout);
+        // Base URL asleep (free tier): the proxy replies 502/503/504 while
+        // the service boots. Wait a few seconds and retry once — the boot
+        // usually finishes meanwhile.
+        if (_coldStatuses.contains(res.statusCode) && attempt < _maxAttempts) {
+          await Future.delayed(_coldPause);
+          continue;
+        }
+        return res;
       } catch (e) {
         // Only network-level failures reach here (HTTP statuses are checked
         // in _checkOk, after _send returns) — exactly what we want to retry.
         lastError = e;
+        if (attempt < _maxAttempts) await Future.delayed(_coldPause);
       }
     }
     throw ApiNetworkException(lastError);
