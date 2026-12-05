@@ -519,10 +519,15 @@ def verify_email(code: str = Body(...), email: str = Body(...), db: Session = De
             "email": user.email, "phone": user.phone}
 
 @auth_router.post("/resend-verification")
-def resend_verification(email: str = Body(...), background: BackgroundTasks = None,
+def resend_verification(payload: object = Body(...), background: BackgroundTasks = None,
                         db: Session = Depends(get_db)):
-    """Resend verification code. Max 3 times per hour."""
-    email = email.strip().lower()
+    """Resend verification code. Max 3 times per hour.
+
+    يقبل الشكلين: نص JSON مباشر "name@example.com" أو object {"email": ...}
+    — التطبيق القديم بيبعت object وكان بياخد 422 قبل كده.
+    """
+    raw = payload if isinstance(payload, str) else (payload or {}).get("email")
+    email = str(raw or "").strip().lower()
     user = db.query(User).filter(User.email == email).one_or_none()
     if user is None:
         raise HTTPException(400, "البريد الإلكتروني غير موجود.")
