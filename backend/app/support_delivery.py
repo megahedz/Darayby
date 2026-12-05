@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import os
 import re
 import smtplib
@@ -40,6 +41,8 @@ RATE_PER_DAY = 10
 MAX_DELIVERY_ATTEMPTS = 3
 RETRY_ROUNDS = 3          # مهمة إعادة المحاولة: 3 محاولات × 3 جولات
 CHANNEL_LABELS = {"email": "إيميل", "whatsapp": "واتساب"}
+
+logger = logging.getLogger("app.support_delivery")
 
 
 def _env(name: str, default: str = "") -> str:
@@ -291,4 +294,13 @@ def send_verification_code(email: str, code: str) -> bool:
         "الرمز صالح 15 دقيقة، وبيتقبل 5 محاولات كحد أقصى.\n"
         "لو ما طلبتش الرمز ده، تجاهل الرسالة.\n"
     )
-    return send_email(email, subject, body)
+    if not email_configured():
+        # من غير SMTP مفيش بريد بيطلع. بدل ما الحساب يفضل مقفول، الرمز
+        # بيتكتب في سجل الخدمة — سجل Render بيشوفه صاحب الخدمة بس، وده
+        # مقبول وقت محدود؛ أول ما SMTP يتضبط السطر ده بيتشال لوحده.
+        logger.info("[verification] %s -> %s", email, code)
+        return False
+    sent = send_email(email, subject, body)
+    if not sent:
+        logger.warning("[verification] sending to %s failed (smtp)", email)
+    return sent
