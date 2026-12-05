@@ -178,6 +178,10 @@ def health():
         "email_channel": "brevo-api" if support_delivery._env("BREVO_API_KEY")
         else ("smtp" if support_delivery.email_configured() else "none"),
         "whatsapp": support_delivery.whatsapp_configured(),
+        # Patch 7: هل PLATFORM_ADMIN_EMAILS مضبوط على هذه الخدمة؟ (قيمة boolean
+        # فقط — الإيميل نفسه ما يُكشف). لو false، لوحة الإدارة أبداً ما تظهر.
+        "platform_admin_configured": bool(
+            os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()),
     }
 
 
