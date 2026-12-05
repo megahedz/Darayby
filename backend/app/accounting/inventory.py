@@ -87,6 +87,10 @@ def consume_stock(db: Session, *, company_id: int, entry_date: date, product: Pr
         raise AccountingError("كمية البيع يجب أن تكون أكبر من صفر.")
 
     current_qty = _q(Decimal(product.current_stock or 0), QTY_PLACES)
+    # صنف برصيد صفر: نقبل البيع (كخدمة) بدون سحب مخزون ولا تكلفة مباعة —
+    # الرصيد يبقى صفرًا (لا جرد سالب).
+    if current_qty <= 0:
+        return Decimal("0")
     if quantity > current_qty:
         raise AccountingError(
             f"الكمية المطلوبة من «{product.name}» أكبر من الرصيد المتاح "
