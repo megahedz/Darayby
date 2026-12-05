@@ -137,6 +137,7 @@ class _HomeShellState extends State<HomeShell> {
     final content = Column(
       children: [
         const _SyncBanner(),
+        const InstallTopBanner(),
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: _onScroll,

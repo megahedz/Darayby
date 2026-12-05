@@ -49,17 +49,22 @@ class AppSession extends ChangeNotifier {
   bool get isLoggedIn => _token != null;
   bool get hasActiveCompany => _companyId != null;
 
-  Future<void> setAuth({required String token, required String userName,
+  Future<void> setAuth({required String token, String? userName,
                         String? userEmail, String? userPhone}) async {
     _token = token;
     // حساب جديد أو حساب تاني: حالة التوثيق تُقرأ من /auth/me بعد الدخول.
     _emailVerified = false;
-    _userName = userName;
+    _userName = _cleanName(userName);
     _userEmail = userEmail;
     _userPhone = userPhone;
     notifyListeners();
     await _storage.write(key: _kToken, value: token);
-    await _storage.write(key: _kUserName, value: userName);
+    final cleanedName = _cleanName(userName);
+    if (cleanedName != null && cleanedName.isNotEmpty) {
+      await _storage.write(key: _kUserName, value: cleanedName);
+    } else {
+      await _storage.delete(key: _kUserName);
+    }
     if (userEmail != null) {
       await _storage.write(key: _kUserEmail, value: userEmail);
     }
@@ -70,6 +75,34 @@ class AppSession extends ChangeNotifier {
 
   /// تحديث الإيميل/الموبايل من السيرفر (/auth/me) — للحسابات القديمة
   /// وللتعبئة المسبقة لنموذج «تواصل معنا».
+  /// تحديث اسم المستخدم من /auth/me. يُستخدم بعد الدخول وعند كل start.
+  /// لا نضع أبدًا رقم الموبايل أو الإيميل كاسم.
+  Future<void> setUserName(String? name) async {
+    final cleaned = _cleanName(name);
+    if (cleaned == _userName) return;
+    _userName = cleaned;
+    notifyListeners();
+    try {
+      if (cleaned != null && cleaned.isNotEmpty) {
+        await _storage.write(key: _kUserName, value: cleaned);
+      } else {
+        await _storage.delete(key: _kUserName);
+      }
+    } catch (_) {}
+  }
+
+  /// تنظيف الاسم: إذا كان فارغًا أو يشبه إيميل/موبايل، نرجع null.
+  static String? _cleanName(String? raw) {
+    if (raw == null) return null;
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    // لا نقبل إيميل أو رقم موبايل كاسم
+    if (s.contains('@')) return null;
+    if (RegExp(r'^01[0-5]\d{8}$').hasMatch(s)) return null;
+    if (RegExp(r'^\+?\d{7,}$').hasMatch(s)) return null;
+    return s;
+  }
+
   Future<void> setProfile({String? email, String? phone}) async {
     var changed = false;
     if (email != null && email.isNotEmpty && email != _userEmail) {
@@ -117,7 +150,8 @@ class AppSession extends ChangeNotifier {
       final token = await _storage.read(key: _kToken);
       if (token == null) return;
       _token = token;
-      _userName = await _storage.read(key: _kUserName);
+      final storedName = await _storage.read(key: _kUserName);
+      _userName = _cleanName(storedName);
       _userEmail = await _storage.read(key: _kUserEmail);
       _userPhone = await _storage.read(key: _kUserPhone);
       _emailVerified =

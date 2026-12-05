@@ -118,7 +118,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final me = await _api.me();
       final email = me['email'] as String?;
       final phone = me['phone'] as String?;
+      final fullName = me['full_name'] as String?;
       await AppSession.instance.setProfile(email: email, phone: phone);
+      await AppSession.instance.setUserName(fullName);
       AppSession.instance.setPlatformAdmin(me['is_platform_admin'] == true);
       final verified = me['email_verified'] == true;
       await AppSession.instance.setEmailVerified(verified);
@@ -190,6 +192,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   await _api.me().then((me) async {
                     await AppSession.instance.setProfile(
                         email: me['email'] as String?, phone: me['phone'] as String?);
+                    await AppSession.instance.setUserName(me['full_name'] as String?);
                   });
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 } catch (e) {
@@ -274,7 +277,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       AppSession.instance.setAuth(
         token: result['access_token'] as String,
-        userName: _isRegisterMode ? _nameController.text.trim() : phone,
+        userName: _isRegisterMode ? _nameController.text.trim() : null,
         userEmail: _isRegisterMode ? email : (result['email'] as String?),
         userPhone: phone,
       );

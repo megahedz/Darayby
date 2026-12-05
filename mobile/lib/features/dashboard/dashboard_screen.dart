@@ -136,7 +136,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   horizontal: 16 + _sideInset(context), vertical: 16),
               children: [
                 Text(
-                  userName.isEmpty ? 'أهلاً بك' : 'أهلاً يا $userName',
+                  userName.isEmpty ? 'أهلاً بك' : 'أهلاً يا ${userName.split(' ').first}',
                   style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
