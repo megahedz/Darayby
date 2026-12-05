@@ -6,6 +6,7 @@ import '../../core/app_config.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import 'verify_email_sheet.dart';
 
 /// نتيجة نموذج تأسيس الشركة: الاسم + مكوّنات رأس المال
 /// (نقدية + أصول مُنفقة على الشركة) — تُعرض في رسالة ما بعد الإنشاء.
@@ -105,6 +106,13 @@ class _LoginScreenState extends State<LoginScreen> {
       final phone = me['phone'] as String?;
       await AppSession.instance.setProfile(email: email, phone: phone);
       AppSession.instance.setPlatformAdmin(me['is_platform_admin'] == true);
+      final verified = me['email_verified'] == true;
+      await AppSession.instance.setEmailVerified(verified);
+      // إيميل لسه مش متأكد (حساب قديم مثلًا): نفتح حوار الكود على طول —
+      // ده بيمنع قفل لوحة الإدارة على صاحب حساب موجود بالفعل.
+      if (!verified && email != null && email.trim().isNotEmpty) {
+        await _askVerifyEmail(email);
+      }
       // حساب قديم بدون إيميل: نطلبه مرة واحدة هنا (من غير ما نقفله).
       if (email == null || email.trim().isEmpty) {
         await _askCompleteProfile();
@@ -183,63 +191,9 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// تأكيد الإيميل بكود 6 أرقام — يثبت ملكية الإيميل بعد التسجيل.
-  Future<void> _showVerifyEmailDialog(String email, String? testCode) async {
-    final codeController = TextEditingController();
-    String? error;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('أكّد إيميلك'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('بعتنالك كود 6 أرقام على $email. صحته صالح 15 دقيقة.',
-                  style: const TextStyle(fontSize: 12.5, height: 1.5)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: codeController,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(labelText: 'كود التحقق'),
-              ),
-              if (error != null)
-                Text(error!, style: const TextStyle(color: AppColors.red, fontSize: 12)),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                try {
-                  await _api.resendVerification(email);
-                  setDialogState(() => error = 'بعتنا كود جديد على إيميلك.');
-                } catch (_) {
-                  setDialogState(() => error = 'تعذر إرسال كود جديد. حاول تاني.');
-                }
-              },
-              child: const Text('إعادة الإرسال'),
-            ),
-            GradientButton(
-              height: 40,
-              compact: true,
-              onPressed: () async {
-                try {
-                  await _api.verifyEmail(
-                      email: email, code: codeController.text.trim());
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                } catch (_) {
-                  setDialogState(() => error = 'الكود غير صحيح أو انتهت صلاحيته.');
-                }
-              },
-              child: const Text('تأكيد'),
-            ),
-          ],
-        ),
-      ),
-    );
+  /// تأكيد الإيميل بعد التسجيل — الحوار نفسه مستخدم في «المزيد» كمان.
+  Future<void> _askVerifyEmail(String email) async {
+    await showVerifyEmailDialog(context, email: email);
   }
 
   Future<void> _submit() async {
@@ -315,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
       // الصلاحيات والحقول المؤكدة من السيرفر — مش من الاسم ولا التخمين.
       await _refreshProfile();
       if (_isRegisterMode) {
-        await _showVerifyEmailDialog(email, result['verification_code'] as String?);
+        await _askVerifyEmail(email);
       }
     } on ApiException catch (e) {
       setState(() {

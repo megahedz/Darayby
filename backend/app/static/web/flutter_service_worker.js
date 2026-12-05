@@ -19,7 +19,7 @@ const RESOURCES = {"icons/Icon-maskable-512.png": "b90295afd18de1f2e483ac800712b
 "canvaskit/canvaskit.wasm": "07b9f5853202304d3b0749d9306573cc",
 "canvaskit/skwasm_heavy.js.symbols": "3c01ec03b5de6d62c34e17014d1decd3",
 "canvaskit/canvaskit.js": "140ccb7d34d0a55065fbd422b843add6",
-"main.dart.js": "36b8d629d8351033262f398aa099155b",
+"main.dart.js": "165a99c4241f5c38dd04a32b986c0d93",
 "index.html": "21e61b1b781dc6ced64a549f30f6ed49",
 "/": "21e61b1b781dc6ced64a549f30f6ed49",
 "favicon.png": "76996ac76fd097327b21f888d96a1dea",
@@ -36,13 +36,13 @@ const RESOURCES = {"icons/Icon-maskable-512.png": "b90295afd18de1f2e483ac800712b
 "assets/assets/fonts/cairo-v31-arabic_latin-regular.ttf": "23fb87e740b50a81869174f3bcecd720",
 "assets/assets/fonts/cairo-v31-arabic_latin-700.ttf": "3c3c991bced72ef76a0d75f5185bc8d6",
 "assets/AssetManifest.bin.json": "068da69164516d9ff99dcfbc5e6219e3",
-"assets/fonts/MaterialIcons-Regular.otf": "90542f48d5bfa2fcef7ccd7b98e02324",
+"assets/fonts/MaterialIcons-Regular.otf": "1d705a3ed4f1158cf7d756ccb9e39a1e",
 "assets/FontManifest.json": "27f09e078a529ab74d4e4d06924db12a",
 "assets/packages/cupertino_icons/assets/CupertinoIcons.ttf": "33b7d9392238c04c131b6ce224e13711",
 "assets/AssetManifest.bin": "ac07dba2c67e8458908d775d89b5274f",
 "apple-touch-icon.png": "f361e8bdfeed3ad8f7b356ac0eef5131",
 "manifest.json": "c8d7896b02b143830e400595815ce9a7",
-"flutter_bootstrap.js": "21d10b0d33593493ec3062391345f51f",
+"flutter_bootstrap.js": "b095a5c434494fbc4835cc53994e986a",
 "version.json": "3d95b2bd9beb64ef446b1d85559007d7"};
 // The application shell files that are downloaded before a service worker can
 // start.

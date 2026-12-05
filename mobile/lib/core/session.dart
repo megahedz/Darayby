@@ -21,6 +21,7 @@ class AppSession extends ChangeNotifier {
   static const _kUserName = 'hesabatak_user_name';
   static const _kUserEmail = 'hesabatak_user_email';
   static const _kUserPhone = 'hesabatak_user_phone';
+  static const _kEmailVerified = 'hesabatak_email_verified';
 
   String? _token;
   int? _companyId;
@@ -29,6 +30,7 @@ class AppSession extends ChangeNotifier {
   String? _userEmail;
   String? _userPhone;
   bool _isPlatformAdmin = false;
+  bool _emailVerified = false;
 
   String? get token => _token;
   int? get companyId => _companyId;
@@ -40,12 +42,18 @@ class AppSession extends ChangeNotifier {
   /// هل الحساب ده أدمن منصة؟ السيرفر هو اللي بيقولها في /auth/me —
   /// ما بنخمّنهاش محليًا ولا من الاسم (Patch 7).
   bool get isPlatformAdmin => _isPlatformAdmin;
+
+  /// هل الإيميل متأكد؟ لو لأ، «المزيد» بيعرض "أكّد إيميلك» عشان يفتح مكان
+  /// يكتب فيه الكود — ولازم الإيميل يبقى متأكد لدخول لوحة الإدارة.
+  bool get emailVerified => _emailVerified;
   bool get isLoggedIn => _token != null;
   bool get hasActiveCompany => _companyId != null;
 
   Future<void> setAuth({required String token, required String userName,
                         String? userEmail, String? userPhone}) async {
     _token = token;
+    // حساب جديد أو حساب تاني: حالة التوثيق تُقرأ من /auth/me بعد الدخول.
+    _emailVerified = false;
     _userName = userName;
     _userEmail = userEmail;
     _userPhone = userPhone;
@@ -77,6 +85,16 @@ class AppSession extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
+  /// تُضبط من استجابة /auth/me — ما بنستنتجش التوثيق بنفسنا.
+  Future<void> setEmailVerified(bool value) async {
+    if (_emailVerified == value) return;
+    _emailVerified = value;
+    notifyListeners();
+    try {
+      await _storage.write(key: _kEmailVerified, value: value ? '1' : '0');
+    } catch (_) {}
+  }
+
   /// تُضبط من استجابة /auth/me — التطبيق ما بيستنتجش صلاحية الأدمن بنفسه.
   void setPlatformAdmin(bool value) {
     if (_isPlatformAdmin == value) return;
@@ -102,6 +120,8 @@ class AppSession extends ChangeNotifier {
       _userName = await _storage.read(key: _kUserName);
       _userEmail = await _storage.read(key: _kUserEmail);
       _userPhone = await _storage.read(key: _kUserPhone);
+      _emailVerified =
+          (await _storage.read(key: _kEmailVerified)) == '1';
       final companyIdStr = await _storage.read(key: _kCompanyId);
       if (companyIdStr != null) {
         _companyId = int.tryParse(companyIdStr);
@@ -123,6 +143,7 @@ class AppSession extends ChangeNotifier {
     _userEmail = null;
     _userPhone = null;
     _isPlatformAdmin = false;
+    _emailVerified = false;
     notifyListeners();
     try {
       await _storage.deleteAll();

@@ -5,6 +5,7 @@ import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../admin/admin_screen.dart';
+import '../auth/verify_email_sheet.dart';
 import '../home/home_shell.dart';
 import 'contact_form_sheet.dart';
 
@@ -87,6 +88,13 @@ class MoreScreen extends StatelessWidget {
           const SizedBox(height: 16),
           _group(context, 'النظام', [
             _MoreItem('الإعدادات والشركة', Icons.settings_rounded, 'الإعدادات'),
+            // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد — قبل
+            // كده الحوار كان بيظهر بعد التسجيل بس، فحساب موجود مكنش
+            // يلاقي مكان يكتب فيه كود التحقق.
+            if (!AppSession.instance.emailVerified &&
+                (AppSession.instance.userEmail?.isNotEmpty ?? false))
+              _MoreItem('أكّد إيميلك', Icons.mark_email_unread_rounded, null,
+                  onTap: () => _verifyEmail(context)),
             // «لوحة الإدارة» بتظهر بس لما السيرفر يقول is_platform_admin
             // = true في /auth/me — مش من الاسم ولا من رقم الهاتف.
             if (AppSession.instance.isPlatformAdmin)
@@ -122,6 +130,22 @@ class MoreScreen extends StatelessWidget {
   /// «تواصل معنا» العائم بيفتحه في تبويبات الأقسام.
   static Future<void> _showContactForm(BuildContext context) =>
       showContactFormSheet(context);
+
+  /// تأكيد إيميل الحساب الحالي، وبعده لو بقى أدمن بنفتح اللوحة على طول.
+  static Future<void> _verifyEmail(BuildContext context) async {
+    final email = AppSession.instance.userEmail;
+    if (email == null || email.isEmpty) return;
+    final ok = await showVerifyEmailDialog(context, email: email);
+    if (!ok || !context.mounted) return;
+    if (AppSession.instance.isPlatformAdmin) {
+      Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const AdminScreen()));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'تم تأكيد الإيميل. لو اللوحة مش ظاهرة، لازم إيميلك يكون في PLATFORM_ADMIN_EMAILS على Render.')));
+    }
+  }
 
   Widget _group(BuildContext context, String title, List<_MoreItem> items) {
     return Column(
