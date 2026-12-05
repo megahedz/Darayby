@@ -1130,6 +1130,14 @@ class ApiClient {
       _post('/admin/support/messages/$id/status', {'status': status},
           useQueryParams: true);
 
+  Future<void> adminDeleteUser(int id) async {
+    final res = await _send(() => http.delete(
+          Uri.parse('$baseUrl/admin/users/$id'),
+          headers: _headers,
+        ));
+    _checkOk(res);
+  }
+
   void _checkOk(http.Response res) {
     if (res.statusCode == 401) {
       // Token missing/expired — drop the session so the UI falls back to

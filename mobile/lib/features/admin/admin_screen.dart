@@ -94,6 +94,40 @@ class _AdminScreenState extends State<AdminScreen>
         mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _deleteUser(Map<String, dynamic> user) async {
+    final id = (user['id'] as num).toInt();
+    final company = (user['company'] ?? '').toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('مسح مستخدم'),
+        content: Text('هل أنت متأكد من مسح المستخدم '
+            '${company.isEmpty ? '' : '($company)'}؟ '
+            'هذا الإجراء لا يمكن التراجع عنه.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('مسح', style: TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _api.adminDeleteUser(id);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم مسح المستخدم.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر مسح المستخدم.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -204,6 +238,20 @@ class _AdminScreenState extends State<AdminScreen>
                         label: const Text('واتساب', style: TextStyle(fontSize: 12)),
                       ),
                     ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _deleteUser(user),
+                      icon: const Icon(Icons.delete_outline, size: 16,
+                          color: Colors.redAccent),
+                      label: const Text('مسح المستخدم',
+                          style: TextStyle(fontSize: 12, color: Colors.redAccent)),
+                    ),
+                  ),
                 ],
               ),
             ],

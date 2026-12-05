@@ -3427,6 +3427,65 @@ def admin_activate_user(user_id: int, admin: User = Depends(require_platform_adm
     return {"id": target.id, "is_active": True}
 
 
+def _admin_delete_user(user_id: int, admin: User, db: Session) -> dict:
+    target = db.get(User, user_id)
+    if target is None or target.id == admin.id:
+        raise HTTPException(404, "المستخدم غير موجود.")
+    # nullify nullable FK references so production Postgres doesn't block deletion.
+    db.query(AuditLog).filter(AuditLog.user_id == user_id).update(
+        {AuditLog.user_id: None}, synchronize_session=False)
+    db.query(PlatformAuditLog).filter(PlatformAuditLog.user_id == user_id).update(
+        {PlatformAuditLog.user_id: None}, synchronize_session=False)
+    try:
+        from app.models.tax import TaxReturnExport, TaxPeriodLock
+        db.query(TaxReturnExport).filter(
+            TaxReturnExport.created_by == user_id).update(
+            {TaxReturnExport.created_by: None}, synchronize_session=False)
+        db.query(TaxPeriodLock).filter(
+            TaxPeriodLock.submitted_by == user_id).update(
+            {TaxPeriodLock.submitted_by: None}, synchronize_session=False)
+        db.query(TaxPeriodLock).filter(
+            TaxPeriodLock.unlocked_by == user_id).update(
+            {TaxPeriodLock.unlocked_by: None}, synchronize_session=False)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from app.models.payroll import PayrollSettings, PayrollRun
+        db.query(PayrollSettings).filter(
+            PayrollSettings.confirmed_by == user_id).update(
+            {PayrollSettings.confirmed_by: None}, synchronize_session=False)
+        db.query(PayrollRun).filter(
+            PayrollRun.approved_by == user_id).update(
+            {PayrollRun.approved_by: None}, synchronize_session=False)
+    except Exception:  # noqa: BLE001
+        pass
+    # non-null FKs: remove memberships and support messages.
+    from app.models.company import CompanyUser
+    from app.models.company import SupportMessage
+    db.query(CompanyUser).filter(CompanyUser.user_id == user_id).delete(
+        synchronize_session=False)
+    db.query(SupportMessage).filter(SupportMessage.user_id == user_id).delete(
+        synchronize_session=False)
+    uid = target.id
+    db.delete(target)
+    db.commit()
+    _admin_audit(db, admin, "delete_user", f"/admin/users/{user_id}",
+                 "user", uid, detail="deleted")
+    return {"id": uid, "deleted": True}
+
+
+@admin_router.delete("/users/{user_id}")
+def admin_delete_user(user_id: int, admin: User = Depends(require_platform_admin),
+                      db: Session = Depends(get_db)):
+    return _admin_delete_user(user_id, admin, db)
+
+
+@admin_router.post("/users/{user_id}/delete")
+def admin_delete_user_post(user_id: int, admin: User = Depends(require_platform_admin),
+                          db: Session = Depends(get_db)):
+    return _admin_delete_user(user_id, admin, db)
+
+
 @admin_router.get("/support/messages")
 def admin_support_messages(status: Optional[str] = Query(None),
                            admin: User = Depends(require_platform_admin),
