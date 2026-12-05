@@ -28,7 +28,7 @@ def get_db():
         db.close()
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="بيانات الدخول غير صحيحة أو انتهت صلاحيتها. سجّل الدخول مرة أخرى.",
@@ -64,6 +64,11 @@ def is_platform_admin(user: User) -> bool:
     """
     if user is None or not user.email_verified or not user.email:
         return False
+    # If email was changed after verification, revoke admin privilege
+    if user.email_changed_at and user.email_verified_at:
+        from datetime import datetime, timezone
+        if user.email_changed_at.replace(tzinfo=None) > user.email_verified_at.replace(tzinfo=None):
+            return False
     admin_emails = os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()
     if not admin_emails:
         return False
@@ -85,6 +90,9 @@ def require_platform_admin(
       * لو الأدمن فعّل 2FA، الكود إلزامي في هيدر X-TOTP-Code.
     """
     if not is_platform_admin(current_user):
+        raise HTTPException(status_code=404, detail="الصفحة غير موجودة.")
+    # TOTP (2FA) is mandatory for /admin/* access
+    if not current_user.totp_enabled:
         raise HTTPException(status_code=404, detail="الصفحة غير موجودة.")
     issued = token_issued_at(token)
     if issued is None or (

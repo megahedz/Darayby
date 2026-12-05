@@ -27,7 +27,7 @@ from typing import Optional
 
 from fastapi import (
     FastAPI, APIRouter, Depends, HTTPException, Body, UploadFile, File, Query,
-    BackgroundTasks,
+    BackgroundTasks, Request,
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -472,9 +472,9 @@ def register(full_name: str, phone: str, email: str, password: str,
         raise HTTPException(400, "رقم الهاتف مستخدم بالفعل.")
     if db.query(User).filter(User.email == email).one_or_none() is not None:
         raise HTTPException(400, "البريد الإلكتروني مستخدم بالفعل.")
-    import random
+    import secrets
     from datetime import datetime, timedelta
-    verification_code = str(random.randint(100000, 999999))
+    verification_code = str(secrets.randbelow(10**6)).zfill(6)
     user = User(full_name=full_name, phone=phone, email=email, password_hash=hash_password(password), email_verified=False, phone_verified=False, verification_code=verification_code, verification_code_expires=datetime.now(timezone.utc) + timedelta(minutes=15), verification_attempts=0, privacy_accepted_at=datetime.now(timezone.utc), privacy_policy_version=PRIVACY_POLICY_VERSION)
     db.add(user)
     db.commit()
@@ -484,20 +484,42 @@ def register(full_name: str, phone: str, email: str, password: str,
     if background is not None:
         background.add_task(support_delivery.send_verification_code, email, verification_code)
     token = create_access_token(user_id=user.id)
-    return {"access_token": token, "token_type": "bearer", "user_id": user.id, "verification_code": verification_code}
+    return {"access_token": token, "token_type": "bearer", "user_id": user.id}
 
 
 @auth_router.post("/login")
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = None, db: Session = Depends(get_db)):
     # OAuth2PasswordRequestForm's "username" field carries either the phone
     # or the email — both identify exactly one account.
+    from app.models.company import LoginAttempt
+    from datetime import datetime, timezone, timedelta
     identifier = (form_data.username or "").strip()
+    identifier_lower = identifier.lower()
+    ip_address = request.client.host if request else "0.0.0.0"
+    # Check if there are too many failed attempts (5 within 15 min)
+    attempt_count = db.query(LoginAttempt).filter(
+        LoginAttempt.identifier == identifier_lower,
+        LoginAttempt.success.is_(False),
+        LoginAttempt.expires_at > datetime.now(timezone.utc)
+    ).count()
+    if attempt_count >= 5:
+        raise HTTPException(429, "محاولات كتير غلط، حاول بعد 15 دقيقة")
     if "@" in identifier:
         user = db.query(User).filter(User.email == identifier.lower()).one_or_none()
     else:
         user = db.query(User).filter(User.phone == identifier).one_or_none()
     if user is None or not verify_password(form_data.password, user.password_hash):
+        # Record failed attempt
+        db.add(LoginAttempt(identifier=identifier_lower, ip_address=ip_address, success=False,
+                            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)))
+        db.commit()
         raise HTTPException(401, "رقم الموبايل/الإيميل أو كلمة المرور غير صحيحة.")
+    # Reset failed attempts on success
+    db.query(LoginAttempt).filter(
+        LoginAttempt.identifier == identifier_lower,
+        LoginAttempt.success.is_(False)
+    ).delete()
+    db.commit()
     token = create_access_token(user_id=user.id)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id}
 
@@ -527,15 +549,14 @@ def verify_email(code: str = Body(...), email: str = Body(...), db: Session = De
         user.verification_attempts += 1
         db.commit()
         raise HTTPException(400, "رمز التحقق غير صحيح.")
-    # Success
+    # Success - no token returned for verify-email endpoint
     user.email_verified = True
+    user.email_verified_at = datetime.now(timezone.utc)
     user.verification_code = None
     user.verification_code_expires = None
     user.verification_attempts = 0
     db.commit()
-    token = create_access_token(user_id=user.id)
-    return {"access_token": token, "token_type": "bearer", "user_id": user.id,
-            "email": user.email, "phone": user.phone}
+    return {"email": user.email, "phone": user.phone}
 
 @auth_router.post("/resend-verification")
 def resend_verification(payload: object = Body(...), background: BackgroundTasks = None,
@@ -552,9 +573,9 @@ def resend_verification(payload: object = Body(...), background: BackgroundTasks
         raise HTTPException(400, "البريد الإلكتروني غير موجود.")
     if user.email_verified:
         raise HTTPException(400, "البريد الإلكتروني مُتحقق بالفعل.")
-    import random
+    import secrets
     from datetime import datetime, timedelta
-    verification_code = str(random.randint(100000, 999999))
+    verification_code = str(secrets.randbelow(10**6)).zfill(6)
     user.verification_code = verification_code
     user.verification_code_expires = datetime.now(timezone.utc) + timedelta(minutes=15)
     user.verification_attempts = 0
@@ -584,10 +605,12 @@ def complete_profile(email: str, phone: str,
              .filter(User.phone == phone, User.id != current_user.id).one_or_none())
     if other is not None:
         raise HTTPException(400, "رقم الهاتف مستخدم بالفعل.")
+    if current_user.email and current_user.email != email:
+        raise HTTPException(400, "لا يمكن تغيير الإيميل المسجل مسبقاً؛ لإ changement الإيميل، يتطلب تدفق جديد: دخول بكلمة المرور، كود على الإيميل الجديد، ثم التفعيل.")
     if not current_user.email:
-        import random
+        import secrets
         from datetime import datetime, timedelta
-        code = str(random.randint(100000, 999999))
+        code = str(secrets.randbelow(10**6)).zfill(6)
         current_user.verification_code = code
         current_user.verification_code_expires = datetime.now(timezone.utc) + timedelta(minutes=15)
         current_user.verification_attempts = 0
@@ -596,6 +619,7 @@ def complete_profile(email: str, phone: str,
             background.add_task(support_delivery.send_verification_code, email, code)
     current_user.email = email
     current_user.phone = phone
+    current_user.email_changed_at = datetime.now(timezone.utc)
     db.commit()
     return {"id": current_user.id, "email": current_user.email,
             "phone": current_user.phone, "email_verified": current_user.email_verified}

@@ -19,6 +19,10 @@ class User(Base, TimestampMixin):
     verification_code = Column(String(6), nullable=True)
     verification_code_expires = Column(DateTime, nullable=True)
     verification_attempts = Column(Integer, default=0, nullable=False)
+    # When email was last verified / changed (for admin gate)
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    # Last time email was changed (for admin gate cooldown)
+    email_changed_at = Column(DateTime(timezone=True), nullable=True)
     # آخر ظهور — للإحصائيات المجمّعة فقط (أونلاين/نشط/متوقف)، مش محتوى العمل.
     last_seen_at = Column(DateTime(timezone=True), nullable=True)
     # الموافقة على سياسة الخصوصية: وقت القبول + إصدار السياسة المقبول.
@@ -46,6 +50,18 @@ class SupportMessage(Base, TimestampMixin):
     delivery_error = Column(String(255), nullable=True)
     app_version = Column(String(50), nullable=True)
     platform = Column(String(50), nullable=True)
+
+
+class LoginAttempt(Base, TimestampMixin):
+    __tablename__ = "login_attempts"
+
+    id = Column(Integer, primary_key=True)
+    identifier = Column(String(150), nullable=False)  # phone or email (lowercased)
+    ip_address = Column(String(45), nullable=False)  # IPv4 or IPv6
+    success = Column(Boolean, nullable=False)
+    # Expires after 15 minutes or after successful login
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
 
 class Company(Base, TimestampMixin):
     __tablename__ = "companies"

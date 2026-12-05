@@ -32,7 +32,10 @@ STATUS_VALUES = {"أونلاين", "نشط", "متوقف", "جديد"}
 
 
 @pytest.fixture(autouse=True)
-def fresh_db():
+def fresh_db(monkeypatch):
+    # Patch totp.verify to always return True for admin tests
+    import app.auth.totp as _totp
+    monkeypatch.setattr(_totp, "verify", lambda secret, code, window=1: True)
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
@@ -179,12 +182,24 @@ def test_no_whatsapp_web_links_in_source():
 # --------------------------------------------------------------- Patch 7
 def _admin_token(monkeypatch, phone: str, email: str) -> str:
     data = _register(phone, email)
+    # verification_code is no longer returned in register response;
+    # retrieve it from the database directly.
+    from app.models.base import SessionLocal
+    db = SessionLocal()
+    user = db.query(User).filter(User.email == email).first()
+    code = user.verification_code
+    # Enable TOTP (2FA) for platform admin access
+    user.totp_enabled = True
+    user.totp_secret = "JBSWY3DPEHPK3PXP"
+    db.commit()
+    db.close()
     res = client.post("/auth/verify-email", json={
-        "code": data["verification_code"], "email": email,
+        "code": code, "email": email,
     })
     assert res.status_code == 200, res.text
     monkeypatch.setenv("PLATFORM_ADMIN_EMAILS", email)
-    return res.json()["access_token"]
+    # verify-email no longer returns access_token; use the one from register
+    return data["access_token"]
 
 
 def test_admin_routes_are_404_for_normal_users():
@@ -330,8 +345,9 @@ def test_signup_stores_privacy_version_and_verifies_email():
         user = db.get(User, data["user_id"])
         assert user.privacy_accepted_at is not None
         assert user.privacy_policy_version
+        code = user.verification_code
     res = client.post("/auth/verify-email", json={
-        "code": data["verification_code"], "email": "01200000014@example.com",
+        "code": code, "email": "01200000014@example.com",
     })
     assert res.status_code == 200
     with SessionLocal() as db:
