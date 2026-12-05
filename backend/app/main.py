@@ -475,10 +475,15 @@ def register(full_name: str, phone: str, email: str, password: str,
 
 @auth_router.post("/login")
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    # OAuth2PasswordRequestForm's "username" field carries the phone number here.
-    user = db.query(User).filter(User.phone == form_data.username).one_or_none()
+    # OAuth2PasswordRequestForm's "username" field carries either the phone
+    # or the email — both identify exactly one account.
+    identifier = (form_data.username or "").strip()
+    if "@" in identifier:
+        user = db.query(User).filter(User.email == identifier.lower()).one_or_none()
+    else:
+        user = db.query(User).filter(User.phone == identifier).one_or_none()
     if user is None or not verify_password(form_data.password, user.password_hash):
-        raise HTTPException(401, "رقم الهاتف أو كلمة المرور غير صحيحة.")
+        raise HTTPException(401, "رقم الموبايل/الإيميل أو كلمة المرور غير صحيحة.")
     token = create_access_token(user_id=user.id)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id}
 

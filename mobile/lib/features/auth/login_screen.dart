@@ -271,8 +271,13 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015\nمثال: 01012345678');
       return;
     }
-    if (!_isRegisterMode && RegExp(r'[A-Za-z]').hasMatch(phone)) {
-      setState(() => _error = 'سجّل الدخول برقم الموبايل نفسه اللي سجّلت بيه (11 رقم)');
+    // في الدخول: رقم الموبايل (11 رقم) أو الإيميل المسجّل — غير كده رسالة فورية.
+    if (!_isRegisterMode &&
+        (phone.contains('@')
+            ? !_emailRe.hasMatch(phone)
+            : !RegExp(r'^01[0-5]\d{8}$').hasMatch(phone))) {
+      setState(() => _error =
+          'اكتب رقم الموبايل (11 رقم يبدأ بـ 010/011/012/015)\nأو الإيميل اللي سجّلت بيه\nمثال: 01012345678 أو name@example.com');
       return;
     }
     if (_isRegisterMode && !_privacyAccepted) {
@@ -694,17 +699,23 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                           TextField(
                             controller: _phoneController,
-                            // السيرفر بيسجّل الدخول برقم الموبايل بس (مفيش
-                            // اسم مستخدم)， فالكيبورد رقمي والوصف واضح — عشان
-                            // محدش يكتب اسمه في الخانة دي ويستنى كتير على الفاضي.
-                            keyboardType: TextInputType.phone,
+                            // السيرفر بيقبل رقم الموبايل أو الإيميل اللي سجّلت
+                            // بيه — مفيش اسم مستخدم منفصل.
+                            keyboardType: TextInputType.emailAddress,
                             autocorrect: false,
                             enableSuggestions: false,
                             textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'رقم الموبايل',
-                              hintText: '01xxxxxxxxx',
-                              prefixIcon: Icon(Icons.phone_android_outlined),
+                            decoration: InputDecoration(
+                              // في التسجيل: رقم الموبايل بس. في الدخول: رقم أو إيميل.
+                              labelText: _isRegisterMode
+                                  ? 'رقم الموبايل'
+                                  : 'رقم الموبايل أو الإيميل',
+                              hintText: _isRegisterMode
+                                  ? '01xxxxxxxxx'
+                                  : '01xxxxxxxxx أو name@example.com',
+                              prefixIcon: Icon(_isRegisterMode
+                                  ? Icons.phone_android_outlined
+                                  : Icons.person_outline),
                             ),
                           ),
                           const SizedBox(height: 14),
