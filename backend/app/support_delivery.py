@@ -80,23 +80,25 @@ def _split_sender(raw: str) -> tuple[str, str]:
     return "", text
 
 
-def _send_via_brevo_api(to: str, subject: str, body: str,
-                        reply_to: str | None = None) -> bool | None:
+def _brevo_api_send(to: str, subject: str, body: str,
+                    reply_to: str | None = None) -> tuple[bool, str] | None:
     """Brevo HTTP API على 443 — مفيش بورتات SMTP ولا حجب من Render.
 
-    None = مفيش BREVO_API_KEY (نسيب SMTP يتولى)، True/False = نتيجة الإرسال.
+    None = مفيش BREVO_API_KEY (نسيب SMTP يتولى)، غير كده (نجح؟، السبب).
+    السبب بييجي من Brevo نفسه ومفيهوش المفتاح — بيقول صريح لو الـ
+    sender مش موثّق أو الإيميل غلط، فالتشخيص ما يحتاجش لوحة Render.
     """
     key = _env("BREVO_API_KEY")
     if not key:
         return None
     to = _clean_header(to)
     if not to:
-        return False
+        return False, "مفيش إيميل مستلم"
     name, sender_email = _split_sender(
         _env("SMTP_FROM") or _env("SUPPORT_TO_EMAIL") or _env("SMTP_USER"))
     if not sender_email or "@" not in sender_email:
         logger.warning("[support] BREVO_API_KEY set but no valid sender email")
-        return False
+        return False, "SMTP_FROM مش صالح (مثال: ضرايبي <mail@example.com>)"
     payload: dict[str, object] = {
         "sender": {"email": sender_email, **({"name": name} if name else {})},
         "to": [{"email": to}],
@@ -115,13 +117,29 @@ def _send_via_brevo_api(to: str, subject: str, body: str,
         )
     except Exception as exc:  # noqa: BLE001 — never leak keys to users
         logger.warning("[support] brevo api delivery failed (%s)", exc.__class__.__name__)
-        return False
+        return False, f"الاتصال بـ Brevo فشل: {exc.__class__.__name__}"
     if res.status_code >= 300:
         # جسم خطأ Brevo مفيهوش المفتاح — يوضح السبب (sender غير موثّق مثلًا).
         logger.warning("[support] brevo api rejected: %s %s",
                        res.status_code, res.text[:300])
-        return False
-    return True
+        return False, f"Brevo رفض ({res.status_code}): {res.text[:300]}"
+    return True, f"Brevo قبل الرسالة ({res.status_code})"
+
+
+def _send_via_brevo_api(to: str, subject: str, body: str,
+                        reply_to: str | None = None) -> bool | None:
+    outcome = _brevo_api_send(to, subject, body, reply_to)
+    return None if outcome is None else outcome[0]
+
+
+def send_email_result(to: str, subject: str, body: str) -> tuple[bool, str]:
+    """زيه زي send_email بس بيرجّع سبب الفشل كمان — للتشخيص من غير لوج."""
+    via_api = _brevo_api_send(to, subject, body)
+    if via_api is not None:
+        return via_api
+    if send_email(to, subject, body):
+        return True, "اتبعث عبر SMTP"
+    return False, "SMTP فشل (Render بيسدّ بورتاته) — ضيف BREVO_API_KEY"
 
 
 def send_email(to: str, subject: str, body: str, reply_to: str | None = None) -> bool:

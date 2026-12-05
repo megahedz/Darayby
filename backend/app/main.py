@@ -649,6 +649,35 @@ def me(current_user: User = Depends(get_current_user)):
             "is_platform_admin": is_platform_admin(current_user)}
 
 
+# اختبار ربط البريد: رسالة تجريبية على إيميل صاحب الحساب نفسه، ورد Brevo
+# بيرجع في الاستجابة — من غير ما حد يفتح لوحة Render ولا اللوج.
+_EMAIL_TEST_AT: dict[int, float] = {}
+_EMAIL_TEST_LOCK = threading.Lock()
+
+
+@auth_router.post("/email-test")
+def email_test(current_user: User = Depends(get_current_user)):
+    """بيبعت رسالة تجريبية لإيميل الحساب ويرجّع رد Brevo (نجح/رفض والسبب).
+
+    استخدامه: من التطبيق أو curl بـ token — بيرجّع `ok` و`detail`. والرد
+    في الاستجابة مش فيه أي مفتاح، ورسالة واحدة كل دقيقة لكل مستخدم.
+    """
+    now = time.time()
+    with _EMAIL_TEST_LOCK:
+        last = _EMAIL_TEST_AT.get(current_user.id, 0.0)
+        if now - last < 60:
+            raise HTTPException(429, "استنى دقيقة قبل محاولة تانية.")
+        _EMAIL_TEST_AT[current_user.id] = now
+    ok, detail = support_delivery.send_email_result(
+        current_user.email,
+        "[ضرايبي] رسالة اختبار البريد",
+        "لو وصلتك الرسالة دي، ربط البريد شغال.\n",
+    )
+    channel = ("brevo-api" if support_delivery._env("BREVO_API_KEY")
+               else ("smtp" if support_delivery._env("SMTP_HOST") else "none"))
+    return {"ok": ok, "detail": detail, "to": current_user.email, "channel": channel}
+
+
 # ======================================================================
 # COMPANIES — creating a company requires login; listing "my companies" too.
 # ======================================================================
