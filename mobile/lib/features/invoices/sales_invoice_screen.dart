@@ -38,6 +38,8 @@ class _InvoiceItem {
   double quantity = 1;
   double unitPrice = 0;
   double discount = 0;
+  double currentStock = 0; // رصيد الصنف المتاح (يُحدَّث من الأصناف)
+  String unit = 'قطعة';
   final TextEditingController nameController = TextEditingController();
   final FocusNode nameFocus = FocusNode();
   final TextEditingController priceController = TextEditingController();
@@ -224,9 +226,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           item.unitPrice = price;
           item.priceController.text = price == 0 ? '' : AppFmt.num(price);
         }
+        item.currentStock = double.tryParse(match['current_stock'] as String? ?? '0') ?? 0;
+        item.unit = match['unit'] as String? ?? 'قطعة';
       } else {
         item.productId = null;
         item.name = text.trim();
+        item.currentStock = 0;
+        item.unit = 'قطعة';
       }
     });
   }
@@ -393,6 +399,14 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       if (i.productId == null && i.name.trim().isEmpty) continue;
       mergedItems.add(i);
       if (i.productId != null) seenIds.add(i.productId!);
+    }
+    // التحقق من كميات الأصناف (بعد الدمج) مقابل الرصيد المتاح.
+    for (final i in mergedItems) {
+      if (i.lineTotal > 0 && i.productId != null && i.currentStock > 0 &&
+          i.quantity > i.currentStock) {
+        _toast('الكمية المطلوبة من «${i.name}» أكبر من الرصيد المتاح (${AppFmt.num(i.currentStock)})');
+        return;
+      }
     }
     setState(() => _saving = true);
     try {
@@ -1026,11 +1040,25 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
               ),
             ],
           ),
-          // وصف البند (اختياري) + خصم البند.
+          // وصف البند (اختياري) + خصم البند + رصيد الصنف.
           Padding(
             padding: const EdgeInsets.only(top: 6, right: 36),
             child: Row(
               children: [
+                if (item.productId != null && item.currentStock >= 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(
+                      'الرصيد: ${AppFmt.num(item.currentStock)} ${item.unit}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: item.quantity > item.currentStock && item.currentStock > 0
+                            ? AppColors.red
+                            : AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 Expanded(
                   child: TextField(
                     controller: item.descController,
