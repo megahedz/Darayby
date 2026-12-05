@@ -20,31 +20,68 @@ class AppSession extends ChangeNotifier {
   static const _kCompanyName = 'hesabatak_company_name';
   static const _kUserName = 'hesabatak_user_name';
   static const _kUserEmail = 'hesabatak_user_email';
+  static const _kUserPhone = 'hesabatak_user_phone';
 
   String? _token;
   int? _companyId;
   String? _companyName;
   String? _userName;
   String? _userEmail;
+  String? _userPhone;
+  bool _isPlatformAdmin = false;
 
   String? get token => _token;
   int? get companyId => _companyId;
   String? get companyName => _companyName;
   String? get userName => _userName;
   String? get userEmail => _userEmail;
+  String? get userPhone => _userPhone;
+
+  /// هل الحساب ده أدمن منصة؟ السيرفر هو اللي بيقولها في /auth/me —
+  /// ما بنخمّنهاش محليًا ولا من الاسم (Patch 7).
+  bool get isPlatformAdmin => _isPlatformAdmin;
   bool get isLoggedIn => _token != null;
   bool get hasActiveCompany => _companyId != null;
 
-  Future<void> setAuth({required String token, required String userName, String? userEmail}) async {
+  Future<void> setAuth({required String token, required String userName,
+                        String? userEmail, String? userPhone}) async {
     _token = token;
     _userName = userName;
     _userEmail = userEmail;
+    _userPhone = userPhone;
     notifyListeners();
     await _storage.write(key: _kToken, value: token);
     await _storage.write(key: _kUserName, value: userName);
     if (userEmail != null) {
       await _storage.write(key: _kUserEmail, value: userEmail);
     }
+    if (userPhone != null) {
+      await _storage.write(key: _kUserPhone, value: userPhone);
+    }
+  }
+
+  /// تحديث الإيميل/الموبايل من السيرفر (/auth/me) — للحسابات القديمة
+  /// وللتعبئة المسبقة لنموذج «تواصل معنا».
+  Future<void> setProfile({String? email, String? phone}) async {
+    var changed = false;
+    if (email != null && email.isNotEmpty && email != _userEmail) {
+      _userEmail = email;
+      await _storage.write(key: _kUserEmail, value: email);
+      changed = true;
+    }
+    if (phone != null && phone.isNotEmpty && phone != _userPhone) {
+      _userPhone = phone;
+      await _storage.write(key: _kUserPhone, value: phone);
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// تُضبط من استجابة /auth/me — التطبيق ما بيستنتجش صلاحية الأدمن بنفسه.
+  void setPlatformAdmin(bool value) {
+    if (_isPlatformAdmin == value) return;
+    _isPlatformAdmin = value;
+    notifyListeners();
   }
 
   Future<void> setActiveCompany({required int id, required String name}) async {
@@ -64,6 +101,7 @@ class AppSession extends ChangeNotifier {
       _token = token;
       _userName = await _storage.read(key: _kUserName);
       _userEmail = await _storage.read(key: _kUserEmail);
+      _userPhone = await _storage.read(key: _kUserPhone);
       final companyIdStr = await _storage.read(key: _kCompanyId);
       if (companyIdStr != null) {
         _companyId = int.tryParse(companyIdStr);
@@ -83,6 +121,8 @@ class AppSession extends ChangeNotifier {
     _companyName = null;
     _userName = null;
     _userEmail = null;
+    _userPhone = null;
+    _isPlatformAdmin = false;
     notifyListeners();
     try {
       await _storage.deleteAll();

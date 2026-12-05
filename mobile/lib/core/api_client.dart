@@ -75,6 +75,7 @@ class ApiClient {
     required String phone,
     required String email,
     required String password,
+    bool privacyAccepted = true,
   }) async {
     final res = await _send(
       () => http.post(
@@ -83,6 +84,7 @@ class ApiClient {
           'phone': phone,
           'email': email,
           'password': password,
+          'privacy_accepted': privacyAccepted ? 'true' : 'false',
         }),
         headers: _headers,
       ).timeout(const Duration(seconds: 90)),
@@ -1059,6 +1061,50 @@ class ApiClient {
         'platform': platform.trim(),
     }, useQueryParams: true);
   }
+
+  // ------------------------------------------------------------ حساب/أدمن
+  /// /auth/me — السيرفر هو اللي يقول هل الحساب أدمن منصة، وقيم الإيميل/
+  /// الموبايل المؤكدة. ما بنخمّنش صلاحية من الاسم أبدًا (Patch 7).
+  Future<Map<String, dynamic>> me() async =>
+      await _get('/auth/me') as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> verifyEmail({
+    required String email,
+    required String code,
+  }) =>
+      _postJson('/auth/verify-email', {'email': email, 'code': code});
+
+  Future<Map<String, dynamic>> resendVerification(String email) =>
+      _postJson('/auth/resend-verification', {'email': email});
+
+  /// إكمال حساب قديم بدون إيميل/موبايل — مرة واحدة بدون قفل الحساب.
+  Future<Map<String, dynamic>> completeProfile({
+    required String email,
+    required String phone,
+  }) =>
+      _post('/auth/complete-profile',
+          {'email': email, 'phone': phone}, useQueryParams: true);
+
+  // ------------------------------ لوحة الإدارة (أدمن المنصة فقط)
+  /// كل مسارات /admin/* ترجع 404 لغير الأدمن — الشاشة ما تظهرش إلا لو
+  /// isPlatformAdmin = true من /auth/me.
+  Future<List<dynamic>> adminUsers() async =>
+      await _get('/admin/users') as List<dynamic>;
+
+  Future<Map<String, dynamic>> adminStats() async =>
+      await _get('/admin/stats') as Map<String, dynamic>;
+
+  Future<List<dynamic>> adminSupportMessages() async =>
+      await _get('/admin/support/messages') as List<dynamic>;
+
+  Future<int> adminSupportUnread() async {
+    final body = await _get('/admin/support/unread-count') as Map<String, dynamic>;
+    return (body['unread'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<Map<String, dynamic>> adminSetSupportStatus(int id, String status) =>
+      _post('/admin/support/messages/$id/status', {'status': status},
+          useQueryParams: true);
 
   void _checkOk(http.Response res) {
     if (res.statusCode == 401) {

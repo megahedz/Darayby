@@ -9,7 +9,7 @@ from .documents import (
     Payment, PaymentDirection, PaymentMethod, DocumentStatus,
     ExpenseCategory, Expense,
 )
-from .misc import AuditLog, AppSetting
+from .misc import AuditLog, AppSetting, PlatformAuditLog
 from .tax import (
     VatCommodityCode, VatScheduleGood, WhtTransactionNature, WhtDeductionType,
     WhtDeduction, TaxReturnExport, TaxPeriodLock,

@@ -6,13 +6,16 @@ FastAPI dependencies that:
      reaching another company's data" requirement, enforced on every
      request rather than trusted from the client.
 """
-from fastapi import Depends, HTTPException, status
+import os
+from datetime import datetime, timedelta, timezone
+
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.models.base import SessionLocal
 from app.models.company import User, CompanyUser
-from app.auth.security import decode_access_token
+from app.auth.security import decode_access_token, token_issued_at
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -37,7 +40,72 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).one_or_none()
     if user is None:
         raise credentials_error
+    # آخر ظهور — للإحصائيات المجمّعة فقط (أونلاين/نشط/متوقف). بنكتب مرة كل
+    # 5 دقائق كحد أقصى عشان ما نحمّلش قاعدة البيانات بكتابة في كل طلب.
+    try:
+        now = datetime.now(timezone.utc)
+        seen = user.last_seen_at
+        if seen is not None and seen.tzinfo is None:
+            seen = seen.replace(tzinfo=timezone.utc)
+        if seen is None or now - seen > timedelta(minutes=5):
+            user.last_seen_at = now
+            db.commit()
+    except Exception:  # noqa: BLE001 — فشل التتبّع ما يمنعش الطلب أبدًا
+        db.rollback()
     return user
+
+
+# ------------------------------------------------------- platform admin (Patch 7)
+def is_platform_admin(user: User) -> bool:
+    """أدمن المنصة = إيميل موثّق موجود في PLATFORM_ADMIN_EMAILS.
+
+    ما بنعرّفش الأدمن بالاسم أو اسم المستخدم: أي حد يقدر يسجّل باسم
+    "Megahed" — الإيميل الموثّق فقط هو اللي يفتح اللوحة.
+    """
+    if user is None or not user.email_verified or not user.email:
+        return False
+    admin_emails = os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()
+    if not admin_emails:
+        return False
+    allowed = {e.strip().lower() for e in admin_emails.split(",") if e.strip()}
+    return user.email.lower() in allowed
+
+
+ADMIN_FRESH_LOGIN_MINUTES = 10
+
+
+def require_platform_admin(
+    request: Request,
+    token: str = Depends(oauth2_scheme),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """حماية كل مسارات /admin/*:
+      * غير الأدمن ياخد 404 (مش 403) — ما نكشفش حتى وجود اللوحة؛
+      * لازم تسجيل دخول حديث (≤10 دقائق) بدل إعادة كتابة كلمة المرور؛
+      * لو الأدمن فعّل 2FA، الكود إلزامي في هيدر X-TOTP-Code.
+    """
+    if not is_platform_admin(current_user):
+        raise HTTPException(status_code=404, detail="الصفحة غير موجودة.")
+    issued = token_issued_at(token)
+    if issued is None or (
+        datetime.now(timezone.utc) - issued
+    ) > timedelta(minutes=ADMIN_FRESH_LOGIN_MINUTES):
+        raise HTTPException(
+            status_code=401,
+            detail="لأمان حسابك: سجّل الدخول من جديد قبل فتح لوحة الإدارة "
+                   "(الدخول صالح للوحة 10 دقائق).",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if current_user.totp_enabled:
+        from app.auth import totp
+        code = request.headers.get("x-totp-code", "")
+        if not totp.verify(current_user.totp_secret or "", code):
+            raise HTTPException(
+                status_code=401,
+                detail="كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return current_user
 
 
 def verify_company_access(

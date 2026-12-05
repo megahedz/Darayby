@@ -18,6 +18,7 @@ import '../assets/fixed_assets_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 import '../more/more_screen.dart';
+import '../more/contact_form_sheet.dart';
 import '../taxes/taxes_screen.dart';
 import '../payroll/payroll_screen.dart';
 import '../operations/new_operation_sheet.dart';
@@ -72,6 +73,31 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   String _current = 'الرئيسية';
 
+  /// زر «تواصل معنا» العائم بيتصغّر لأيقونة أثناء التمرير للأسفل.
+  bool _fabCollapsed = false;
+
+  /// تبويبات الأقسام اللي يظهر عليها الزر — مش النماذج ولا الشاشات اللي
+  /// فيها شريط إجراءات سفلي، عشان ما يغطّيش حفظ/حذف.
+  static const _contactTabs = {
+    'الرئيسية', 'العملاء', 'الموردون', 'المزيد', 'الإعدادات',
+  };
+
+  bool _onScroll(ScrollNotification notification) {
+    // depth 0 فقط: قوائم جوه كروت ما تحرّكش الزر.
+    if (notification.depth != 0) return false;
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0;
+      if (delta > 2 && !_fabCollapsed) {
+        setState(() => _fabCollapsed = true);
+      } else if (delta < -2 && _fabCollapsed) {
+        setState(() => _fabCollapsed = false);
+      }
+    } else if (notification is ScrollEndNotification && _fabCollapsed) {
+      setState(() => _fabCollapsed = false);
+    }
+    return false;
+  }
+
   void _go(String section) {
     if (!mounted) return;
     setState(() => _current = section);
@@ -112,9 +138,13 @@ class _HomeShellState extends State<HomeShell> {
       children: [
         const _SyncBanner(),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: KeyedSubtree(key: ValueKey(_current), child: _buildScreen(_current)),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: KeyedSubtree(
+                  key: ValueKey(_current), child: _buildScreen(_current)),
+            ),
           ),
         ),
       ],
@@ -122,6 +152,15 @@ class _HomeShellState extends State<HomeShell> {
 
     final scaffold = Scaffold(
       key: HomeShell.scaffoldKey,
+      // «تواصل معنا» العائم: على تبويبات الأقسام بس، بعيد عن زر «+» في
+      // النص، وفوق الشريط السفلي عشان آخر صف في القوايم ما يتغطاش.
+      floatingActionButton: _contactTabs.contains(_current)
+          ? Padding(
+              padding: EdgeInsets.only(bottom: wide ? 16 : 84 + 10, right: 4),
+              child: ContactUsFab(collapsed: _fabCollapsed),
+            )
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       drawer: AppDrawer(
         groups: HomeShell.groups,
         current: _current,

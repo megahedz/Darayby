@@ -27,7 +27,7 @@ dependencies:
   file_picker: ^8.0.3            # pick a backup file for restore
   path_provider: ^2.1.2          # temp dir for shared export/backup files
   package_info_plus: ^9.0.1
-  url_launcher: ^6.3.0            # فتح واتساب الدعم (٠١٢٧٢٤٧٤٩١٨)
+  url_launcher: ^6.3.0            # فتح روابط خارجية (زي سياسة الخصوصية)
   # sqlite/drift + connectivity/sync packages are added in Phase 2 once
   # offline-first sync (spec §42) is implemented.
 

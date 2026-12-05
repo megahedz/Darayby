@@ -21,11 +21,14 @@ try:  # pragma: no cover - depends on the host
     sys.stdout.reconfigure(line_buffering=True)
 except Exception:  # pragma: no cover
     pass
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, Body, UploadFile, File, Query
+from fastapi import (
+    FastAPI, APIRouter, Depends, HTTPException, Body, UploadFile, File, Query,
+    BackgroundTasks,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import func
@@ -46,7 +49,7 @@ from app.models.base import (
 from app.models import Company, Customer, Supplier, Product, Account
 from app.models.company import User, CompanyUser, SupportMessage
 from app.models.journal import JournalEntry, JournalEntryLine
-from app.models.misc import AuditLog, AppSetting
+from app.models.misc import AuditLog, AppSetting, PlatformAuditLog
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
 from app.accounting.erp_chart import seed_erp_chart, legacy_mapping_markdown
 from app.schema_upgrade import (
@@ -84,7 +87,10 @@ from app.models.accounts import SystemAccountCode
 from app.auth.security import hash_password, verify_password, create_access_token, SECRET_KEY
 from app.auth.dependencies import (
     get_db, get_current_user, verify_company_access, RoleChecker, ROLE_PERMISSIONS,
+    is_platform_admin, require_platform_admin,
 )
+from app import support_delivery
+from app.auth import totp
 from fastapi import Response
 from urllib.parse import quote
 
@@ -282,6 +288,22 @@ def _require_cloud_postgres() -> None:
         )
 
 
+def _support_retry_loop() -> None:
+    """إعادة محاولة تسليم رسائل «تواصل معنا» اللي فشلت — كل 5 دقائق.
+
+    الرسالة بتفضل في الجدول بـ delivery_status=failed، والمهمة دي تعيد
+    المحاولة من غير ما تعطّل الإقلاع ولا توقف أي طلب.
+    """
+    while True:
+        try:
+            sent = support_delivery.retry_failed_support_messages()
+            if sent:
+                print(f"[support] retry delivered {sent} message(s)", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[support] retry loop skipped: {exc.__class__.__name__}", flush=True)
+        time.sleep(300)
+
+
 @app.on_event("startup")
 def on_startup():
     # Only environment checks run before the port opens — they touch no network.
@@ -303,6 +325,11 @@ def on_startup():
         # SQLite is local and instant: dev and the pytest suite keep the old
         # deterministic behaviour (tables exist before the first request).
         _ensure_database_ready()
+    # مهمة دورية في الخلفية: إعادة محاولة تسليم رسائل «تواصل معنا» الفاشلة
+    # (Patch 6) — btشتغل حتى لو الإعدادات لسه مش مضبوطة، وبتخرج بهدوء.
+    threading.Thread(
+        target=_support_retry_loop, daemon=True, name="support-retry"
+    ).start()
 
 
 def _ensure_database_ready() -> None:
@@ -403,9 +430,19 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 @auth_router.post("/register")
-def register(full_name: str, phone: str, email: str, password: str, privacy_accepted: bool = True, db: Session = Depends(get_db)):
+def register(full_name: str, phone: str, email: str, password: str,
+             privacy_accepted: bool = True,
+             background: BackgroundTasks = None,
+             db: Session = Depends(get_db)):
+    """إنشاء حساب: الشركة + المالك — الإيميل والموبايل إجباريين (Patch 7).
+
+    الإيميل يجب التحقق منه بكود 6 أرقام؛ الموبايل يتحفظ كما هو بدون SMS.
+    بيانات المالك للتواصل (إيميل/واتساب الاستلام) مش هنا خالص — متغيرات
+    بيئة على Render فقط (شوف app/support_delivery.py).
+    """
     # البريد الإجباري: يُطبَّع (أحرف صغيرة/بدون فراغات) ثم يُتحقق من صيغته.
     email = email.strip().lower()
+    phone = phone.strip()
     if not privacy_accepted:
         raise HTTPException(400, "يجب الموافقة على سياسة الخصوصية.")
     if not _EMAIL_RE.match(email):
@@ -424,10 +461,14 @@ def register(full_name: str, phone: str, email: str, password: str, privacy_acce
     import random
     from datetime import datetime, timedelta
     verification_code = str(random.randint(100000, 999999))
-    user = User(full_name=full_name, phone=phone, email=email, password_hash=hash_password(password), email_verified=False, phone_verified=False, verification_code=verification_code, verification_code_expires=datetime.now(timezone.utc) + timedelta(minutes=15), verification_attempts=0)
+    user = User(full_name=full_name, phone=phone, email=email, password_hash=hash_password(password), email_verified=False, phone_verified=False, verification_code=verification_code, verification_code_expires=datetime.now(timezone.utc) + timedelta(minutes=15), verification_attempts=0, privacy_accepted_at=datetime.now(timezone.utc), privacy_policy_version=PRIVACY_POLICY_VERSION)
     db.add(user)
     db.commit()
-    # TODO: Send verification code via email
+    # كود التحقق يتسلّم بالإيميل في الخلفية (لو SMTP مضبوط على Render).
+    # الرمز في الاستجابة موجه لصاحب الحساب فقط، وبيتوقف الاعتماد عليه
+    # بمجرد ضبط SMTP.
+    if background is not None:
+        background.add_task(support_delivery.send_verification_code, email, verification_code)
     token = create_access_token(user_id=user.id)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id, "verification_code": verification_code}
 
@@ -452,9 +493,12 @@ def verify_email(code: str = Body(...), email: str = Body(...), db: Session = De
         raise HTTPException(400, "البريد الإلكتروني مُتحقق بالفعل.")
     if user.verification_code is None:
         raise HTTPException(400, "لا يوجد رمز تحقق. اطلب رمزًا جديدًا.")
-    # Check expiry
+    # Check expiry (SQLite بيرجع naive وPostgres بيرجع aware — نوحّدهم UTC)
     from datetime import datetime, timezone
-    if user.verification_code_expires is None or datetime.now(timezone.utc) > user.verification_code_expires:
+    expires = user.verification_code_expires
+    if expires is not None and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires is None or datetime.now(timezone.utc) > expires:
         raise HTTPException(400, "انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.")
     # Check max attempts
     if user.verification_attempts >= 5:
@@ -471,10 +515,12 @@ def verify_email(code: str = Body(...), email: str = Body(...), db: Session = De
     user.verification_attempts = 0
     db.commit()
     token = create_access_token(user_id=user.id)
-    return {"access_token": token, "token_type": "bearer", "user_id": user.id}
+    return {"access_token": token, "token_type": "bearer", "user_id": user.id,
+            "email": user.email, "phone": user.phone}
 
 @auth_router.post("/resend-verification")
-def resend_verification(email: str = Body(...), db: Session = Depends(get_db)):
+def resend_verification(email: str = Body(...), background: BackgroundTasks = None,
+                        db: Session = Depends(get_db)):
     """Resend verification code. Max 3 times per hour."""
     email = email.strip().lower()
     user = db.query(User).filter(User.email == email).one_or_none()
@@ -489,13 +535,98 @@ def resend_verification(email: str = Body(...), db: Session = Depends(get_db)):
     user.verification_code_expires = datetime.now(timezone.utc) + timedelta(minutes=15)
     user.verification_attempts = 0
     db.commit()
-    # TODO: Send verification code via email
+    if background is not None:
+        background.add_task(support_delivery.send_verification_code, email, verification_code)
     return {"message": "تم إرسال رمز تحقق جديد"}
+
+
+@auth_router.post("/complete-profile")
+def complete_profile(email: str, phone: str,
+                     current_user: User = Depends(get_current_user),
+                     background: BackgroundTasks = None,
+                     db: Session = Depends(get_db)):
+    """إكمال الحسابات القديمة (بدون إيميل) — مرة واحدة، من غير قفل الحساب."""
+    email = email.strip().lower()
+    phone = phone.strip()
+    if not _EMAIL_RE.match(email):
+        raise HTTPException(400, "البريد الإلكتروني غير صالح. مثال: name@example.com")
+    if not re.match(r"^01[0-5]\d{8}$", phone):
+        raise HTTPException(400, "رقم الموبايل يجب أن يكون 11 رقماً يبدأ بـ 010 أو 011 أو 012 أو 015")
+    other = (db.query(User)
+             .filter(User.email == email, User.id != current_user.id).one_or_none())
+    if other is not None:
+        raise HTTPException(400, "البريد الإلكتروني مستخدم بالفعل.")
+    other = (db.query(User)
+             .filter(User.phone == phone, User.id != current_user.id).one_or_none())
+    if other is not None:
+        raise HTTPException(400, "رقم الهاتف مستخدم بالفعل.")
+    if not current_user.email:
+        import random
+        from datetime import datetime, timedelta
+        code = str(random.randint(100000, 999999))
+        current_user.verification_code = code
+        current_user.verification_code_expires = datetime.now(timezone.utc) + timedelta(minutes=15)
+        current_user.verification_attempts = 0
+        current_user.email_verified = False
+        if background is not None:
+            background.add_task(support_delivery.send_verification_code, email, code)
+    current_user.email = email
+    current_user.phone = phone
+    db.commit()
+    return {"id": current_user.id, "email": current_user.email,
+            "phone": current_user.phone, "email_verified": current_user.email_verified}
+
+
+# ------------------------------------------------------- 2FA اختياري (TOTP)
+@auth_router.post("/2fa/setup")
+def setup_2fa(current_user: User = Depends(get_current_user),
+              db: Session = Depends(get_db)):
+    """توليد مفتاح TOTP + otpauth URI — التفعيل بعد تأكيد كود واحد."""
+    secret = totp.generate_secret()
+    current_user.totp_secret = secret
+    current_user.totp_enabled = False
+    db.commit()
+    return {
+        "secret": secret,
+        "otpauth_uri": totp.provisioning_uri(secret, current_user.email or ""),
+    }
+
+
+@auth_router.post("/2fa/enable")
+def enable_2fa(code: str = Body(...), current_user: User = Depends(get_current_user),
+               db: Session = Depends(get_db)):
+    if not current_user.totp_secret:
+        raise HTTPException(400, "ابدأ إعداد المصادقة الثنائية أولاً.")
+    if not totp.verify(current_user.totp_secret, code):
+        raise HTTPException(400, "كود المصادقة غير صحيح.")
+    current_user.totp_enabled = True
+    db.commit()
+    return {"totp_enabled": True,
+            "note": "المصادقة الثنائية أصبحت إلزامية لأدمن المنصة."}
+
+
+@auth_router.post("/2fa/disable")
+def disable_2fa(password: str = Body(...),
+                current_user: User = Depends(get_current_user),
+                db: Session = Depends(get_db)):
+    if not verify_password(password, current_user.password_hash):
+        raise HTTPException(400, "كلمة المرور غير صحيحة.")
+    current_user.totp_enabled = False
+    current_user.totp_secret = None
+    db.commit()
+    return {"totp_enabled": False}
+
 
 @auth_router.get("/me")
 def me(current_user: User = Depends(get_current_user)):
     return {"id": current_user.id, "full_name": current_user.full_name, "phone": current_user.phone,
-            "email": current_user.email}
+            "email": current_user.email,
+            "email_verified": bool(current_user.email_verified),
+            "phone_verified": bool(current_user.phone_verified),
+            "privacy_accepted": bool(current_user.privacy_accepted_at),
+            "privacy_policy_version": current_user.privacy_policy_version,
+            "totp_enabled": bool(current_user.totp_enabled),
+            "is_platform_admin": is_platform_admin(current_user)}
 
 
 # ======================================================================
@@ -571,15 +702,34 @@ def create_support_message(
     reply_contact: str = None,
     app_version: str = None,
     platform: str = None,
+    background: BackgroundTasks = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)):
-    """Create a support message from a user."""
+    """رسالة «تواصل معنا».
+
+    التطبيق يستدعي المسار ده فقط — بيانات المالك للاستلام (إيميل/واتساب)
+    مش في الكود ولا في الريبو ولا في الاستجابة؛ التسليم في الخلفية
+    (app/support_delivery.py) بعد تخزين الرسالة هنا.
+    """
+    message = (message or "").strip()
     if not message or len(message) < 10 or len(message) > 1500:
         raise HTTPException(400, "الرسالة يجب أن تكون بين 10 و 1500 حرف.")
     if topic not in ("inquiry", "problem", "suggestion", "service_training", "other"):
         raise HTTPException(400, "الموضوع غير صالح.")
     if reply_channel not in ("email", "whatsapp"):
         raise HTTPException(400, "قناة الرد غير صالحة.")
+    reply_contact = (reply_contact or "").strip()[:150] or None
+    if not reply_contact:
+        raise HTTPException(400, "بيانات الرد مطلوبة (إيميل أو واتساب).")
+    if reply_channel == "email" and not _EMAIL_RE.match(reply_contact.lower()):
+        raise HTTPException(400, "صيغة الإيميل غير صحيحة.")
+    if reply_channel == "whatsapp" and not re.match(r"^01[0-5]\d{8}$", reply_contact):
+        raise HTTPException(400, "رقم الموبايل يجب أن يكون 11 رقماً يبدأ بـ 010 أو 011 أو 012 أو 015")
+    rate_error = support_delivery.support_rate_limit_error(db, current_user.id)
+    if rate_error:
+        raise HTTPException(429, rate_error)
+    if support_delivery.is_duplicate_message(db, current_user.id, message):
+        raise HTTPException(400, "الرسالة دي اتبعتت قبل شوية — استنى دقيقة وجرّب تاني.")
     support_msg = SupportMessage(
         user_id=current_user.id,
         company_id=company_id,
@@ -587,12 +737,18 @@ def create_support_message(
         message=message,
         reply_channel=reply_channel,
         reply_contact=reply_contact,
-        app_version=app_version,
-        platform=platform,
+        status="new",
+        delivery_status="pending",
+        app_version=(app_version or "")[:50] or None,
+        platform=(platform or "")[:50] or None,
     )
     db.add(support_msg)
     db.commit()
-    return {"id": support_msg.id, "status": "created"}
+    # التسليم في الخلفية بعد الرد — الطلب ما بيستناش SMTP.
+    if background is not None:
+        background.add_task(support_delivery.deliver_in_new_session, support_msg.id)
+    return {"id": support_msg.id, "status": "created",
+            "delivery_status": support_msg.delivery_status}
 
 
 # ---------------------------------------------------------------- settings
@@ -2983,76 +3139,322 @@ def payroll_payslip(
     }
 
 
-def is_platform_admin(user: User) -> bool:
-    """Check if user is a platform admin based on verified email in PLATFORM_ADMIN_EMAILS."""
-    if not user.email_verified:
-        return False
-    admin_emails = os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()
-    if not admin_emails:
-        return False
-    allowed = {e.strip().lower() for e in admin_emails.split(",") if e.strip()}
-    return user.email.lower() in allowed
+# is_platform_admin انتقلت إلى app/auth/dependencies.py — هي نفسها المستخدمة
+# في require_platform_admin لكل مسارات /admin/*.
+SUPPORT_TOPIC_LABELS = support_delivery.TOPIC_LABELS
+PRIVACY_POLICY_VERSION = "2026-01"
 
-# Platform admin dashboard - accessible only to platform admins
-platform_admin_router = APIRouter(prefix="/platform-admin", tags=["platform-admin"])
+# ======================================================================
+# لوحة الإدارة (Patch 6 + Patch 7) — /admin/*
+# كل مسار هنا محمي بـ require_platform_admin:
+#   * غير الأدمن ياخد 404 (مش 403) — ما نكشفش حتى وجود اللوحة؛
+#   * تسجيل دخول حديث (≤10 دقائق) مطلوب بدل إعادة كتابة كلمة المرور؛
+#   * 2FA إلزامي لو الأدمن فعّله من حسابه.
+# الحقول المسموحة فقط: اسم الشركة، الإيميل، الموبايل، تاريخ التسجيل،
+# آخر ظهور، الحالة، عدد المستخدمين. ممنوع تمامًا: فواتير، قيود، أرصدة،
+# عملاء/موردين، أصناف، مرتبات، بيانات موظفين، أرقام قومية، بطاقات ضريبية،
+# بيانات بنكية، ملفات مرفوعة أو محتوى تقارير.
+# كل عرض وكل فعل يتكتب في platform_audit_logs.
+# ======================================================================
+admin_router = APIRouter(prefix="/admin", tags=["admin"])
 
-@platform_admin_router.get("/users")
-def list_platform_users(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """List all registered users for platform admin. Only allowed fields returned."""
-    if not is_platform_admin(current_user):
-        raise HTTPException(403, "Access denied. Platform admin only.")
-    # Get all users with their company memberships
-    users = db.query(User).all()
-    result = []
-    for user in users:
-        # Get companies this user belongs to
-        memberships = db.query(CompanyUser).filter(CompanyUser.user_id == user.id).all()
-        company_names = []
-        for m in memberships:
-            company = db.query(Company).filter(Company.id == m.company_id).first()
-            if company:
-                company_names.append(company.name)
-        # Get last seen - we don't have this yet, so we'll use a placeholder
-        # In production, this would come from a last_seen field
-        last_seen = None
-        # Get user count for each company
-        user_count = 0
-        for m in memberships:
-            user_count += db.query(CompanyUser).filter(CompanyUser.company_id == m.company_id).count()
-        result.append({
+ONLINE_WINDOW = timedelta(minutes=5)
+ACTIVE_WINDOW = timedelta(days=7)
+STOPPED_WINDOW = timedelta(days=14)
+NEW_WINDOW = timedelta(hours=24)
+
+
+def _aware(value):
+    """قيم SQLite بترجع naive؛ PostgreSQL بترجع aware — نوحّد الاتنين UTC."""
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _admin_audit(db: Session, admin: User, action: str, endpoint: str | None = None,
+                 entity_type: str | None = None, entity_id: int | None = None,
+                 detail: str | None = None) -> None:
+    try:
+        db.add(PlatformAuditLog(
+            user_id=admin.id, action=action, endpoint=endpoint,
+            entity_type=entity_type, entity_id=entity_id, detail=detail,
+        ))
+        db.commit()
+    except Exception:  # noqa: BLE001 — السجل ما يمنعش العملية نفسها
+        db.rollback()
+
+
+def _user_status(user: User, now: datetime | None = None) -> str:
+    now = now or datetime.now(timezone.utc)
+    seen = _aware(user.last_seen_at)
+    created = _aware(user.created_at) or now
+    if seen is not None:
+        if now - seen <= ONLINE_WINDOW:
+            return "أونلاين"
+        if now - seen <= ACTIVE_WINDOW:
+            return "نشط"
+        return "متوقف"
+    return "جديد" if now - created <= NEW_WINDOW else "متوقف"
+
+
+def _max_users_count(db: Session, user_id: int) -> int:
+    """عدد المستخدمين في شركة المستخدم — عدد مجمّع فقط، مش محتوى العمل."""
+    count = 0
+    memberships = db.query(CompanyUser).filter(CompanyUser.user_id == user_id).all()
+    for m in memberships:
+        count = max(count, db.query(CompanyUser)
+                    .filter(CompanyUser.company_id == m.company_id).count())
+    return count
+
+
+def _admin_user_rows(db: Session) -> list[dict]:
+    now = datetime.now(timezone.utc)
+    rows = []
+    for user in db.query(User).order_by(User.id).all():
+        names = []
+        for m in db.query(CompanyUser).filter(CompanyUser.user_id == user.id).all():
+            company = db.get(Company, m.company_id)
+            if company is not None:
+                names.append(company.name)
+        created = _aware(user.created_at)
+        seen = _aware(user.last_seen_at)
+        rows.append({
             "id": user.id,
-            "full_name": user.full_name,
+            "company": "، ".join(names),
             "email": user.email,
             "phone": user.phone,
-            "email_verified": user.email_verified,
-            "phone_verified": user.phone_verified,
-            "created_at": user.created_at.isoformat() if hasattr(user, 'created_at') and user.created_at else None,
-            "companies": company_names,
-            "user_count": user_count,
-            "last_seen": last_seen,
-            "status": "active" if user.email_verified else "pending",
+            "registered_at": created.isoformat() if created else None,
+            "last_seen": seen.isoformat() if seen else None,
+            "status": _user_status(user, now),
+            "user_count": _max_users_count(db, user.id),
         })
+    return rows
+
+
+@admin_router.get("/users")
+def admin_users(admin: User = Depends(require_platform_admin),
+                db: Session = Depends(get_db)):
+    _admin_audit(db, admin, "view_users", "/admin/users", "user")
+    return _admin_user_rows(db)
+
+
+@admin_router.get("/users.csv")
+def admin_users_csv(admin: User = Depends(require_platform_admin),
+                    db: Session = Depends(get_db)):
+    """تصدير الحقول المسموحة فقط (CSV) — مفيش أي بيانات عمل."""
+    import csv
+    import io
+    _admin_audit(db, admin, "export_users", "/admin/users.csv", "user")
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["الشركة", "الإيميل", "الموبايل", "تاريخ التسجيل",
+                     "آخر ظهور", "الحالة", "عدد المستخدمين"])
+    for row in _admin_user_rows(db):
+        writer.writerow([row["company"], row["email"], row["phone"],
+                         row["registered_at"], row["last_seen"],
+                         row["status"], row["user_count"]])
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="users.csv"'},
+    )
+
+
+@admin_router.get("/stats")
+def admin_stats(admin: User = Depends(require_platform_admin),
+                db: Session = Depends(get_db)):
+    """إحصائيات مجمّعة فقط — مفيش أي محتوى فواتير أو أرصدة."""
+    from sqlalchemy import and_, or_
+    _admin_audit(db, admin, "view_stats", "/admin/stats")
+    now = datetime.now(timezone.utc)
+
+    def _regs_since(since):
+        return db.query(User).filter(User.created_at >= since).count()
+
+    registrations = {
+        "today": _regs_since(now - timedelta(days=1)),
+        "week": _regs_since(now - timedelta(days=7)),
+        "month": _regs_since(now - timedelta(days=30)),
+    }
+    online_now = db.query(User).filter(User.last_seen_at >= now - ONLINE_WINDOW).count()
+    active_7d = db.query(User).filter(User.last_seen_at >= now - ACTIVE_WINDOW).count()
+    stopped = db.query(User).filter(or_(
+        and_(User.last_seen_at.is_(None), User.created_at < now - STOPPED_WINDOW),
+        and_(User.last_seen_at.is_not(None), User.last_seen_at < now - STOPPED_WINDOW),
+    )).count()
+    new_users = db.query(User).filter(
+        User.created_at >= now - NEW_WINDOW, User.last_seen_at.is_(None)
+    ).count()
+
+    companies_without_documents = 0
+    for company in db.query(Company).all():
+        has_doc = (
+            db.query(SalesInvoice.id).filter(SalesInvoice.company_id == company.id).first()
+            or db.query(PurchaseInvoice.id).filter(PurchaseInvoice.company_id == company.id).first()
+        )
+        if not has_doc:
+            companies_without_documents += 1
+
+    platform_split = {"android": 0, "ios": 0, "web": 0, "unknown": 0}
+    app_versions: dict[str, int] = {}
+    from app.models.company import SupportMessage
+    for row in db.query(SupportMessage).all():
+        key = (row.platform or "").strip().lower()
+        if "android" in key:
+            platform_split["android"] += 1
+        elif "ios" in key or "iphone" in key:
+            platform_split["ios"] += 1
+        elif "web" in key:
+            platform_split["web"] += 1
+        else:
+            platform_split["unknown"] += 1
+        version = (row.app_version or "").strip()
+        if version:
+            app_versions[version] = app_versions.get(version, 0) + 1
+
+    # الاحتفاظ أسبوعيًا: نسبة من سجّلوا في الأسبوع اللي رجعوا بعد 7 أيام.
+    from collections import defaultdict
+    weeks: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    for user in db.query(User).all():
+        created = _aware(user.created_at)
+        if created is None or created < now - timedelta(weeks=6):
+            continue
+        week_key = created.strftime("%G-W%V")
+        weeks[week_key][0] += 1
+        seen = _aware(user.last_seen_at)
+        if seen is not None and seen >= created + timedelta(days=7):
+            weeks[week_key][1] += 1
+    retention = [
+        {"week": week, "users": total,
+         "retained": retained,
+         "rate": round(retained / total, 3) if total else 0.0}
+        for week, (total, retained) in sorted(weeks.items())
+    ]
+
+    return {
+        "total_users": db.query(User).count(),
+        "total_companies": db.query(Company).count(),
+        "registrations": registrations,
+        "online_now": online_now,
+        "active_7d": active_7d,
+        "stopped": stopped,
+        "new_users": new_users,
+        "companies_without_documents": companies_without_documents,
+        "platform_split": platform_split,
+        "app_versions": [{"version": v, "count": c}
+                         for v, c in sorted(app_versions.items(),
+                                            key=lambda i: i[1], reverse=True)],
+        "retention_weeks": retention,
+    }
+
+
+@admin_router.post("/users/{user_id}/deactivate")
+def admin_deactivate_user(user_id: int, admin: User = Depends(require_platform_admin),
+                          db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if target is None or target.id == admin.id:
+        raise HTTPException(404, "المستخدم غير موجود.")
+    target.is_active = False
+    db.commit()
+    _admin_audit(db, admin, "deactivate_user", f"/admin/users/{user_id}",
+                 "user", target.id)
+    return {"id": target.id, "is_active": False}
+
+
+@admin_router.post("/users/{user_id}/activate")
+def admin_activate_user(user_id: int, admin: User = Depends(require_platform_admin),
+                        db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(404, "المستخدم غير موجود.")
+    target.is_active = True
+    db.commit()
+    _admin_audit(db, admin, "activate_user", f"/admin/users/{user_id}",
+                 "user", target.id)
+    return {"id": target.id, "is_active": True}
+
+
+@admin_router.get("/support/messages")
+def admin_support_messages(status: Optional[str] = Query(None),
+                           admin: User = Depends(require_platform_admin),
+                           db: Session = Depends(get_db)):
+    """صندوق «رسائل التواصل» — تفاصيل رسائل المستخدمين للمالك فقط."""
+    from app.models.company import SupportMessage
+    query = db.query(SupportMessage)
+    if status in ("new", "replied", "closed"):
+        query = query.filter(SupportMessage.status == status)
+    rows = query.order_by(SupportMessage.id.desc()).limit(200).all()
+    result = []
+    for row in rows:
+        user = db.get(User, row.user_id)
+        company = db.get(Company, row.company_id)
+        result.append({
+            "id": row.id,
+            "created_at": _aware(row.created_at).isoformat() if row.created_at else None,
+            "user_id": row.user_id,
+            "user_name": getattr(user, "full_name", None),
+            "company": getattr(company, "name", None),
+            "topic": row.topic,
+            "topic_label": SUPPORT_TOPIC_LABELS.get(row.topic, row.topic),
+            "message": row.message,
+            "reply_channel": row.reply_channel,
+            "reply_contact": row.reply_contact,
+            "status": row.status,
+            "delivery_status": row.delivery_status,
+            "app_version": row.app_version,
+            "platform": row.platform,
+        })
+    _admin_audit(db, admin, "view_support_messages", "/admin/support/messages")
     return result
 
-@platform_admin_router.get("/stats")
-def platform_stats(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Get platform-wide statistics for admin dashboard."""
-    if not is_platform_admin(current_user):
-        raise HTTPException(403, "Access denied. Platform admin only.")
-    total_users = db.query(User).count()
-    total_companies = db.query(Company).count()
-    verified_users = db.query(User).filter(User.email_verified == True).count()
-    active_users = db.query(User).filter(User.email_verified == True).count()  # simplified
-    return {
-        "total_users": total_users,
-        "total_companies": total_companies,
-        "verified_users": verified_users,
-        "active_users": active_users,
-    }
+
+@admin_router.get("/support/unread-count")
+def admin_support_unread(admin: User = Depends(require_platform_admin),
+                         db: Session = Depends(get_db)):
+    from app.models.company import SupportMessage
+    count = db.query(SupportMessage).filter(SupportMessage.status == "new").count()
+    _admin_audit(db, admin, "view_support_unread", "/admin/support/unread-count")
+    return {"unread": count}
+
+
+@admin_router.post("/support/messages/{message_id}/status")
+def admin_support_set_status(message_id: int, status: str = "replied",
+                            admin: User = Depends(require_platform_admin),
+                            db: Session = Depends(get_db)):
+    from app.models.company import SupportMessage
+    if status not in ("new", "replied", "closed"):
+        raise HTTPException(400, "الحالة غير صالحة.")
+    row = db.get(SupportMessage, message_id)
+    if row is None:
+        raise HTTPException(404, "الرسالة غير موجودة.")
+    row.status = status
+    db.commit()
+    _admin_audit(db, admin, f"support_status_{status}",
+                 f"/admin/support/messages/{message_id}/status",
+                 "support_message", row.id)
+    return {"id": row.id, "status": row.status}
+
+
+@admin_router.post("/support/messages/{message_id}/retry")
+def admin_support_retry(message_id: int,
+                        admin: User = Depends(require_platform_admin),
+                        db: Session = Depends(get_db),
+                        background: BackgroundTasks = None):
+    """إعادة محاولة تسليم رسالة فشلت — نفس مهمة الخلفية."""
+    from app.models.company import SupportMessage
+    row = db.get(SupportMessage, message_id)
+    if row is None:
+        raise HTTPException(404, "الرسالة غير موجودة.")
+    _admin_audit(db, admin, "support_retry",
+                 f"/admin/support/messages/{message_id}/retry",
+                 "support_message", row.id)
+    if background is not None:
+        background.add_task(support_delivery.deliver_in_new_session, row.id)
+    return {"id": row.id, "delivery_status": row.delivery_status}
 
 app.include_router(auth_router)
 app.include_router(companies_router)
-app.include_router(platform_admin_router)
+app.include_router(admin_router)
 app.include_router(scoped)
 
 

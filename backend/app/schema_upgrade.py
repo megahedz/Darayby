@@ -35,6 +35,28 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
     "users": [
         # login by e-mail (0.7.x) — older cloud rows were created before it.
         ("email", "VARCHAR(150)", None),
+        # Patch 7: التحقق من الإيميل/الموبايل + كود التحقق + الموافقة على
+        # سياسة الخصوصية + آخر ظهور + 2FA. صفوف قديمة تبقى verified=false.
+        ("email_verified", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        ("phone_verified", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        ("verification_code", "VARCHAR(6)", None),
+        ("verification_code_expires", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
+        ("verification_attempts", "INTEGER", "0"),
+        ("last_seen_at", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
+        ("privacy_accepted_at", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
+        ("privacy_policy_version", "VARCHAR(20)", None),
+        ("totp_secret", "VARCHAR(64)", None),
+        ("totp_enabled", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+    ],
+    # Patch 6: جدول رسائل «تواصل معنا» + أعمدة تسليم/حالة أُضيفت بعد أول نشر.
+    "support_messages": [
+        ("reply_contact", "VARCHAR(150)", None),
+        ("status", "VARCHAR(20)", "'new'"),
+        ("delivery_status", "VARCHAR(20)", "'pending'"),
+        ("delivery_attempts", "INTEGER", "0"),
+        ("delivery_error", "VARCHAR(255)", None),
+        ("app_version", "VARCHAR(50)", None),
+        ("platform", "VARCHAR(50)", None),
     ],
     "companies": [
         ("catalog_mode", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),

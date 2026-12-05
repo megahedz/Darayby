@@ -29,9 +29,24 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
 
 
 def create_access_token(*, user_id: int) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": str(user_id), "exp": expire}
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    # iat = وقت إصدار التوكن: لوحة الإدارة بتطلب تسجيل دخول حديث (≤10 دقائق)
+    # بدل إعادة كتابة كلمة المرور في كل مرة — البند 4 من Patch 7.
+    payload = {"sub": str(user_id), "exp": expire, "iat": now}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def token_issued_at(token: str) -> Optional[datetime]:
+    """وقت إصدار التوكن (UTC) أو None لو التوكن غير صالح."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        issued = payload.get("iat")
+        if issued is None:
+            return None
+        return datetime.fromtimestamp(int(issued), timezone.utc)
+    except (JWTError, KeyError, ValueError, TypeError, OSError):
+        return None
 
 
 def decode_access_token(token: str) -> Optional[int]:

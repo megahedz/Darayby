@@ -217,3 +217,39 @@ flutter build windows --release --dart-define=API_BASE_URL=https://api.darayby.w
 - الـ workflow بيبني APK تلقائيًا على كل push؛ غيّر اسمه أو عطّله من
   `.github/workflows/build-apk.yml` لو مش محتاجه دلوقتي.
 - للـ EXE على CI: أضف job على `windows-latest` بنفس الخطوات (Flutter + `flutter build windows`).
+
+## Patch 6 + 7 — إعداد Render (قبل ما «تواصل معنا» ولوحة الإدارة يشتغلوا)
+
+`render.yaml` بيعلن **أسماء** المتغيرات دي فقط (`sync: false`)؛ القيم تتكتب في
+Render → الخدمة `darayby` → Environment، وعمرها ما تتكتب في الكود أو الريبو:
+
+| المتغير | ليه |
+| --- | --- |
+| `PLATFORM_ADMIN_EMAILS` | إيميل الأدمن الموثّق (يقدر يكون أكتر من واحد بفاصلة). **فاضي = كل `/admin/*` ترجع 404** — اللوحة مقفولة تمامًا. |
+| `SUPPORT_TO_EMAIL` | إيميل استلام رسائل «تواصل معنا» عند المالك. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | إرسال البريد (كود التحقق + رسائل التواصل). Brevo/Resend أو Gmail App Password. |
+| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_ID` / `SUPPORT_WHATSAPP_TO` | اختياري: WhatsApp Business Cloud API. لو ناقص، البريد لوحده يكفي. |
+
+سلوك التسليم:
+* كل رسالة تتخزن أول في `support_messages` (`status=new`, `delivery_status=pending`)
+  والطلب يرجع فورًا؛ التسليم بعدها في الخلفية.
+* فشل التسليم: `delivery_status=failed` + مهمة داخل العملية تعيد المحاولة كل 5
+  دقائق (3 محاولات في كل جولة).
+* من غير SMTP/واتساب مضبوطين: `delivery_status=skipped` — الطلب **لا يفشل**،
+  والرسالة تفضل في صندوق الأدمن.
+* لا `wa.me` ولا روابط تكشف رقم المالك في أي مكان: التسليم عبر SMTP أو
+  WhatsApp Cloud API الرسمي فقط.
+
+لوحة الإدارة `/admin/*`:
+* لازم إيميل موثّق (`/auth/verify-email`) موجود في `PLATFORM_ADMIN_EMAILS`،
+  **وتسجيل دخول حديث (≤ 10 دقائق)**، ولو الأدمن فعّل 2FA يبقى الهيدر
+  `X-TOTP-Code` مطلوب.
+* غير الأدمن ياخد `404` (مش 403)، وكل عرض/فعل يتكتب في `platform_audit_logs`.
+* الحقول المعروضة: اسم الشركة، الإيميل، الموبايل، تاريخ التسجيل، آخر ظهور،
+  الحالة (أونلاين/نشط/متوقف/جديد)، عدد المستخدمين + إحصائيات مجمّعة + صندوق
+  رسائل التواصل. ممنوع أي فاتورة/قيد/رصيد/عميل/مورد/راتب/رقم قومي/بطاقة
+  ضريبية/بيانات بنكية/ملفات.
+
+الأعمدة الجديدة (`last_seen_at`, `privacy_accepted_at`, `totp_*`,
+`delivery_status` …) تتضاف أوتوماتيك عند الإقلاع (`schema_upgrade.NEW_COLUMNS`)
+— من غير خطوة يدوية على قاعدة البيانات.

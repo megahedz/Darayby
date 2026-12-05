@@ -19,6 +19,14 @@ class User(Base, TimestampMixin):
     verification_code = Column(String(6), nullable=True)
     verification_code_expires = Column(DateTime, nullable=True)
     verification_attempts = Column(Integer, default=0, nullable=False)
+    # آخر ظهور — للإحصائيات المجمّعة فقط (أونلاين/نشط/متوقف)، مش محتوى العمل.
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
+    # الموافقة على سياسة الخصوصية: وقت القبول + إصدار السياسة المقبول.
+    privacy_accepted_at = Column(DateTime(timezone=True), nullable=True)
+    privacy_policy_version = Column(String(20), nullable=True)
+    # 2FA اختياري (TOTP) — يصبح إلزاميًا لأدمن المنصة بمجرد تفعيله.
+    totp_secret = Column(String(64), nullable=True)
+    totp_enabled = Column(Boolean, default=False, nullable=False)
 
 class SupportMessage(Base, TimestampMixin):
     __tablename__ = "support_messages"
@@ -28,9 +36,14 @@ class SupportMessage(Base, TimestampMixin):
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
     topic = Column(String(50), nullable=False)  # inquiry, problem, suggestion, service_training, other
     message = Column(String, nullable=False)
-    reply_channel = Column(String(20), nullable=False, default="new")  # new, replied, closed
-    reply_contact = Column(String, nullable=True)  # user's email or phone
+    # قناة الرد اللي المستخدم اختارها (مش حالة الرسالة).
+    reply_channel = Column(String(20), nullable=False, default="email")  # email | whatsapp
+    reply_contact = Column(String, nullable=True)  # إيميل/موبايل المستخدم للرد
     status = Column(String(20), nullable=False, default="new")  # new, replied, closed
+    # حالة تسليم الرسالة للمالك: pending → sent / failed / skipped.
+    delivery_status = Column(String(20), nullable=False, default="pending")
+    delivery_attempts = Column(Integer, default=0, nullable=False)
+    delivery_error = Column(String(255), nullable=True)
     app_version = Column(String(50), nullable=True)
     platform = Column(String(50), nullable=True)
 

@@ -15,6 +15,25 @@ class AuditLog(Base, TimestampMixin, CompanyScopedMixin):
     new_value = Column(Text, nullable=True)          # JSON snapshot after
 
 
+class PlatformAuditLog(Base, TimestampMixin):
+    """سجل تدقيق لوحة الإدارة (البند 4 من Patch 7).
+
+    نفس غرض audit_logs لكن من غير company_id: أفعال الأدمن على مستوى
+    المنصة (عرض/إيقاف حساب، رد على رسالة…) مش مرتبطة بشركة معيّنة.
+    كل عرض وكل فعل في /admin/* يكتب صف هنا: مين، إمتى، أي endpoint،
+    وعلى أي مستخدم/رسالة.
+    """
+    __tablename__ = "platform_audit_logs"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)   # الأدمن
+    action = Column(String(50), nullable=False)      # view_users, deactivate_user, ...
+    endpoint = Column(String(200), nullable=True)
+    entity_type = Column(String(50), nullable=True)  # user | support_message
+    entity_id = Column(Integer, nullable=True)
+    detail = Column(Text, nullable=True)
+
+
 class AppSetting(Base, TimestampMixin, CompanyScopedMixin):
     __tablename__ = "app_settings"
     id = Column(Integer, primary_key=True)

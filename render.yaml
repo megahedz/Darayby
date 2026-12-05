@@ -17,6 +17,31 @@ services:
                               # The app refuses to start on SQLite when HESABATAK_REQUIRE_POSTGRES=1.
       - key: HESABATAK_REQUIRE_POSTGRES
         value: "1"            # production guard: cloud Postgres is the source of truth
+      # Patch 6: بيانات تسليم «تواصل معنا» — القيم في لوحة Render فقط،
+      # عمرها ما تتكتب في الكود أو الريبو أو أي استجابة API.
+      - key: SUPPORT_TO_EMAIL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # اختياري: WhatsApp Business Cloud API (بدون wa.me أبدًا).
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_ID
+        sync: false
+      - key: SUPPORT_WHATSAPP_TO
+        sync: false
+      # Patch 7: إيميل الأدمن الموثّق الوحيد اللي يفتح لوحة الإدارة /admin/*.
+      # فاضي = كل مسارات /admin/* ترجع 404 (مغلق تمامًا).
+      - key: PLATFORM_ADMIN_EMAILS
+        sync: false
       # اختياري: خلّي نفس السيرفر يقدّم واجهة الويب كمان (نطاق واحد بدون CORS).
       # سيبها فاضية لو الواجهة مستضافة على GitHub Pages / Cloudflare Pages.
       - key: HESABATAK_WEB_DIR

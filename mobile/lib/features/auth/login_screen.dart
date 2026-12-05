@@ -46,6 +46,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   String? _error;
   bool _isNetworkError = false;
+  // Patch 7: الموافقة على سياسة الخصوصية إلزامية قبل إنشاء الحساب.
+  bool _privacyAccepted = false;
 
   /// بعد 12 ثانية من الانتظار نعرض رسالة «السيرفر يستيقظ» حتى لا يظن المستخدم
   /// أن التطبيق تعلّق (الخطة المجانية على Render تستيقظ حتى ~45 ثانية).
@@ -95,6 +97,151 @@ class _LoginScreenState extends State<LoginScreen> {
     return 'تعذر إنشاء الحساب. تأكد من البيانات وحاول مرة أخرى.';
   }
 
+  /// قراءة /auth/me: هي اللي تحدد is_platform_admin وإيميل/موبايل الحساب.
+  Future<void> _refreshProfile() async {
+    try {
+      final me = await _api.me();
+      final email = me['email'] as String?;
+      final phone = me['phone'] as String?;
+      await AppSession.instance.setProfile(email: email, phone: phone);
+      AppSession.instance.setPlatformAdmin(me['is_platform_admin'] == true);
+      // حساب قديم بدون إيميل: نطلبه مرة واحدة هنا (من غير ما نقفله).
+      if (email == null || email.trim().isEmpty) {
+        await _askCompleteProfile();
+      }
+    } catch (_) {
+      // لو السيرفر ما ردّش، الدخول يكمل عادي — ما نمنعش المستخدم.
+    }
+  }
+
+  /// حساب قديم (قبل Patch 7) بدون إيميل/موبايل: شاشة واحدة لإكمالهم.
+  Future<void> _askCompleteProfile() async {
+    final emailController = TextEditingController(text: _emailController.text.trim());
+    final phoneController = TextEditingController(text: _phoneController.text.trim());
+    String? error;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('كمّل بيانات حسابك'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'محتاجين إيميلك ورقم موبايلك عشان نقدر نتواصل معاك. مرة واحدة بس.',
+                style: TextStyle(fontSize: 12.5, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'رقم الموبايل'),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!, style: const TextStyle(color: AppColors.red, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('لسه بعدين'),
+            ),
+            GradientButton(
+              height: 40,
+              compact: true,
+              onPressed: () async {
+                try {
+                  await _api.completeProfile(
+                    email: emailController.text.trim(),
+                    phone: phoneController.text.trim(),
+                  );
+                  await _api.me().then((me) async {
+                    await AppSession.instance.setProfile(
+                        email: me['email'] as String?, phone: me['phone'] as String?);
+                  });
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                } catch (e) {
+                  setDialogState(() =>
+                      error = 'تعذر الحفظ. تأكد من الإيميل والموبايل وحاول تاني.');
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// تأكيد الإيميل بكود 6 أرقام — يثبت ملكية الإيميل بعد التسجيل.
+  Future<void> _showVerifyEmailDialog(String email, String? testCode) async {
+    final codeController = TextEditingController();
+    String? error;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('أكّد إيميلك'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('بعتنالك كود 6 أرقام على $email. صحته صالح 15 دقيقة.',
+                  style: const TextStyle(fontSize: 12.5, height: 1.5)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codeController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: 'كود التحقق'),
+              ),
+              if (error != null)
+                Text(error!, style: const TextStyle(color: AppColors.red, fontSize: 12)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                try {
+                  await _api.resendVerification(email);
+                  setDialogState(() => error = 'بعتنا كود جديد على إيميلك.');
+                } catch (_) {
+                  setDialogState(() => error = 'تعذر إرسال كود جديد. حاول تاني.');
+                }
+              },
+              child: const Text('إعادة الإرسال'),
+            ),
+            GradientButton(
+              height: 40,
+              compact: true,
+              onPressed: () async {
+                try {
+                  await _api.verifyEmail(
+                      email: email, code: codeController.text.trim());
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                } catch (_) {
+                  setDialogState(() => error = 'الكود غير صحيح أو انتهت صلاحيته.');
+                }
+              },
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _submit() async {
     if (_loading) return; // حماية من الضغط المزدوج
     final phone = _phoneController.text.trim();
@@ -119,6 +266,10 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = 'من فضلك أكمل كل البيانات المطلوبة');
       return;
     }
+    if (_isRegisterMode && !_privacyAccepted) {
+      setState(() => _error = 'لازم توافق على سياسة الخصوصية عشان تكمّل');
+      return;
+    }
 
     setState(() {
       _loading = true;
@@ -132,16 +283,26 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final result = _isRegisterMode
           ? await _api.registerLong(
-              fullName: _nameController.text.trim(), phone: phone, email: email, password: password)
+              fullName: _nameController.text.trim(),
+              phone: phone,
+              email: email,
+              password: password,
+              privacyAccepted: _privacyAccepted)
           : await _api.login(phone: phone, password: password);
 
       AppSession.instance.setAuth(
         token: result['access_token'] as String,
         userName: _isRegisterMode ? _nameController.text.trim() : phone,
-        userEmail: _isRegisterMode ? email : null,
+        userEmail: _isRegisterMode ? email : (result['email'] as String?),
+        userPhone: phone,
       );
 
       await _resolveActiveCompany();
+      // الصلاحيات والحقول المؤكدة من السيرفر — مش من الاسم ولا التخمين.
+      await _refreshProfile();
+      if (_isRegisterMode) {
+        await _showVerifyEmailDialog(email, result['verification_code'] as String?);
+      }
     } on ApiException catch (e) {
       setState(() {
         if (_isRegisterMode) {
@@ -629,6 +790,43 @@ class _LoginScreenState extends State<LoginScreen> {
                               style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary.withOpacity(0.9)),
                             ),
                             const SizedBox(height: 6),
+                          ],
+                          if (_isRegisterMode) ...[
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.greyTint,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text(
+                                'بنحتفظ بإسم شركتك وإيميلك ورقم موبايلك للتواصل معاك وتحسين الخدمة. '
+                                'المالك ما بيشوفش أي بيانات مالية أو فواتير أو عملاء أو موردين أو مرتبات عندك، '
+                                'وبياناتك مشفّرة ومعزولة عن باقي الشركات.',
+                                style: TextStyle(fontSize: 11, height: 1.6),
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                SizedBox(
+                                  height: 22,
+                                  width: 22,
+                                  child: Checkbox(
+                                    value: _privacyAccepted,
+                                    activeColor: AppColors.primary,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(6)),
+                                    onChanged: _loading
+                                        ? null
+                                        : (v) => setState(() => _privacyAccepted = v ?? false),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Expanded(
+                                  child: Text('موافق على الشروط وسياسة الخصوصية',
+                                      style: TextStyle(fontSize: 12.5)),
+                                ),
+                              ],
+                            ),
                           ],
                           GradientButton(
                             onPressed: _loading ? null : _submit,
