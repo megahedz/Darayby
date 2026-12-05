@@ -11,10 +11,24 @@ import 'verify_email_sheet.dart';
 /// نتيجة نموذج تأسيس الشركة: الاسم + مكوّنات رأس المال
 /// (نقدية + أصول مُنفقة على الشركة) — تُعرض في رسالة ما بعد الإنشاء.
 class _CompanySetup {
-  const _CompanySetup({required this.name, required this.cash, required this.assets});
+  const _CompanySetup({
+    required this.name,
+    required this.cash,
+    required this.assets,
+    this.businessType = '',
+    this.vatRegistered = false,
+    this.vatRate = 14,
+    this.taxCard = '',
+  });
   final String name;
   final double cash;
   final double assets;
+
+  /// إعدادات الشركة اللي تُحفظ فور إنشائها (نشاط + قيمة مضافة + بطاقة ضريبية).
+  final String businessType;
+  final bool vatRegistered;
+  final double vatRate;
+  final String taxCard;
   double get total => cash + assets;
 }
 
@@ -332,9 +346,26 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       final setup = await _promptForCompanySetup();
       if (setup == null || setup.name.isEmpty) return;
-      final created = await _api.createCompany(name: setup.name);
+      final created = await _api.createCompany(
+          name: setup.name,
+          businessType: setup.businessType.isEmpty ? 'عام' : setup.businessType);
       final companyId = created['id'] as int;
       AppSession.instance.setActiveCompany(id: companyId, name: created['name'] as String);
+
+      // إعدادات الضريبة اللي اختارها اللي بيعمل الشركة — تُحفظ فور الإنشاء
+      // بدل ما يفتح الإعدادات ويلاقيها فاضية. الفشل هنا لا يوقف الإنشاء.
+      try {
+        await _api.updateSettings(
+          companyId,
+          businessType: setup.businessType.isEmpty ? null : setup.businessType,
+          vatRegistered: setup.vatRegistered,
+          vatEnabled: setup.vatRegistered,
+          vatRate: setup.vatRegistered ? setup.vatRate : null,
+          taxCardNo: setup.taxCard.isEmpty ? null : setup.taxCard,
+        );
+      } catch (_) {
+        // تُعدّل لاحقًا من «الإعدادات» — الحساب نفسه اتعمل خلاص.
+      }
 
       // رسالة التأسيس: نقيّد رأس المال (نقدية + أصول) ثم نعرض الملخّص.
       var capitalPosted = false;
@@ -369,67 +400,117 @@ class _LoginScreenState extends State<LoginScreen> {
   /// ما بعد الإنشاء. القيم اختيارية (0 = بدون رأس مال الآن).
   Future<_CompanySetup?> _promptForCompanySetup() {
     final nameController = TextEditingController();
+    final businessController = TextEditingController();
+    final taxCardController = TextEditingController();
+    final vatRateController = TextEditingController(text: '14');
     final cashController = TextEditingController();
     final assetsController = TextEditingController();
+    var vatRegistered = true;
     return showDialog<_CompanySetup>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('أهلاً بك في ضرايبي'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('تابع شغلك واعرف مكسبك بسهولة. ابدأ بإدخال اسم مشروعك:'),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: nameController,
-                  autofocus: true,
-                  decoration: const InputDecoration(labelText: 'اسم المشروع أو المحل'),
-                ),
-                const SizedBox(height: 16),
-                const Text('رأس المال (اختياري)',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
-                const SizedBox(height: 4),
-                const Text(
-                  'اكتب مقدار رأس المال وتوزيعه: النقدي في الخزينة، وقيمة الأصول التي صرفتها على الشركة (معدات/أثاث/بضاعة).',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: cashController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'نقدية في الخزينة', suffixText: 'ج.م'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: assetsController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'أصول (ما تم صرفه على الشركة)',
-                    hintText: 'معدات، أثاث، بضاعة…',
-                    suffixText: 'ج.م',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text('أهلاً بك في ضرايبي'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('تابع شغلك واعرف مكسبك بسهولة. ابدأ بإدخال اسم مشروعك:'),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: nameController,
+                    autofocus: true,
+                    decoration: const InputDecoration(labelText: 'اسم المشروع أو المحل'),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: businessController,
+                    decoration: const InputDecoration(
+                        labelText: 'نشاط المشروع (اختياري)',
+                        hintText: 'محل / ورشة / مقاولات…'),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('إعدادات الضريبة',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'الإجابات دي بتضبط حساب الضريبة من أول يوم — وتقدر تعدّلها بعدين من «الإعدادات».',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                  ),
+                  SwitchListTile(
+                    value: vatRegistered,
+                    onChanged: (v) => setDialogState(() => vatRegistered = v),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('الشركة مسجلة في القيمة المضافة',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('لو مش مسجلة: التطبيق هيخفي حقول الضريبة',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                  ),
+                  if (vatRegistered) ...[
+                    TextField(
+                      controller: vatRateController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                          labelText: 'نسبة ض.ق.م %', suffixText: '%'),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: taxCardController,
+                    decoration: const InputDecoration(
+                      labelText: 'رقم البطاقة الضريبية (اختياري)',
+                      hintText: 'الرقم اللي بيظهر في إقرارات الضريبة',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('رأس المال (اختياري)',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'اكتب مقدار رأس المال وتوزيعه: النقدي في الخزينة، وقيمة الأصول التي صرفتها على الشركة (معدات/أثاث/بضاعة).',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: cashController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'نقدية في الخزينة', suffixText: 'ج.م'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: assetsController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'أصول (ما تم صرفه على الشركة)',
+                      hintText: 'معدات، أثاث، بضاعة…',
+                      suffixText: 'ج.م',
+                    ),
+                  ),
+                ],
+              ),
             ),
+            actions: [
+              GradientButton(
+                onPressed: () => Navigator.of(ctx).pop(_CompanySetup(
+                  name: nameController.text.trim(),
+                  cash: _nonNegative(cashController.text),
+                  assets: _nonNegative(assetsController.text),
+                  businessType: businessController.text.trim(),
+                  vatRegistered: vatRegistered,
+                  vatRate: double.tryParse(vatRateController.text.trim()) ?? 14,
+                  taxCard: taxCardController.text.trim(),
+                )),
+                compact: true,
+                height: 40,
+                child: const Text('ابدأ الآن'),
+              ),
+            ],
           ),
-          actions: [
-            GradientButton(
-              onPressed: () => Navigator.of(ctx).pop(_CompanySetup(
-                name: nameController.text.trim(),
-                cash: _nonNegative(cashController.text),
-                assets: _nonNegative(assetsController.text),
-              )),
-              compact: true,
-              height: 40,
-              child: const Text('ابدأ الآن'),
-            ),
-          ],
         ),
       ),
     );
@@ -569,6 +650,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // زر التثبيت فوق أول ما الموقع يفتح (ويب فقط).
+                    const InstallTopBanner(),
+                    const SizedBox(height: 12),
                     // شعار داخل بلاطة بيضاء أنيقة
                     Center(
                       child: Container(

@@ -4,6 +4,7 @@ import '../../core/app_config.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../auth/verify_email_sheet.dart';
 import '../dashboard/dashboard_screen.dart' show showBackupSheet;
 import '../home/home_shell.dart';
 import 'team_screen.dart';
@@ -115,6 +116,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// تأكيد إيميل الحساب من جوه الإعدادات — نفس الحوار المشترك مع الدخول.
+  Future<void> _verifyEmail() async {
+    final email = AppSession.instance.userEmail;
+    if (email == null || email.isEmpty) return;
+    final ok = await showVerifyEmailDialog(context, email: email);
+    if (!ok || !mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('تم تأكيد الإيميل')));
+  }
+
   Future<void> _save() async {
     final rate = double.tryParse(_vatRate.text.trim());
     if (rate == null || rate < 0 || rate > 100) {
@@ -218,6 +230,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
+
+                      // ===== الإيميل وتأكيده =====
+                      if ((session.userEmail ?? '').isNotEmpty)
+                        SectionCard(
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: IconTile(
+                              icon: session.emailVerified
+                                  ? Icons.mark_email_read_rounded
+                                  : Icons.mark_email_unread_rounded,
+                              background: session.emailVerified
+                                  ? AppColors.greenTint
+                                  : AppColors.blueTint,
+                              color: session.emailVerified
+                                  ? AppColors.greenDark
+                                  : AppColors.primary,
+                              size: 40,
+                            ),
+                            title: Text(session.userEmail!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.navy)),
+                            subtitle: Text(
+                              session.emailVerified
+                                  ? 'الإيميل متحقق — لوحة الإدارة متاحة للأدمن'
+                                  : 'لسه مش متحقق — اكتب الكود اللي وصلك',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            trailing: session.emailVerified
+                                ? const StatusPill('متأكد')
+                                : TextButton(
+                                    onPressed: _verifyEmail,
+                                    child: const Text('أكّد الإيميل')),
+                          ),
+                        ),
+                      if ((session.userEmail ?? '').isNotEmpty)
+                        const SizedBox(height: 14),
 
                       // ===== فريق العمل (الإدارة للمالك فقط) =====
                       SectionCard(

@@ -440,6 +440,70 @@ class SectionCard extends StatelessWidget {
   }
 }
 
+/// شريط «تثبيت» فوق أول ما الموقع يفتح — على المتصفح فقط.
+///
+/// يظهر لما المتصفح يكون عارض التثبيت فعلًا (beforeinstallprompt) ولسه
+/// التطبيق مش مثبت، ويختفي نهائيًا بعد «إغلاق» أو بعد التثبيت.
+class InstallTopBanner extends StatefulWidget {
+  const InstallTopBanner({super.key});
+
+  @override
+  State<InstallTopBanner> createState() => _InstallTopBannerState();
+}
+
+class _InstallTopBannerState extends State<InstallTopBanner> {
+  bool _dismissed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kIsWeb ||
+        AppInstaller.isInstalled ||
+        !AppInstaller.canInstall ||
+        _dismissed) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.install_mobile_rounded,
+              size: 20, color: AppColors.primary),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'ثبّت «ضرايبي» على جهازك — يفتح من أيقونة ويعمل من غير إنترنت.',
+              style: TextStyle(fontSize: 12, height: 1.4, color: AppColors.text),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final started = await AppInstaller.install();
+              if (!started && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text(
+                        'افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق».')));
+              }
+            },
+            child: const Text('تثبيت'),
+          ),
+          IconButton(
+            tooltip: 'إخفاء',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() => _dismissed = true),
+            icon: const Icon(Icons.close_rounded,
+                size: 18, color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// بطاقة «تثبيت التطبيق على الجهاز» — على المتصفح فقط.
 ///
 /// تستخدم حدث التثبيت الحقيقي الذي يلتقطه index.html (beforeinstallprompt)،
