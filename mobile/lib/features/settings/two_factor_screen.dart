@@ -47,7 +47,15 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
       return 'محتاج نت لإعداد المصادقة الثنائية. اتأكد من الاتصال وحاول تاني.';
     }
     if (error is ApiException) {
-      return error.serverMessage ?? 'تعذر تنفيذ العملية. حاول تاني.';
+      // رسالة السيرفر العربية الحقيقية («كود المصادقة غير صحيح.» …) أولًا —
+      // الرسالة العامة بتضيّع السبب الحقيقي وقت التفعيل.
+      final server = error.serverMessage?.trim();
+      if (server != null && server.isNotEmpty) return server;
+      // 422 = صيغة الطلب نفسها مرفوضة (خطأ في التطبيق مش في الكود المُدخل).
+      if (error.statusCode == 422) {
+        return 'السيرفر رفض صيغة الطلب (422). حدّث التطبيق لآخر إصدار وحاول تاني.';
+      }
+      return 'تعذر تنفيذ العملية (${error.statusCode}). حاول تاني.';
     }
     return 'تعذر تنفيذ العملية. حاول تاني.';
   }

@@ -878,7 +878,8 @@ def setup_2fa(current_user: User = Depends(get_current_user),
 
 
 @auth_router.post("/2fa/enable")
-def enable_2fa(code: str = Body(...), current_user: User = Depends(get_current_user),
+def enable_2fa(code: str = Body(..., embed=True),
+               current_user: User = Depends(get_current_user),
                db: Session = Depends(get_db)):
     if not current_user.totp_secret:
         raise HTTPException(400, "ابدأ إعداد المصادقة الثنائية أولاً.")
@@ -891,7 +892,7 @@ def enable_2fa(code: str = Body(...), current_user: User = Depends(get_current_u
 
 
 @auth_router.post("/2fa/disable")
-def disable_2fa(password: str = Body(...),
+def disable_2fa(password: str = Body(..., embed=True),
                 current_user: User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
     if not verify_password(password, current_user.password_hash):
