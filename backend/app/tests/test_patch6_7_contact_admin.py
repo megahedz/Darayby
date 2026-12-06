@@ -195,7 +195,7 @@ def _admin_token(monkeypatch, phone: str, email: str) -> str:
     db.close()
     res = client.post("/auth/verify-email", json={
         "code": code, "email": email,
-    })
+    }, headers={"Authorization": f"Bearer {data['access_token']}"})
     assert res.status_code == 200, res.text
     monkeypatch.setenv("PLATFORM_ADMIN_EMAILS", email)
     # verify-email no longer returns access_token; use the one from register
@@ -348,7 +348,7 @@ def test_signup_stores_privacy_version_and_verifies_email():
         code = user.verification_code
     res = client.post("/auth/verify-email", json={
         "code": code, "email": "01200000014@example.com",
-    })
+    }, headers={"Authorization": f"Bearer {data['access_token']}"})
     assert res.status_code == 200
     with SessionLocal() as db:
         assert db.get(User, data["user_id"]).email_verified is True

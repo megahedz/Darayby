@@ -47,7 +47,7 @@ from app.models.base import (
     Base, engine, schema_engine, SessionLocal, IS_POSTGRES, database_diagnostics,
 )
 from app.models import Company, Customer, Supplier, Product, Account
-from app.models.company import User, CompanyUser, SupportMessage
+from app.models.company import User, CompanyUser, SupportMessage, LoginAttempt
 from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.misc import AuditLog, AppSetting, PlatformAuditLog
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
@@ -471,11 +471,11 @@ def register(full_name: str, phone: str, email: str, password: str,
     # Egyptian mobile: 11 digits starting with 010, 011, 012, or 015
     if not re.match(r'^01[0-5]\d{8}$', phone):
         raise HTTPException(400, "رقم الموبايل يجب أن يكون 11 رقماً يبدأ بـ 010 أو 011 أو 012 أو 015")
-    existing = db.query(User).filter(User.phone == phone).one_or_none()
-    if existing is not None:
-        raise HTTPException(400, "رقم الهاتف مستخدم بالفعل.")
-    if db.query(User).filter(User.email == email).one_or_none() is not None:
-        raise HTTPException(400, "البريد الإلكتروني مستخدم بالفعل.")
+    # Patch 11: رسالة واحدة عامة — ما نكشفش هل الموبايل ولا الإيميل هو
+    # المستخدم بالفعل (كان بيقول أي واحد فيهم).
+    if (db.query(User).filter(User.phone == phone).one_or_none() is not None
+            or db.query(User).filter(User.email == email).one_or_none() is not None):
+        raise HTTPException(400, "البيانات دي مستخدمة بالفعل. جرّب تسجيل الدخول أو استخدم بيانات تانية.")
     import secrets
     from datetime import datetime, timedelta
     verification_code = str(secrets.randbelow(10**6)).zfill(6)
@@ -528,65 +528,161 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = N
     return {"access_token": token, "token_type": "bearer", "user_id": user.id}
 
 @auth_router.post("/verify-email")
-def verify_email(code: str = Body(...), email: str = Body(...), db: Session = Depends(get_db)):
-    """Verify email with 6-digit code. Max 5 attempts, 15 min expiry."""
+def verify_email(code: str = Body(...), email: str = Body(...), request: Request = None,
+                 current_user: User = Depends(get_current_user),
+                 db: Session = Depends(get_db)):
+    """تأكيد الإيميل بكود 6 أرقام — للتوكن الخاص بصاحب الحساب فقط.
+
+    Patch 11 (أمان):
+      * لازم Bearer token صاحب الإيميل نفسه — كود أي حساب تاني مرفوض؛
+      * مفيش توكن جديد في الاستجابة؛
+      * حد أقصى 5 تخمينات غلط للكود الحالي + 10 تخمينات غلط للإيميل في
+        اليوم (بيتحسب في قاعدة البيانات وما بيتصفّرش عند إعادة الإرسال).
+    """
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
     email = email.strip().lower()
-    user = db.query(User).filter(User.email == email).one_or_none()
-    if user is None:
-        raise HTTPException(400, "البريد الإلكتروني غير موجود.")
+    generic_error = HTTPException(
+        400, "رمز التحقق غير صحيح أو منتهي صلاحيته. اطلب كودًا جديدًا."
+    )
+    # التوكن لازم يخص نفس الإيميل — من غير كده أي حد يخمّن كود حساب غيره.
+    if (current_user.email or "").strip().lower() != email:
+        raise generic_error
+    user = current_user
+    ip_address = request.client.host if request else "0.0.0.0"
+    # الحد اليومي لكل إيميل — مستقل عن الكود الحالي، وإعادة الإرسال ما
+    # بتصفّرش العدّاد ده أبدًا.
+    wrong_today = (
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.identifier == f"vwrong:{email}",
+                LoginAttempt.expires_at > now)
+        .count()
+    )
+    if wrong_today >= _VERIFY_MAX_WRONG_PER_DAY:
+        raise HTTPException(
+            429, "محاولات تحقق كتير على البريد ده. حاول تاني بكرة أو تواصل مع الدعم."
+        )
     if user.email_verified:
         raise HTTPException(400, "البريد الإلكتروني مُتحقق بالفعل.")
     if user.verification_code is None:
-        raise HTTPException(400, "لا يوجد رمز تحقق. اطلب رمزًا جديدًا.")
+        raise generic_error
     # Check expiry (SQLite بيرجع naive وPostgres بيرجع aware — نوحّدهم UTC)
-    from datetime import datetime, timezone
     expires = user.verification_code_expires
     if expires is not None and expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
-    if expires is None or datetime.now(timezone.utc) > expires:
-        raise HTTPException(400, "انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.")
-    # Check max attempts
-    if user.verification_attempts >= 5:
+    if expires is None or now > expires:
+        raise generic_error
+    # 5 تخمينات غلط للكود الواحد — وبعدها لازم كود جديد.
+    if user.verification_attempts >= _VERIFY_MAX_WRONG_PER_CODE:
         raise HTTPException(429, "تجاوزت الحد الأقصى من المحاولات. اطلب رمزًا جديدًا.")
-    # Verify code
     if code != user.verification_code:
         user.verification_attempts += 1
+        # عدّاد يومي للإيميل كله (كل الأكواد) — الحد 10/يوم.
+        db.add(LoginAttempt(
+            identifier=f"vwrong:{email}", ip_address=ip_address, success=False,
+            expires_at=_end_of_utc_day(now),
+        ))
         db.commit()
+        remaining = _VERIFY_MAX_WRONG_PER_DAY - (wrong_today + 1)
+        if remaining <= 0:
+            raise HTTPException(
+                429, "محاولات تحقق كتير على البريد ده. حاول تاني بكرة أو تواصل مع الدعم."
+            )
         raise HTTPException(400, "رمز التحقق غير صحيح.")
     # Success - no token returned for verify-email endpoint
     user.email_verified = True
-    user.email_verified_at = datetime.now(timezone.utc)
+    user.email_verified_at = now
     user.verification_code = None
     user.verification_code_expires = None
     user.verification_attempts = 0
     db.commit()
     return {"email": user.email, "phone": user.phone}
 
+
+# ------------------------------------------------- Patch 11: حدود إعادة إرسال كود التحقق
+# عدد أكواد في الساعة لكل إيميل + 60 ثانية بين كل إرسال + حد لكل IP،
+# وكلها في قاعدة البيانات (تصمد بين العمليات وإعادة النشر).
+_VERIFY_MAX_CODES_PER_HOUR = 3
+_VERIFY_MAX_CODES_PER_IP_HOUR = 20
+_VERIFY_COOLDOWN_SECONDS = 60
+_VERIFY_MAX_WRONG_PER_CODE = 5
+_VERIFY_MAX_WRONG_PER_DAY = 10
+_VERIFY_GENERIC_RESEND = {
+    "message": "لو الإيميل ده مسجّل عندنا ومحتاج تأكيد، هيوصلك كود جديد."
+}
+
+
+def _end_of_utc_day(now: datetime) -> datetime:
+    """نهاية اليوم UTC — وقت انتهاء عدّاد التخمينات اليومي."""
+    return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 @auth_router.post("/resend-verification")
-def resend_verification(payload: object = Body(...), background: BackgroundTasks = None,
+def resend_verification(payload: object = Body(...), request: Request = None,
+                        background: BackgroundTasks = None,
                         db: Session = Depends(get_db)):
-    """Resend verification code. Max 3 times per hour.
+    """إعادة إرسال كود التحقق — بحدود واضحة ورد عام.
 
     يقبل الشكلين: نص JSON مباشر "name@example.com" أو object {"email": ...}
     — التطبيق القديم بيبعت object وكان بياخد 422 قبل كده.
+
+    Patch 11: 3 أكواد/ساعة لكل إيميل، 60 ثانية بين الإرسالين، 20/ساعة لكل
+    IP، ورد واحد عام سواء الإيميل مسجّل أو لأ. إعادة الإرسال ما بتصفّرش
+    عدّاد التخمينات الغلط اليومي.
     """
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
     raw = payload if isinstance(payload, str) else (payload or {}).get("email")
     email = str(raw or "").strip().lower()
+    if not email:
+        raise HTTPException(422, "البريد الإلكتروني مطلوب.")
+    ip_address = request.client.host if request else "0.0.0.0"
+    # الحدود قبل أي بحث عن المستخدم — نفس الاستجابة للإيميل المعروف وغير المعروف.
+    last_send = (
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.identifier == f"vcode:{email}")
+        .order_by(LoginAttempt.id.desc())
+        .first()
+    )
+    if last_send is not None and last_send.created_at is not None:
+        sent_at = last_send.created_at
+        if sent_at.tzinfo is None:
+            sent_at = sent_at.replace(tzinfo=timezone.utc)
+        if (now - sent_at).total_seconds() < _VERIFY_COOLDOWN_SECONDS:
+            raise HTTPException(429, "استنى دقيقة قبل ما تطلب كود جديد.")
+    sends_this_hour = (
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.identifier == f"vcode:{email}",
+                LoginAttempt.expires_at > now)
+        .count()
+    )
+    if sends_this_hour >= _VERIFY_MAX_CODES_PER_HOUR:
+        raise HTTPException(429, "طلبت أكواد كتير — حاول بعد ساعة.")
+    sends_from_ip = (
+        db.query(LoginAttempt)
+        .filter(LoginAttempt.identifier == f"vcodeip:{ip_address}",
+                LoginAttempt.expires_at > now)
+        .count()
+    )
+    if sends_from_ip >= _VERIFY_MAX_CODES_PER_IP_HOUR:
+        raise HTTPException(429, "طلبات كتير من الشبكة دي — حاول بعد شوية.")
+    db.add(LoginAttempt(identifier=f"vcode:{email}", ip_address=ip_address,
+                        success=False, expires_at=now + timedelta(hours=1)))
+    db.add(LoginAttempt(identifier=f"vcodeip:{ip_address}", ip_address=ip_address,
+                        success=True, expires_at=now + timedelta(hours=1)))
     user = db.query(User).filter(User.email == email).one_or_none()
-    if user is None:
-        raise HTTPException(400, "البريد الإلكتروني غير موجود.")
-    if user.email_verified:
-        raise HTTPException(400, "البريد الإلكتروني مُتحقق بالفعل.")
-    import secrets
-    from datetime import datetime, timedelta
-    verification_code = str(secrets.randbelow(10**6)).zfill(6)
-    user.verification_code = verification_code
-    user.verification_code_expires = datetime.now(timezone.utc) + timedelta(minutes=15)
-    user.verification_attempts = 0
+    verification_code = None
+    if user is not None and not user.email_verified:
+        import secrets
+        verification_code = str(secrets.randbelow(10**6)).zfill(6)
+        user.verification_code = verification_code
+        user.verification_code_expires = now + timedelta(minutes=15)
+        # كود جديد = 5 تخمينات جديدة له؛ العدّاد اليومي منفصل وما بيتلمسش.
+        user.verification_attempts = 0
     db.commit()
-    if background is not None:
+    if verification_code is not None and background is not None:
         background.add_task(support_delivery.send_verification_code, email, verification_code)
-    return {"message": "تم إرسال رمز تحقق جديد"}
+    return dict(_VERIFY_GENERIC_RESEND)
 
 
 @auth_router.post("/complete-profile")
