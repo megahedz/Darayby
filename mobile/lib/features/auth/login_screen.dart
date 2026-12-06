@@ -277,6 +277,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       AppSession.instance.setAuth(
         token: result['access_token'] as String,
+        refreshToken: result['refresh_token'] as String?,
         userName: _isRegisterMode ? _nameController.text.trim() : null,
         userEmail: _isRegisterMode ? email : (result['email'] as String?),
         userPhone: phone,

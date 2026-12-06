@@ -84,6 +84,7 @@ class ApiClient {
         body: {'username': phone, 'password': password},
       ),
       timeout: _authTimeout,
+      allowRefresh: false,
     );
     _checkOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
@@ -110,6 +111,7 @@ class ApiClient {
         headers: _headers,
       ),
       timeout: _authTimeout,
+      allowRefresh: false,
     );
     _checkOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
@@ -1067,6 +1069,7 @@ class ApiClient {
   Future<http.Response> _send(
     Future<http.Response> Function() request, {
     Duration? timeout,
+    bool allowRefresh = true,
   }) async {
     Object? lastError;
     for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
@@ -1079,6 +1082,23 @@ class ApiClient {
           await Future.delayed(_coldPause);
           continue;
         }
+        // Patch 11: access token قصير (30 دقيقة). أول 401 بنجرّب refresh
+        // بصمت ونعيد الطلب مرة واحدة — لو الـ refresh نفسه فشل بسبب الشبكة
+        // (مش رفض من السيرفر) ما بنسجّلش خروج أبدًا: بنرجّع خطأ شبكة.
+        if (allowRefresh &&
+            res.statusCode == 401 &&
+            AppSession.instance.refreshToken != null) {
+          _refreshOffline = false;
+          final refreshed = await _refreshAccessToken();
+          if (refreshed) {
+            try {
+              return await request().timeout(timeout ?? _timeout);
+            } catch (e) {
+              throw ApiNetworkException(e);
+            }
+          }
+          if (_refreshOffline) throw ApiNetworkException(lastError);
+        }
         return res;
       } catch (e) {
         // Only network-level failures reach here (HTTP statuses are checked
@@ -1088,6 +1108,38 @@ class ApiClient {
       }
     }
     throw ApiNetworkException(lastError);
+  }
+
+  /// هل فشل آخر refresh بسبب الشبكة (offline)؟ — معناه ما نسجّلش خروج.
+  bool _refreshOffline = false;
+
+  /// تبديل refresh token بـ access token جديد (rotation). بيرجع false لو
+  /// السيرفر رفض الجلسة، أو لو إحنا أوفلاين (وبيضبط [_refreshOffline]).
+  Future<bool> _refreshAccessToken() async {
+    final refresh = AppSession.instance.refreshToken;
+    if (refresh == null || refresh.isEmpty) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/auth/refresh'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refresh}),
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) return false;
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final access = body['access_token']?.toString();
+      if (access == null || access.isEmpty) return false;
+      await AppSession.instance.updateSession(
+        access: access,
+        refreshToken: body['refresh_token']?.toString(),
+      );
+      return true;
+    } catch (_) {
+      // الشبكة قطعت (DNS/مهلة/سوكيت) — مش دليل إن الجلسة باطلة.
+      _refreshOffline = true;
+      return false;
+    }
   }
 
   /// إرسال رسالة دعم/تواصل معنا.

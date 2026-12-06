@@ -36,6 +36,24 @@ class User(Base, TimestampMixin):
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
     sessions_revoked_at = Column(DateTime(timezone=True), nullable=True)
 
+class RefreshToken(Base, TimestampMixin):
+    """Patch 11: refresh token مربوط بجهاز واحد — متخزّن hashed فقط.
+
+    كل توكن جديد في نفس العائلة (family_id) بيستبدل اللي قبله (rotation).
+    إعادة استخدام توكن قديم = سرقة محتملة، فبنلغي العائلة كلها.
+    """
+    __tablename__ = "refresh_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    family_id = Column(String(36), nullable=False, index=True)
+    device_label = Column(String(80), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class SupportMessage(Base, TimestampMixin):
     __tablename__ = "support_messages"
 

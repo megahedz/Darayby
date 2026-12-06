@@ -162,15 +162,14 @@ def test_admin_old_login_requires_fresh_login(monkeypatch):
     assert res.json()["detail"]["code"] == "admin_fresh_login_required"
 
 
-def test_admin_require_2fa_env_switch(monkeypatch):
-    """ADMIN_REQUIRE_2FA=0 مؤقت: يفتح اللوحة للأدمن بدون 2FA فقط."""
+def test_admin_2fa_is_mandatory_env_switch_removed(monkeypatch):
+    """Patch 11: المفتاح المؤقت اتشال — 2FA إلزامية حتى لو متغير البيئة = 0."""
     token, _ = _admin_token(monkeypatch, "01300000009", "admin9@example.com",
                             enable_2fa=False)
     monkeypatch.setenv("ADMIN_REQUIRE_2FA", "0")
-    assert client.get("/admin/users", headers=_auth(token)).status_code == 200
-    # غير الأدمن يفضل 404 — المفتاح ما بيكشفش اللوحة.
-    monkeypatch.setenv("PLATFORM_ADMIN_EMAILS", "someone-else@example.com")
-    assert client.get("/admin/users", headers=_auth(token)).status_code == 404
+    res = client.get("/admin/users", headers=_auth(token))
+    assert res.status_code == 403
+    assert res.json()["detail"]["code"] == "admin_2fa_setup_required"
 
 
 # ------------------------------------------------------------------ «حسابي»

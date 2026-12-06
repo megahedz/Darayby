@@ -8,6 +8,7 @@ requires login (creates the company AND makes the caller its owner).
 """
 import os
 import re
+import secrets
 import sys
 import threading
 import time
@@ -47,7 +48,9 @@ from app.models.base import (
     Base, engine, schema_engine, SessionLocal, IS_POSTGRES, database_diagnostics,
 )
 from app.models import Company, Customer, Supplier, Product, Account
-from app.models.company import User, CompanyUser, SupportMessage, LoginAttempt
+from app.models.company import (
+    User, CompanyUser, SupportMessage, LoginAttempt, RefreshToken,
+)
 from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.misc import AuditLog, AppSetting, PlatformAuditLog
 from app.accounting.chart_of_accounts import seed_chart_of_accounts, ensure_company_accounts
@@ -87,10 +90,12 @@ from app.models.accounts import SystemAccountCode
 from app.auth.security import (
     hash_password, verify_password, create_access_token, SECRET_KEY,
     create_admin_session_token, ADMIN_SESSION_MINUTES,
+    ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_DAYS,
+    new_refresh_token, hash_refresh_token,
 )
 from app.auth.dependencies import (
     get_db, get_current_user, verify_company_access, RoleChecker, ROLE_PERMISSIONS,
-    is_platform_admin, require_platform_admin, admin_2fa_required, admin_denied,
+    is_platform_admin, require_platform_admin, admin_denied,
     oauth2_scheme,
 )
 from app import support_delivery
@@ -447,6 +452,46 @@ auth_router = APIRouter(prefix="/auth", tags=["auth"])
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+# ------------------------------------------------- Patch 11: جلسات قصيرة + refresh
+def _revoke_refresh_tokens(db: Session, user_id: int,
+                           now: datetime | None = None,
+                           family_id: str | None = None) -> int:
+    """إلغاء كل توكنات التحديث للمستخدم (أو عائلة واحدة).
+
+    بيُستدعى عند تغيير كلمة المرور، الخروج من كل الأجهزة، تغيير
+    الإيميل/الموبايل، وإيقاف الحساب — يعني الجلسات القديمة ماتفضلش شغالة.
+    """
+    now = now or datetime.now(timezone.utc)
+    query = db.query(RefreshToken).filter(
+        RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
+    )
+    if family_id is not None:
+        query = query.filter(RefreshToken.family_id == family_id)
+    return query.update({RefreshToken.revoked_at: now}, synchronize_session=False)
+
+
+def _issue_session(db: Session, user: User, device_label: str | None = None) -> dict:
+    """جلسة جديدة: access token قصير + refresh token مخزّن hashed."""
+    raw = new_refresh_token()
+    row = RefreshToken(
+        user_id=user.id,
+        token_hash=hash_refresh_token(raw),
+        family_id=secrets.token_hex(16),
+        device_label=(device_label or "").strip()[:80] or None,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_DAYS),
+    )
+    db.add(row)
+    db.commit()
+    return {
+        "access_token": create_access_token(user_id=user.id),
+        "refresh_token": raw,
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "refresh_expires_at": row.expires_at.isoformat(),
+        "user_id": user.id,
+    }
+
+
 @auth_router.post("/register")
 def register(full_name: str, phone: str, email: str, password: str,
              privacy_accepted: bool = True,
@@ -487,8 +532,7 @@ def register(full_name: str, phone: str, email: str, password: str,
     # بمجرد ضبط SMTP.
     if background is not None:
         background.add_task(support_delivery.send_verification_code, email, verification_code)
-    token = create_access_token(user_id=user.id)
-    return {"access_token": token, "token_type": "bearer", "user_id": user.id}
+    return _issue_session(db, user)
 
 
 @auth_router.post("/login")
@@ -524,8 +568,77 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = N
         LoginAttempt.success.is_(False)
     ).delete()
     db.commit()
-    token = create_access_token(user_id=user.id)
-    return {"access_token": token, "token_type": "bearer", "user_id": user.id}
+    device_label = (request.headers.get("x-device-name") if request else None) or None
+    return _issue_session(db, user, device_label)
+
+
+@auth_router.post("/refresh")
+def refresh_session(payload: dict = Body(...), db: Session = Depends(get_db)):
+    """بدل access token منتهي بـ refresh token — مع rotation وكشف إعادة الاستخدام.
+
+    * توكن صالح → يتلغى ويتصدر توكن جديد في نفس العائلة (rotation)؛
+    * توكن مستخدم قبل كده (مشغول) → سرقة محتملة: نلغي العائلة كلها؛
+    * توكن منتهي/غير موجود/مستخدم موقوف → 401 (العميل يسجّل الدخول).
+    """
+    now = datetime.now(timezone.utc)
+    raw = str((payload or {}).get("refresh_token") or "").strip()
+    invalid = HTTPException(401, "الجلسة انتهت. سجّل الدخول من جديد.")
+    if not raw:
+        raise invalid
+    row = (db.query(RefreshToken)
+           .filter(RefreshToken.token_hash == hash_refresh_token(raw))
+           .one_or_none())
+    if row is None:
+        raise invalid
+    user = (db.query(User)
+            .filter(User.id == row.user_id, User.is_active.is_(True))
+            .one_or_none())
+    if user is None:
+        raise invalid
+    if row.revoked_at is not None:
+        # إعادة استخدام توكن اتلغى: نفترض إنه اتسرق ونلغي العائلة كلها.
+        _revoke_refresh_tokens(db, user.id, now=now, family_id=row.family_id)
+        db.commit()
+        raise invalid
+    expires = row.expires_at
+    if expires is not None and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires is None or now > expires:
+        raise invalid
+    row.revoked_at = now
+    row.last_used_at = now
+    new_raw = new_refresh_token()
+    new_row = RefreshToken(
+        user_id=user.id,
+        token_hash=hash_refresh_token(new_raw),
+        family_id=row.family_id,
+        device_label=row.device_label,
+        expires_at=now + timedelta(days=REFRESH_TOKEN_DAYS),
+    )
+    db.add(new_row)
+    db.commit()
+    return {
+        "access_token": create_access_token(user_id=user.id),
+        "refresh_token": new_raw,
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "refresh_expires_at": new_row.expires_at.isoformat(),
+        "user_id": user.id,
+    }
+
+
+@auth_router.post("/logout")
+def logout_session(payload: dict = Body(default={}), db: Session = Depends(get_db)):
+    """تسجيل خروج الجهاز ده: إلغاء عائلة الـ refresh token (idempotent)."""
+    raw = str((payload or {}).get("refresh_token") or "").strip()
+    if raw:
+        row = (db.query(RefreshToken)
+               .filter(RefreshToken.token_hash == hash_refresh_token(raw))
+               .one_or_none())
+        if row is not None:
+            _revoke_refresh_tokens(db, row.user_id, family_id=row.family_id)
+            db.commit()
+    return {"ok": True}
 
 @auth_router.post("/verify-email")
 def verify_email(code: str = Body(...), email: str = Body(...), request: Request = None,
@@ -717,12 +830,20 @@ def complete_profile(email: str, phone: str,
         current_user.email_verified = False
         if background is not None:
             background.add_task(support_delivery.send_verification_code, email, code)
+    changed_contact = (email != (current_user.email or "")) or (phone != (current_user.phone or ""))
     current_user.email = email
     current_user.phone = phone
     current_user.email_changed_at = datetime.now(timezone.utc)
+    if changed_contact:
+        # تغيير بيانات الدخول بيلغي كل الجلسات التانية.
+        _revoke_refresh_tokens(db, current_user.id)
     db.commit()
-    return {"id": current_user.id, "email": current_user.email,
-            "phone": current_user.phone, "email_verified": current_user.email_verified}
+    result = {"id": current_user.id, "email": current_user.email,
+              "phone": current_user.phone,
+              "email_verified": current_user.email_verified}
+    if changed_contact:
+        result.update(_issue_session(db, current_user))
+    return result
 
 
 # ------------------------------------------------------- 2FA اختياري (TOTP)
@@ -875,11 +996,13 @@ def change_password(current_password: str = Body(...),
         raise HTTPException(400, "ما تستخدمش رقم الموبايل أو الإيميل ككلمة مرور.")
     current_user.password_hash = hash_password(new_password)
     current_user.password_changed_at = now
+    # كل جلسات الأجهزة التانية بتتلغي (refresh tokens)، والجهاز الحالي
+    # بياخد جلسة جديدة.
+    _revoke_refresh_tokens(db, current_user.id, now=now)
     db.commit()
-    token = create_access_token(user_id=current_user.id)
+    session = _issue_session(db, current_user)
     _account_audit(db, current_user, "change_password")
-    return {"access_token": token, "token_type": "bearer",
-            "password_changed_at": now.isoformat()}
+    return {**session, "password_changed_at": now.isoformat()}
 
 
 @auth_router.post("/logout-all")
@@ -889,11 +1012,11 @@ def logout_all(current_user: User = Depends(get_current_user),
     وإرجاع توكن جديد للجهاز الحالي عشان ما يخرجش هو نفسه."""
     now = datetime.now(timezone.utc)
     current_user.sessions_revoked_at = now
+    _revoke_refresh_tokens(db, current_user.id, now=now)
     db.commit()
-    token = create_access_token(user_id=current_user.id)
+    session = _issue_session(db, current_user)
     _account_audit(db, current_user, "logout_all")
-    return {"access_token": token, "token_type": "bearer",
-            "sessions_revoked_at": now.isoformat()}
+    return {**session, "sessions_revoked_at": now.isoformat()}
 
 
 # اختبار ربط البريد: رسالة تجريبية على إيميل صاحب الحساب نفسه، ورد Brevo
@@ -3539,19 +3662,18 @@ def create_admin_session(request: Request, payload: dict = Body(default={}),
     """
     if not is_platform_admin(current_user):
         raise HTTPException(404, "الصفحة غير موجودة.")
-    if admin_2fa_required():
-        if not current_user.totp_enabled:
-            raise admin_denied(
-                403, "admin_2fa_setup_required",
-                "فعّل المصادقة الثنائية الأول من «حسابي ← الأمان ← المصادقة الثنائية»، "
-                "وبعدها افتح لوحة الإدارة.",
-            )
-        code = str((payload or {}).get("code") or "").strip()
-        if not code:
-            code = request.headers.get("x-totp-code", "")
-        if not totp.verify(current_user.totp_secret or "", code):
-            raise admin_denied(401, "admin_2fa_code_required",
-                               "كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.")
+    if not current_user.totp_enabled:
+        raise admin_denied(
+            403, "admin_2fa_setup_required",
+            "فعّل المصادقة الثنائية الأول من «حسابي ← الأمان ← المصادقة الثنائية»، "
+            "وبعدها افتح لوحة الإدارة.",
+        )
+    code = str((payload or {}).get("code") or "").strip()
+    if not code:
+        code = request.headers.get("x-totp-code", "")
+    if not totp.verify(current_user.totp_secret or "", code):
+        raise admin_denied(401, "admin_2fa_code_required",
+                           "كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.")
     session_token = create_admin_session_token(
         user_id=current_user.id, access_token=token)
     _admin_audit(db, current_user, "admin_session", "/admin/session")
@@ -3683,6 +3805,7 @@ def admin_deactivate_user(user_id: int, admin: User = Depends(require_platform_a
     if target is None or target.id == admin.id:
         raise HTTPException(404, "المستخدم غير موجود.")
     target.is_active = False
+    _revoke_refresh_tokens(db, target.id)
     db.commit()
     _admin_audit(db, admin, "deactivate_user", f"/admin/users/{user_id}",
                  "user", target.id)

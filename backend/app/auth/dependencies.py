@@ -107,17 +107,6 @@ def is_platform_admin(user: User) -> bool:
 
 ADMIN_FRESH_LOGIN_MINUTES = 10
 
-# Patch 10: مفتاح بيئي مؤقت (افتراضي 1). ADMIN_REQUIRE_2FA=0 بيوقف شرط
-# «لازم 2FA» والكود فقط — كل باقي الحمايات شغالة — عشان المالك ما يتقفلش
-# برة اللوحة قبل ما واجهة الـ2FA تتشحن. هيتشال في الباتش الجاي.
-_ADMIN_2FA_WARNING_LOGGED = False
-
-
-def admin_2fa_required() -> bool:
-    raw = os.environ.get("ADMIN_REQUIRE_2FA", "1").strip().lower()
-    return raw not in {"0", "false", "no", "off"}
-
-
 def _admin_denied(status_code: int, code: str, message: str) -> HTTPException:
     """رد منظّم: code ثابت للعميل + رسالة عربية للعرض.
 
@@ -146,18 +135,9 @@ def require_platform_admin(
       * كود TOTP غلط/ناقص → 401 admin_2fa_code_required؛
       * أو توكن جلسة إدارة (15 دقيقة) صادر من POST /admin/session.
     """
-    global _ADMIN_2FA_WARNING_LOGGED
     if not is_platform_admin(current_user):
         raise HTTPException(status_code=404, detail="الصفحة غير موجودة.")
-    if not admin_2fa_required():
-        if not _ADMIN_2FA_WARNING_LOGGED:
-            _ADMIN_2FA_WARNING_LOGGED = True
-            print(
-                "[startup] WARNING: ADMIN_REQUIRE_2FA=0 — لوحة الإدارة مفتوحة "
-                "لأدمن المنصة بدون كود 2FA. مؤقت فقط.",
-                flush=True,
-            )
-        return current_user
+    # Patch 11: 2FA إلزامية دايمًا للأدمن — المفتاح المؤقت اتشال.
     if not current_user.totp_enabled:
         raise _admin_denied(
             403, "admin_2fa_setup_required",

@@ -6,6 +6,7 @@ SECRET_KEY: in real deployment this MUST come from an environment variable
 runs out-of-the-box in local dev; app/main.py refuses to start with the
 fallback key unless HESABATAK_ALLOW_DEV_SECRET=1 is set (see main.py).
 """
+import hashlib
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -18,11 +19,25 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 SECRET_KEY = os.environ.get("HESABATAK_SECRET_KEY", "dev-only-insecure-key-change-me")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days — reasonable for a mobile app that shouldn't nag for re-login
+# Patch 11: access token قصير (30 دقيقة) — أي تسريب منه عمره قصير. البقاء
+# مسجّلًا بيتم بـ refresh token (30 يوم) بيتجدّد ويتبدّل مع كل استخدام.
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+REFRESH_TOKEN_DAYS = 30
 
 # Patch 10: توكن جلسة إدارة قصير العمر (15 دقيقة) بعد كود 2FA صحيح،
 # عشان التطبيق ما يطلبش كود في كل طلب /admin/*.
 ADMIN_SESSION_MINUTES = 15
+
+
+def new_refresh_token() -> str:
+    """توكن عشوائي قوي (يُعرض على العميل مرة واحدة فقط)."""
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(raw: str) -> str:
+    """SHA-256 — التوكن نفسه ما بيتخزّنش في القاعدة أبدًا، فلو القاعدة
+    اتسربت مش ممكن تُستخدم الجلسات."""
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def hash_password(plain_password: str) -> str:

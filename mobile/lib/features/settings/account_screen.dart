@@ -144,7 +144,8 @@ class _AccountScreenState extends State<AccountScreen> {
           currentPassword: current, newPassword: next);
       final token = body['access_token']?.toString();
       if (token != null && token.isNotEmpty) {
-        await AppSession.instance.updateToken(token);
+        await AppSession.instance.updateSession(
+            access: token, refreshToken: body['refresh_token']?.toString());
       }
       _currentPassword.clear();
       _newPassword.clear();
@@ -178,7 +179,8 @@ class _AccountScreenState extends State<AccountScreen> {
       final body = await _api.logoutAll();
       final token = body['access_token']?.toString();
       if (token != null && token.isNotEmpty) {
-        await AppSession.instance.updateToken(token);
+        await AppSession.instance.updateSession(
+            access: token, refreshToken: body['refresh_token']?.toString());
       }
       _snack('تم تسجيل الخروج من كل الأجهزة التانية.');
     } catch (error) {

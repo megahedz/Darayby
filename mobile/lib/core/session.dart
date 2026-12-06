@@ -16,6 +16,9 @@ class AppSession extends ChangeNotifier {
 
   static const _storage = FlutterSecureStorage();
   static const _kToken = 'hesabatak_token';
+  // Patch 11: refresh token (30 يوم) بيتخزّن مشفّرًا في نفس المخزن الآمن،
+  // والـ access token القصير (30 دقيقة) بيتجدّد منه بصمت.
+  static const _kRefreshToken = 'hesabatak_refresh_token';
   static const _kCompanyId = 'hesabatak_company_id';
   static const _kCompanyName = 'hesabatak_company_name';
   static const _kUserName = 'hesabatak_user_name';
@@ -24,6 +27,7 @@ class AppSession extends ChangeNotifier {
   static const _kEmailVerified = 'hesabatak_email_verified';
 
   String? _token;
+  String? _refreshToken;
   int? _companyId;
   String? _companyName;
   String? _userName;
@@ -33,6 +37,7 @@ class AppSession extends ChangeNotifier {
   bool _emailVerified = false;
 
   String? get token => _token;
+  String? get refreshToken => _refreshToken;
   int? get companyId => _companyId;
   String? get companyName => _companyName;
   String? get userName => _userName;
@@ -49,9 +54,11 @@ class AppSession extends ChangeNotifier {
   bool get isLoggedIn => _token != null;
   bool get hasActiveCompany => _companyId != null;
 
-  Future<void> setAuth({required String token, String? userName,
-                        String? userEmail, String? userPhone}) async {
+  Future<void> setAuth({required String token, String? refreshToken,
+                        String? userName, String? userEmail,
+                        String? userPhone}) async {
     _token = token;
+    _refreshToken = refreshToken;
     // حساب جديد أو حساب تاني: حالة التوثيق تُقرأ من /auth/me بعد الدخول.
     _emailVerified = false;
     _userName = _cleanName(userName);
@@ -59,6 +66,11 @@ class AppSession extends ChangeNotifier {
     _userPhone = userPhone;
     notifyListeners();
     await _storage.write(key: _kToken, value: token);
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      await _storage.write(key: _kRefreshToken, value: refreshToken);
+    } else {
+      await _storage.delete(key: _kRefreshToken);
+    }
     final cleanedName = _cleanName(userName);
     if (cleanedName != null && cleanedName.isNotEmpty) {
       await _storage.write(key: _kUserName, value: cleanedName);
@@ -82,6 +94,20 @@ class AppSession extends ChangeNotifier {
     notifyListeners();
     try {
       await _storage.write(key: _kToken, value: token);
+    } catch (_) {}
+  }
+
+  /// Patch 11: بعد تدوير الـ refresh token (أو تغيير كلمة المرور/الخروج من
+  /// كل الأجهزة) بنحدّث الاتنين مع بعض — ما بنلمسش الاسم/الشركة.
+  Future<void> updateSession({required String access, String? refreshToken}) async {
+    _token = access;
+    if (refreshToken != null) _refreshToken = refreshToken;
+    notifyListeners();
+    try {
+      await _storage.write(key: _kToken, value: access);
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _storage.write(key: _kRefreshToken, value: refreshToken);
+      }
     } catch (_) {}
   }
 
@@ -160,6 +186,7 @@ class AppSession extends ChangeNotifier {
       final token = await _storage.read(key: _kToken);
       if (token == null) return;
       _token = token;
+      _refreshToken = await _storage.read(key: _kRefreshToken);
       final storedName = await _storage.read(key: _kUserName);
       _userName = _cleanName(storedName);
       _userEmail = await _storage.read(key: _kUserEmail);
@@ -181,6 +208,7 @@ class AppSession extends ChangeNotifier {
 
   Future<void> logout() async {
     _token = null;
+    _refreshToken = null;
     _companyId = null;
     _companyName = null;
     _userName = null;
