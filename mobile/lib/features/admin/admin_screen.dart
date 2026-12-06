@@ -6,6 +6,7 @@ import '../../core/app_config.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../settings/two_factor_screen.dart';
 
 /// «لوحة الإدارة» — أدمن المنصة فقط (Patch 6 + Patch 7).
 ///
@@ -43,7 +44,21 @@ class _AdminScreenState extends State<AdminScreen>
     super.dispose();
   }
 
+  /// Patch 10: اللوحة محمية بـ2FA. بنفتح جلسة إدارة 15 دقيقة بكود واحد
+  /// (POST /admin/session) بدل ما نطلب الكود في كل طلب.
   Future<void> _load() async {
+    if (ApiClient.adminSessionToken == null) {
+      final opened = await _openAdminSession();
+      if (!opened) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = 'لأمان حسابك: لازم كود المصادقة الثنائية (6 أرقام) لفتح '
+              'لوحة الإدارة.';
+        });
+        return;
+      }
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -59,12 +74,75 @@ class _AdminScreenState extends State<AdminScreen>
         _stats = stats;
         _loading = false;
       });
-    } catch (_) {
+    } catch (error) {
+      final code = error is ApiException ? error.code : null;
+      if (code == 'admin_2fa_code_required' || code == 'admin_fresh_login_required') {
+        // الجلسة خلصت (15 دقيقة) أو الدخول قديم — نطلب الكود تاني.
+        ApiClient.clearAdminSession();
+      }
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'تعذر تحميل بيانات اللوحة. سجّل الدخول من جديد وحاول تاني.';
+        _error = (error is ApiException ? error.serverMessage : null) ??
+            'تعذر تحميل بيانات اللوحة. سجّل الدخول من جديد وحاول تاني.';
       });
+    }
+  }
+
+  /// شيت كود 6 أرقام → جلسة إدارة. لو 2FA لسه مش مفعّلة بنفتح شاشة التفعيل.
+  Future<bool> _openAdminSession() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('كود المصادقة الثنائية'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              labelText: 'كود 6 أرقام',
+              counterText: '',
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+                child: const Text('فتح اللوحة')),
+          ],
+        ),
+      ),
+    );
+    if (code == null || code.isEmpty) return false;
+    try {
+      await _api.openAdminSession(code);
+      return true;
+    } on ApiException catch (error) {
+      if (error.code == 'admin_2fa_setup_required') {
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('فعّل المصادقة الثنائية الأول، وبعدها افتح اللوحة.')));
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => const TwoFactorScreen(initiallyEnabled: false)));
+        return false;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(error.serverMessage ?? 'كود غير صحيح.')));
+      }
+      return false;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('محتاج نت لفتح لوحة الإدارة.')));
+      }
+      return false;
     }
   }
 

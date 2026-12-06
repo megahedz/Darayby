@@ -40,9 +40,19 @@ class ApiClient {
   static const _coldStatuses = {502, 503, 504};
   static const _coldPause = Duration(seconds: 4);
 
+  /// Patch 10: جلسة إدارة قصيرة العمر (15 دقيقة) — في الذاكرة فقط، مش
+  /// مخزنة على الجهاز. كل مسارات /admin/* بتبعت الهيدر ده بدل ما تطلب
+  /// كود 2FA في كل طلب.
+  static String? adminSessionToken;
+
   Map<String, String> get _headers {
     final token = AppSession.instance.token;
-    return token != null ? {'Authorization': 'Bearer $token'} : {};
+    final headers = <String, String>{};
+    if (token != null) headers['Authorization'] = 'Bearer $token';
+    if (adminSessionToken != null && adminSessionToken!.isNotEmpty) {
+      headers['X-Admin-Session'] = adminSessionToken!;
+    }
+    return headers;
   }
 
   // ---------------------------------------------------------------- auth
@@ -162,7 +172,7 @@ class ApiClient {
 
   // ---------------------------------------------------------------- customers
   Future<List<dynamic>> getCustomers(int companyId) async {
-    final res = await _get('/companies/$companyId/customers');
+    final res = await _get('/companies/$companyId/customers', cacheKey: 'customers');
     return res as List<dynamic>;
   }
 
@@ -200,7 +210,7 @@ class ApiClient {
 
   /// Products for the invoice item pickers (اسم، سعر البيع، سعر الشراء، المخزون).
   Future<List<dynamic>> getProducts(int companyId) async {
-    final res = await _get('/companies/$companyId/products');
+    final res = await _get('/companies/$companyId/products', cacheKey: 'products');
     return res as List<dynamic>;
   }
 
@@ -301,7 +311,7 @@ class ApiClient {
 
   // ---------------------------------------------------------------- suppliers
   Future<List<dynamic>> getSuppliers(int companyId) async {
-    final res = await _get('/companies/$companyId/suppliers');
+    final res = await _get('/companies/$companyId/suppliers', cacheKey: 'suppliers');
     return res as List<dynamic>;
   }
 
@@ -940,21 +950,38 @@ class ApiClient {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
   Future<dynamic> _get(String path, {String? cacheKey}) async {
+    // Offline-first: every company-scoped GET is cached by its full path so
+    // that ALL screens (not just a handful) can render their last-known data
+    // when the device is offline. The explicit cacheKey (when given) is kept
+    // but namespaced by the path to avoid cross-company cache leakage.
+    final effectiveKey = cacheKey != null
+        ? '$cacheKey|$path'
+        : (path.startsWith('/companies/') ? path : null);
     try {
       final res = await _send(() => http.get(Uri.parse('$baseUrl$path'), headers: _headers));
       _checkOk(res);
       final decoded = jsonDecode(res.body);
-      if (cacheKey != null && decoded is Map<String, dynamic>) {
+      if (effectiveKey != null) {
         // Cache best-effort; never let a storage failure break the screen.
+        // Lists are wrapped so the Map-only local store can hold them.
         try {
-          await LocalStore.instance.saveCache(cacheKey, decoded);
+          if (decoded is Map<String, dynamic>) {
+            await LocalStore.instance.saveCache(effectiveKey, decoded);
+          } else if (decoded is List) {
+            await LocalStore.instance.saveCache(effectiveKey, {'_list': decoded});
+          }
         } catch (_) {}
       }
       return decoded;
     } on ApiNetworkException {
-      if (cacheKey != null) {
-        final cached = await _readCacheOrThrow(cacheKey);
-        if (cached != null) return cached;
+      if (effectiveKey != null) {
+        final cached = await _readCacheOrThrow(effectiveKey);
+        if (cached != null) {
+          if (cached is Map<String, dynamic> && cached.containsKey('_list')) {
+            return cached['_list'];
+          }
+          return cached;
+        }
       }
       rethrow;
     }
@@ -1109,6 +1136,50 @@ class ApiClient {
       _post('/auth/complete-profile',
           {'email': email, 'phone': phone}, useQueryParams: true);
 
+  // -------------------------------------------- «حسابي» (Patch 10)
+  /// تغيير اسم العرض — الدخول يفضل بالموبايل/الإيميل.
+  Future<Map<String, dynamic>> updateProfile(String fullName) =>
+      _requestJson('PATCH', '/auth/profile', {'full_name': fullName});
+
+  /// تغيير كلمة المرور — بيرجع توكن جديد للجهاز الحالي.
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      _postJson('/auth/change-password', {
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      });
+
+  /// تسجيل الخروج من كل الأجهزة — بيرجع توكن جديد للجهاز الحالي.
+  Future<Map<String, dynamic>> logoutAll() =>
+      _postJson('/auth/logout-all', const {});
+
+  Future<Map<String, dynamic>> setup2fa() =>
+      _postJson('/auth/2fa/setup', const {});
+
+  Future<Map<String, dynamic>> enable2fa(String code) =>
+      _postJson('/auth/2fa/enable', {'code': code});
+
+  Future<Map<String, dynamic>> disable2fa(String password) =>
+      _postJson('/auth/2fa/disable', {'password': password});
+
+  /// كود 2FA صحيح → توكن جلسة إدارة 15 دقيقة (محفوظ في الذاكرة فقط).
+  Future<Map<String, dynamic>> openAdminSession(String code) async {
+    final res = await _send(() => http.post(
+          Uri.parse('$baseUrl/admin/session'),
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode({'code': code}),
+        ));
+    _checkOk(res, logoutOn401: false);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final token = body['admin_session']?.toString();
+    if (token != null && token.isNotEmpty) adminSessionToken = token;
+    return body;
+  }
+
+  static void clearAdminSession() => adminSessionToken = null;
+
   // ------------------------------ لوحة الإدارة (أدمن المنصة فقط)
   /// كل مسارات /admin/* ترجع 404 لغير الأدمن — الشاشة ما تظهرش إلا لو
   /// isPlatformAdmin = true من /auth/me.
@@ -1138,8 +1209,8 @@ class ApiClient {
     _checkOk(res);
   }
 
-  void _checkOk(http.Response res) {
-    if (res.statusCode == 401) {
+  void _checkOk(http.Response res, {bool logoutOn401 = true}) {
+    if (res.statusCode == 401 && logoutOn401) {
       // Token missing/expired — drop the session so the UI falls back to
       // the login screen instead of showing a confusing generic error.
       AppSession.instance.logout();
@@ -1164,6 +1235,33 @@ class ApiException implements Exception {
   ApiException(this.statusCode, this.body);
   final int statusCode;
   final String body;
+
+  Map<String, dynamic>? get _detail {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['detail'] is Map) {
+        return Map<String, dynamic>.from(decoded['detail'] as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// كود ثابت من السيرفر (admin_2fa_setup_required، admin_2fa_code_required،
+  /// admin_fresh_login_required…) — الشاشات بتقرأه وتتصرف.
+  String? get code => _detail?['code']?.toString();
+
+  /// رسالة عربية جاهزة للعرض من السيرفر (لو موجودة).
+  String? get serverMessage {
+    final detail = _detail;
+    if (detail != null) return detail['message']?.toString();
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['detail'] is String) {
+        return decoded['detail'] as String;
+      }
+    } catch (_) {}
+    return null;
+  }
 }
 
 /// A downloaded backup: raw JSON bytes + a friendly (Arabic) file name.

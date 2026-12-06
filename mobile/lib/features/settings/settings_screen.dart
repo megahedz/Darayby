@@ -7,6 +7,7 @@ import '../../ui/widgets.dart';
 import '../auth/verify_email_sheet.dart';
 import '../dashboard/dashboard_screen.dart' show showBackupSheet;
 import '../home/home_shell.dart';
+import 'account_screen.dart';
 import 'team_screen.dart';
 
 /// الإعدادات — بيانات المشروع، إعدادات الضريبة والسنة المالية،
@@ -549,6 +550,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SectionCard(
                         child: ListTile(
                           contentPadding: EdgeInsets.zero,
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const AccountScreen())),
                           leading: const CircleAvatar(
                             backgroundColor: AppColors.blueTint,
                             child: Icon(Icons.person, color: AppColors.primary),

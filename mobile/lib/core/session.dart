@@ -75,6 +75,16 @@ class AppSession extends ChangeNotifier {
 
   /// تحديث الإيميل/الموبايل من السيرفر (/auth/me) — للحسابات القديمة
   /// وللتعبئة المسبقة لنموذج «تواصل معنا».
+  /// توكن جديد لنفس المستخدم (بعد تغيير كلمة المرور أو الخروج من كل
+  /// الأجهزة) — من غير ما نلمس الاسم/الشركة/حالة التوثيق.
+  Future<void> updateToken(String token) async {
+    _token = token;
+    notifyListeners();
+    try {
+      await _storage.write(key: _kToken, value: token);
+    } catch (_) {}
+  }
+
   /// تحديث اسم المستخدم من /auth/me. يُستخدم بعد الدخول وعند كل start.
   /// لا نضع أبدًا رقم الموبايل أو الإيميل كاسم.
   Future<void> setUserName(String? name) async {

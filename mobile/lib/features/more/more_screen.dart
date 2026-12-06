@@ -8,6 +8,7 @@ import '../../ui/widgets.dart';
 import '../admin/admin_screen.dart';
 import '../auth/verify_email_sheet.dart';
 import '../home/home_shell.dart';
+import '../settings/account_screen.dart';
 import 'contact_form_sheet.dart';
 
 /// «المزيد» — كل ما لا يتسع له الشريط السفلي، مقسّمًا إلى مجموعات، مع
@@ -53,7 +54,11 @@ class _MoreScreenState extends State<MoreScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Container(
+          InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountScreen())),
+            child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppColors.surface,
@@ -91,6 +96,7 @@ class _MoreScreenState extends State<MoreScreen> {
                   StatusPill('إصدار ${AppConfig.appVersion}'),
               ],
             ),
+            ),
           ),
           const SizedBox(height: 18),
           _group(context, 'المحاسبة اليومية', [
@@ -115,6 +121,9 @@ class _MoreScreenState extends State<MoreScreen> {
           ]),
           const SizedBox(height: 16),
           _group(context, 'النظام', [
+            _MoreItem('حسابي', Icons.person_outline_rounded, null,
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AccountScreen()))),
             _MoreItem('الإعدادات والشركة', Icons.settings_rounded, 'الإعدادات'),
             // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد — قبل
             // كده الحوار كان بيظهر بعد التسجيل بس، فحساب موجود مكنش

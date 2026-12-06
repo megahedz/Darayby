@@ -47,6 +47,13 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("privacy_policy_version", "VARCHAR(20)", None),
         ("totp_secret", "VARCHAR(64)", None),
         ("totp_enabled", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        # Patch 8: أوقات توثيق/تغيير الإيميل — كانت في الموديل بس مش هنا،
+        # فكانت كل استعلامات users بتفشل على Postgres الإنتاجي.
+        ("email_verified_at", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
+        ("email_changed_at", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
+        # Patch 10: إلغاء أي توكن أقدم من تغيير كلمة المرور/تسجيل الخروج من الكل.
+        ("password_changed_at", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
+        ("sessions_revoked_at", "TIMESTAMP WITH TIME ZONE" if IS_POSTGRES else "DATETIME", None),
     ],
     # Patch 6: جدول رسائل «تواصل معنا» + أعمدة تسليم/حالة أُضيفت بعد أول نشر.
     "support_messages": [

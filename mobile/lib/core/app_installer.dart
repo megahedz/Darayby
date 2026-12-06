@@ -12,8 +12,18 @@ class AppInstaller {
   /// the app is installable and not installed yet.
   static bool get canInstall => platform.platformCanPrompt;
 
-  /// True while running inside an installed window / standalone display.
+  /// True while running inside an installed window / standalone display,
+  /// or after the browser fired `appinstalled` (persisted flag).
   static bool get isInstalled => platform.platformIsInstalled;
+
+  /// «مش دلوقتي» مضغوط خلال آخر 7 أيام.
+  static bool get installSnoozed => platform.platformInstallSnoozed;
+
+  /// iOS Safari: مفيش beforeinstallprompt، فبنعرض خطوات الإضافة يدويًا.
+  static bool get isIosSafari => platform.platformIsIosSafari;
+
+  /// إخفاء شريط التثبيت 7 أيام مع تذكر الاختيار.
+  static void snoozeInstall([int days = 7]) => platform.snoozeInstall(days);
 
   /// Shows the real browser install dialog. Returns false when unavailable
   /// (iOS Safari, already installed, or no user gesture) — callers then show

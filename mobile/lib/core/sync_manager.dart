@@ -29,6 +29,16 @@ class SyncManager extends ChangeNotifier {
 
   /// Called once from main() after session restore.
   Future<void> start() async {
+    // Establish the real initial state instead of assuming online: if the app
+    // opens while offline, `_online` must reflect that, otherwise the first
+    // "came back online" event is treated as "no change" and the queued
+    // writes never get flushed automatically.
+    try {
+      final initial = await Connectivity().checkConnectivity();
+      _online = initial.any((r) => r != ConnectivityResult.none);
+    } catch (_) {
+      _online = true;
+    }
     try {
       _sub = Connectivity().onConnectivityChanged.listen((results) {
         final hasNetwork = results.any((r) => r != ConnectivityResult.none);
@@ -36,6 +46,10 @@ class SyncManager extends ChangeNotifier {
           _online = hasNetwork;
           notifyListeners();
           if (hasNetwork) flush();
+        } else if (hasNetwork && _pending > 0) {
+          // Already believed online but the network may have just returned
+          // after a silent drop — make sure queued writes get a chance.
+          flush();
         }
       });
     } catch (_) {
@@ -92,7 +106,10 @@ class SyncManager extends ChangeNotifier {
           break; // still offline — the retry timer / next reconnect resumes
         } on ApiException catch (e) {
           if (e.statusCode == 401) break; // session lost: wait for a new login
-          await _store.deleteQueued(w.id); // invalid operation: never retry
+          // 4xx = the operation can never succeed (bad data) → drop it.
+          // 5xx = transient server error → stop and retry later.
+          if (e.statusCode >= 500) break;
+          await _store.deleteQueued(w.id);
         } catch (_) {
           break;
         }

@@ -454,12 +454,28 @@ class InstallTopBanner extends StatefulWidget {
 class _InstallTopBannerState extends State<InstallTopBanner> {
   bool _dismissed = false;
 
+  /// «مش دلوقتي»: إخفاء 7 أيام مع تذكر الاختيار (Patch 9 §2).
+  void _notNow() {
+    AppInstaller.snoozeInstall();
+    setState(() => _dismissed = true);
+  }
+
+  Future<void> _install(BuildContext context) async {
+    final started = await AppInstaller.install();
+    if (started || !context.mounted) return;
+    if (AppInstaller.isIosSafari) {
+      await _showIosSheet(context);
+    } else {
+      await _showManualDialog(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb ||
+        _dismissed ||
         AppInstaller.isInstalled ||
-        !AppInstaller.canInstall ||
-        _dismissed) {
+        AppInstaller.installSnoozed) {
       return const SizedBox.shrink();
     }
     return Container(
@@ -481,27 +497,118 @@ class _InstallTopBannerState extends State<InstallTopBanner> {
             ),
           ),
           TextButton(
-            onPressed: () async {
-              final started = await AppInstaller.install();
-              if (!started && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text(
-                        'افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق».')));
-              }
-            },
+            onPressed: () => _install(context),
             child: const Text('تثبيت'),
           ),
-          IconButton(
-            tooltip: 'إخفاء',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _dismissed = true),
-            icon: const Icon(Icons.close_rounded,
-                size: 18, color: AppColors.muted),
+          TextButton(
+            onPressed: _notNow,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.muted,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('مش دلوقتي', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
     );
   }
+}
+
+/// iOS Safari: خطوات الإضافة للشاشة الرئيسية (مفيش beforeinstallprompt).
+Future<void> _showIosSheet(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: AppColors.surface,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: const [
+              Text('إضافة «ضرايبي» للشاشة الرئيسية',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy)),
+              SizedBox(height: 14),
+              _IosStep(
+                number: '١',
+                icon: Icons.ios_share_rounded,
+                text: 'اضغط زر «مشاركة» في سفاري (المربّع اللي فيه سهم لفوق).',
+              ),
+              SizedBox(height: 12),
+              _IosStep(
+                number: '٢',
+                icon: Icons.add_box_outlined,
+                text: 'اختر «إضافة إلى الشاشة الرئيسية».',
+              ),
+              SizedBox(height: 12),
+              _IosStep(
+                number: '٣',
+                icon: Icons.check_circle_outline_rounded,
+                text: 'اضغط «إضافة» — التطبيق هيبقى أيقونة زي أي تطبيق تاني.',
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _IosStep extends StatelessWidget {
+  const _IosStep({required this.number, required this.icon, required this.text});
+
+  final String number;
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: AppColors.accentSoft,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 18, color: AppColors.accent),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(text,
+              style: const TextStyle(
+                  fontSize: 13, height: 1.6, color: AppColors.text2)),
+        ),
+      ],
+    );
+  }
+}
+
+/// باقي المتصفحات: تثبيت من قائمة المتصفح.
+Future<void> _showManualDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Text('تثبيت التطبيق من المتصفح'),
+        content: const Text(
+            'افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا')),
+        ],
+      ),
+    ),
+  );
 }
 
 /// بطاقة «تثبيت التطبيق على الجهاز» — على المتصفح فقط.
@@ -515,7 +622,29 @@ class InstallAppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // داخل APK/EXE التطبيق مثبّت أصلًا — البطاقة مالهاش معنى هناك.
-    if (!kIsWeb || AppInstaller.isInstalled) return const SizedBox.shrink();
+    if (!kIsWeb) return const SizedBox.shrink();
+    if (AppInstaller.isInstalled) {
+      return const SectionCard(
+        child: Row(
+          children: [
+            IconTile(
+              icon: Icons.check_circle_rounded,
+              background: AppColors.greenTint,
+              color: AppColors.greenDark,
+              size: 40,
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text('التطبيق مثبّت ✓',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy)),
+            ),
+          ],
+        ),
+      );
+    }
     return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

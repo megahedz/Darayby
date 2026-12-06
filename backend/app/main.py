@@ -84,10 +84,14 @@ from app.accounting.backup import export_backup_file, restore_backup, RestoreErr
 from app.accounting.inventory import opening_stock_value
 from app.models.inventory import create_product_row, Product
 from app.models.accounts import SystemAccountCode
-from app.auth.security import hash_password, verify_password, create_access_token, SECRET_KEY
+from app.auth.security import (
+    hash_password, verify_password, create_access_token, SECRET_KEY,
+    create_admin_session_token, ADMIN_SESSION_MINUTES,
+)
 from app.auth.dependencies import (
     get_db, get_current_user, verify_company_access, RoleChecker, ROLE_PERMISSIONS,
-    is_platform_admin, require_platform_admin,
+    is_platform_admin, require_platform_admin, admin_2fa_required, admin_denied,
+    oauth2_scheme,
 )
 from app import support_delivery
 from app.auth import totp
@@ -667,6 +671,9 @@ def disable_2fa(password: str = Body(...),
 
 @auth_router.get("/me")
 def me(current_user: User = Depends(get_current_user)):
+    created = current_user.created_at
+    if created is not None and created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
     return {"id": current_user.id, "full_name": current_user.full_name, "phone": current_user.phone,
             "email": current_user.email,
             "email_verified": bool(current_user.email_verified),
@@ -674,7 +681,123 @@ def me(current_user: User = Depends(get_current_user)):
             "privacy_accepted": bool(current_user.privacy_accepted_at),
             "privacy_policy_version": current_user.privacy_policy_version,
             "totp_enabled": bool(current_user.totp_enabled),
-            "is_platform_admin": is_platform_admin(current_user)}
+            "is_platform_admin": is_platform_admin(current_user),
+            # Patch 10 — شاشة «حسابي» بتعرض تاريخ التسجيل.
+            "created_at": created.isoformat() if created else None}
+
+
+# ------------------------------------------------- «حسابي» (Patch 10)
+# اسم العرض مش بيانات دخول: الدخول يفضل بالموبايل أو الإيميل.
+def _looks_like_contact(value: str) -> bool:
+    """اسم يشبه إيميل أو رقم موبايل — مرفوض كاسم عرض."""
+    if "@" in value:
+        return True
+    digits = re.sub(r"[\s\-\+]+", "", value)
+    return bool(digits.isdigit() and len(digits) >= 7)
+
+
+def _password_policy_error(password: str) -> str | None:
+    """نفس سياسة التسجيل + رفض كلمات المرور الشائعة."""
+    if len(password) < 8:
+        return "كلمة المرور يجب أن تكون 8 أحرف على الأقل."
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        return "كلمة المرور يجب أن تحتوي على حرف ورقم واحد على الأقل."
+    common = {"12345678", "123456789", "1234567890", "password", "passw0rd",
+              "qwerty123", "11111111", "123123123", "abc12345", "admin1234"}
+    if password.strip().lower() in common:
+        return "كلمة المرور دي شائعة جدًا وسهلة التخمين. اختر كلمة أقوى."
+    return None
+
+
+def _account_audit(db: Session, user: User, action: str, detail: str | None = None) -> None:
+    """سطر تدقيق لفعل على الحساب نفسه — في شركة المستخدم الأولى إن وجدت."""
+    try:
+        membership = (db.query(CompanyUser)
+                      .filter(CompanyUser.user_id == user.id).first())
+        if membership is None:
+            return
+        db.add(AuditLog(company_id=membership.company_id, user_id=user.id,
+                        action=action, entity_type="user", entity_id=user.id,
+                        new_value=detail))
+        db.commit()
+    except Exception:  # noqa: BLE001 — السجل ما يمنعش العملية
+        db.rollback()
+
+
+@auth_router.patch("/profile")
+def update_profile(full_name: str = Body(..., embed=True),
+                   current_user: User = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    """تغيير اسم العرض فقط (2–60 حرف، مش إيميل/موبايل)."""
+    name = " ".join((full_name or "").split())
+    if len(name) < 2:
+        raise HTTPException(400, "الاسم لازم يكون حرفين على الأقل.")
+    if len(name) > 60:
+        raise HTTPException(400, "الاسم طويل أوي — 60 حرف كحد أقصى.")
+    if _looks_like_contact(name):
+        raise HTTPException(400, "اكتب اسمك الحقيقي، مش إيميل أو رقم موبايل.")
+    current_user.full_name = name
+    db.commit()
+    _account_audit(db, current_user, "update_profile", name)
+    return {"id": current_user.id, "full_name": current_user.full_name}
+
+
+@auth_router.post("/change-password")
+def change_password(current_password: str = Body(...),
+                    new_password: str = Body(...),
+                    current_user: User = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    """تغيير كلمة المرور: يتطلب الحالية، يطبّق السياسة، ويُلغي كل التوكنات
+    الأقدم من اللحظة دي — مع إرجاع توكن جديد للجهاز الحالي."""
+    from app.models.company import LoginAttempt
+    identifier = f"pwchange:{current_user.id}"
+    now = datetime.now(timezone.utc)
+    failed = db.query(LoginAttempt).filter(
+        LoginAttempt.identifier == identifier,
+        LoginAttempt.success.is_(False),
+        LoginAttempt.expires_at > now,
+    ).count()
+    if failed >= 5:
+        raise HTTPException(429, "محاولات كتير غلط، حاول بعد 15 دقيقة")
+    if not verify_password(current_password, current_user.password_hash):
+        db.add(LoginAttempt(identifier=identifier, ip_address="account",
+                            success=False, expires_at=now + timedelta(minutes=15)))
+        db.commit()
+        raise HTTPException(400, "كلمة المرور الحالية غير صحيحة.")
+    db.query(LoginAttempt).filter(
+        LoginAttempt.identifier == identifier,
+        LoginAttempt.success.is_(False),
+    ).delete()
+    db.commit()
+    policy_error = _password_policy_error(new_password)
+    if policy_error:
+        raise HTTPException(400, policy_error)
+    if verify_password(new_password, current_user.password_hash):
+        raise HTTPException(400, "كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.")
+    if new_password.strip().lower() in {(current_user.phone or "").lower(),
+                                        (current_user.email or "").lower()}:
+        raise HTTPException(400, "ما تستخدمش رقم الموبايل أو الإيميل ككلمة مرور.")
+    current_user.password_hash = hash_password(new_password)
+    current_user.password_changed_at = now
+    db.commit()
+    token = create_access_token(user_id=current_user.id)
+    _account_audit(db, current_user, "change_password")
+    return {"access_token": token, "token_type": "bearer",
+            "password_changed_at": now.isoformat()}
+
+
+@auth_router.post("/logout-all")
+def logout_all(current_user: User = Depends(get_current_user),
+               db: Session = Depends(get_db)):
+    """تسجيل الخروج من كل الأجهزة: إلغاء كل توكن أقدم من دلوقتي،
+    وإرجاع توكن جديد للجهاز الحالي عشان ما يخرجش هو نفسه."""
+    now = datetime.now(timezone.utc)
+    current_user.sessions_revoked_at = now
+    db.commit()
+    token = create_access_token(user_id=current_user.id)
+    _account_audit(db, current_user, "logout_all")
+    return {"access_token": token, "token_type": "bearer",
+            "sessions_revoked_at": now.isoformat()}
 
 
 # اختبار ربط البريد: رسالة تجريبية على إيميل صاحب الحساب نفسه، ورد Brevo
@@ -3306,6 +3429,38 @@ def _admin_user_rows(db: Session) -> list[dict]:
             "user_count": _max_users_count(db, user.id),
         })
     return rows
+
+
+@admin_router.post("/session")
+def create_admin_session(request: Request, payload: dict = Body(default={}),
+                         token: str = Depends(oauth2_scheme),
+                         current_user: User = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """كود 2FA صحيح → جلسة إدارة 15 دقيقة (X-Admin-Session).
+
+    التطبيق بيعمل كده مرة واحدة، وبعدها كل طلبات /admin/* بتبعت الهيدر
+    ده بدل ما تطلب الكود في كل طلب.
+    """
+    if not is_platform_admin(current_user):
+        raise HTTPException(404, "الصفحة غير موجودة.")
+    if admin_2fa_required():
+        if not current_user.totp_enabled:
+            raise admin_denied(
+                403, "admin_2fa_setup_required",
+                "فعّل المصادقة الثنائية الأول من «حسابي ← الأمان ← المصادقة الثنائية»، "
+                "وبعدها افتح لوحة الإدارة.",
+            )
+        code = str((payload or {}).get("code") or "").strip()
+        if not code:
+            code = request.headers.get("x-totp-code", "")
+        if not totp.verify(current_user.totp_secret or "", code):
+            raise admin_denied(401, "admin_2fa_code_required",
+                               "كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.")
+    session_token = create_admin_session_token(
+        user_id=current_user.id, access_token=token)
+    _admin_audit(db, current_user, "admin_session", "/admin/session")
+    return {"admin_session": session_token,
+            "expires_in": ADMIN_SESSION_MINUTES * 60}
 
 
 @admin_router.get("/users")

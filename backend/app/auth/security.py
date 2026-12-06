@@ -7,6 +7,7 @@ runs out-of-the-box in local dev; app/main.py refuses to start with the
 fallback key unless HESABATAK_ALLOW_DEV_SECRET=1 is set (see main.py).
 """
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -18,6 +19,10 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 SECRET_KEY = os.environ.get("HESABATAK_SECRET_KEY", "dev-only-insecure-key-change-me")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days — reasonable for a mobile app that shouldn't nag for re-login
+
+# Patch 10: توكن جلسة إدارة قصير العمر (15 دقيقة) بعد كود 2FA صحيح،
+# عشان التطبيق ما يطلبش كود في كل طلب /admin/*.
+ADMIN_SESSION_MINUTES = 15
 
 
 def hash_password(plain_password: str) -> str:
@@ -33,7 +38,9 @@ def create_access_token(*, user_id: int) -> str:
     expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     # iat = وقت إصدار التوكن: لوحة الإدارة بتطلب تسجيل دخول حديث (≤10 دقائق)
     # بدل إعادة كتابة كلمة المرور في كل مرة — البند 4 من Patch 7.
-    payload = {"sub": str(user_id), "exp": expire, "iat": now}
+    # jti = معرّف فريد للتوكن: توكن جلسة الإدارة بيتربط بالتوكن ده بالذات.
+    payload = {"sub": str(user_id), "exp": expire, "iat": now,
+               "jti": secrets.token_urlsafe(12)}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -47,6 +54,52 @@ def token_issued_at(token: str) -> Optional[datetime]:
         return datetime.fromtimestamp(int(issued), timezone.utc)
     except (JWTError, KeyError, ValueError, TypeError, OSError):
         return None
+
+
+def token_claims(token: str) -> Optional[dict]:
+    """كل claims التوكن بعد التحقق من التوقيع، أو None لو غير صالح/منتهي."""
+    try:
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except (JWTError, ValueError, TypeError, OSError):
+        return None
+
+
+def token_jti(token: str) -> Optional[str]:
+    claims = token_claims(token)
+    if not claims:
+        return None
+    jti = claims.get("jti")
+    return str(jti) if jti else None
+
+
+def create_admin_session_token(*, user_id: int, access_token: str) -> str:
+    """جلسة إدارة 15 دقيقة مربوطة بالتوكن الحالي (sub + jti)."""
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "typ": "admin_session",
+        "ajti": token_jti(access_token) or "",
+        "exp": now + timedelta(minutes=ADMIN_SESSION_MINUTES),
+        "iat": now,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_admin_session_token(token: str, *, user_id: int, access_token: str) -> bool:
+    """صالح فقط لو للتوكن ده بالذات ولسه في مدة الـ15 دقيقة."""
+    claims = token_claims(token)
+    if not claims or claims.get("typ") != "admin_session":
+        return False
+    try:
+        if int(claims.get("sub", "-1")) != int(user_id):
+            return False
+    except (TypeError, ValueError):
+        return False
+    bound = claims.get("ajti") or ""
+    current = token_jti(access_token)
+    if current:
+        return bool(bound) and secrets.compare_digest(bound, current)
+    return not bound
 
 
 def decode_access_token(token: str) -> Optional[int]:

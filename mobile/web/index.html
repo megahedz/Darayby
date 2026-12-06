@@ -111,14 +111,44 @@
       event.preventDefault();
       window.daraybyInstallPrompt = event;
     });
+    function daraybyMarkInstalled() {
+      try { window.localStorage.setItem('darayby_installed', '1'); } catch (e) {}
+    }
     window.addEventListener('appinstalled', function () {
       window.daraybyInstallPrompt = null;
+      daraybyMarkInstalled();
     });
+    // «مش دلوقتي»: إخفاء شريط التثبيت 7 أيام مع تذكر الاختيار (Patch 9 §2).
+    window.daraybySnoozeInstall = function (days) {
+      try {
+        window.localStorage.setItem('darayby_install_snooze_until',
+          String(Date.now() + (days || 7) * 86400000));
+      } catch (e) {}
+    };
+    window.daraybyInstallSnoozed = function () {
+      try {
+        var until = Number(window.localStorage.getItem('darayby_install_snooze_until'));
+        return !!until && Date.now() < until;
+      } catch (e) { return false; }
+    };
+    // iOS Safari مفيش فيه beforeinstallprompt — بنعرض خطوات «شارك ← أضف
+    // إلى الشاشة الرئيسية» بدل ما الزر ما يعملش حاجة.
+    window.daraybyIsIosSafari = function () {
+      var ua = navigator.userAgent || '';
+      var iOS = /iPad|iPhone|iPod/.test(ua) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var safari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+      return iOS && safari;
+    };
     window.daraybyCanInstall = function () {
       return !!window.daraybyInstallPrompt;
     };
     window.daraybyIsInstalled = function () {
-      return window.matchMedia('(display-mode: standalone)').matches ||
+      var flagged = false;
+      try { flagged = window.localStorage.getItem('darayby_installed') === '1'; } catch (e) {}
+      return flagged ||
+             window.matchMedia('(display-mode: standalone)').matches ||
+             window.matchMedia('(display-mode: fullscreen)').matches ||
              window.matchMedia('(display-mode: window-controls-overlay)').matches ||
              window.navigator.standalone === true;
     };

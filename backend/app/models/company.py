@@ -31,6 +31,10 @@ class User(Base, TimestampMixin):
     # 2FA اختياري (TOTP) — يصبح إلزاميًا لأدمن المنصة بمجرد تفعيله.
     totp_secret = Column(String(64), nullable=True)
     totp_enabled = Column(Boolean, default=False, nullable=False)
+    # Patch 10: أي توكن صادر قبل اللحظة دي يتلغي (تغيير كلمة المرور /
+    # تسجيل الخروج من كل الأجهزة) — من غير ما نستنى انتهاء صلاحيته.
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
+    sessions_revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 class SupportMessage(Base, TimestampMixin):
     __tablename__ = "support_messages"

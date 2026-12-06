@@ -15,7 +15,12 @@ from sqlalchemy.orm import Session
 
 from app.models.base import SessionLocal
 from app.models.company import User, CompanyUser
-from app.auth.security import decode_access_token, token_issued_at
+from app.auth.security import (
+    ADMIN_SESSION_MINUTES,
+    decode_access_token,
+    token_issued_at,
+    verify_admin_session_token,
+)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -26,6 +31,23 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def _second(value: datetime) -> datetime:
+    """بدقة الثانية: التوكن الجديد الصادر في نفس ثانية تغيير كلمة المرور
+    لازم يفضل صالح، وjwt iat مقطوع للثانية أصلًا."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.replace(microsecond=0)
+
+
+def _issued_before(issued, revoked_at) -> bool:
+    """هل التوكن صدر قبل لحظة الإلغاء؟ (None = مفيش إلغاء)."""
+    if revoked_at is None:
+        return False
+    if issued is None:
+        return True
+    return _second(issued) < _second(revoked_at)
 
 
 def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
@@ -39,6 +61,13 @@ def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: 
         raise credentials_error
     user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).one_or_none()
     if user is None:
+        raise credentials_error
+    # Patch 10: كلمة المرور اتغيرت أو «تسجيل الخروج من كل الأجهزة» — أي توكن
+    # أقدم من اللحظة دي مرفوض فورًا، من غير انتظار انتهاء صلاحيته (7 أيام).
+    issued = token_issued_at(token)
+    if _issued_before(issued, user.password_changed_at) or _issued_before(
+        issued, user.sessions_revoked_at
+    ):
         raise credentials_error
     # آخر ظهور — للإحصائيات المجمّعة فقط (أونلاين/نشط/متوقف). بنكتب مرة كل
     # 5 دقائق كحد أقصى عشان ما نحمّلش قاعدة البيانات بكتابة في كل طلب.
@@ -78,6 +107,32 @@ def is_platform_admin(user: User) -> bool:
 
 ADMIN_FRESH_LOGIN_MINUTES = 10
 
+# Patch 10: مفتاح بيئي مؤقت (افتراضي 1). ADMIN_REQUIRE_2FA=0 بيوقف شرط
+# «لازم 2FA» والكود فقط — كل باقي الحمايات شغالة — عشان المالك ما يتقفلش
+# برة اللوحة قبل ما واجهة الـ2FA تتشحن. هيتشال في الباتش الجاي.
+_ADMIN_2FA_WARNING_LOGGED = False
+
+
+def admin_2fa_required() -> bool:
+    raw = os.environ.get("ADMIN_REQUIRE_2FA", "1").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
+def _admin_denied(status_code: int, code: str, message: str) -> HTTPException:
+    """رد منظّم: code ثابت للعميل + رسالة عربية للعرض.
+
+    FastAPI بيرجّعه كـ {"detail": {"code": ..., "message": ...}} — التطبيق
+    بيقرأ الكود ويقرر يعرض شيت الكود ولا شاشة إعداد 2FA ولا يعيد الدخول.
+    """
+    return HTTPException(
+        status_code=status_code,
+        detail={"code": code, "message": message},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+admin_denied = _admin_denied  # اسم عام لاستخدام المسارات (POST /admin/session)
+
 
 def require_platform_admin(
     request: Request,
@@ -86,33 +141,52 @@ def require_platform_admin(
 ) -> User:
     """حماية كل مسارات /admin/*:
       * غير الأدمن ياخد 404 (مش 403) — ما نكشفش حتى وجود اللوحة؛
-      * لازم تسجيل دخول حديث (≤10 دقائق) بدل إعادة كتابة كلمة المرور؛
-      * لو الأدمن فعّل 2FA، الكود إلزامي في هيدر X-TOTP-Code.
+      * أدمن منصة لسه مفعّلش 2FA → 403 admin_2fa_setup_required؛
+      * تسجيل دخول أقدم من 10 دقائق → 401 admin_fresh_login_required؛
+      * كود TOTP غلط/ناقص → 401 admin_2fa_code_required؛
+      * أو توكن جلسة إدارة (15 دقيقة) صادر من POST /admin/session.
     """
+    global _ADMIN_2FA_WARNING_LOGGED
     if not is_platform_admin(current_user):
         raise HTTPException(status_code=404, detail="الصفحة غير موجودة.")
-    # TOTP (2FA) is mandatory for /admin/* access
+    if not admin_2fa_required():
+        if not _ADMIN_2FA_WARNING_LOGGED:
+            _ADMIN_2FA_WARNING_LOGGED = True
+            print(
+                "[startup] WARNING: ADMIN_REQUIRE_2FA=0 — لوحة الإدارة مفتوحة "
+                "لأدمن المنصة بدون كود 2FA. مؤقت فقط.",
+                flush=True,
+            )
+        return current_user
     if not current_user.totp_enabled:
-        raise HTTPException(status_code=404, detail="الصفحة غير موجودة.")
+        raise _admin_denied(
+            403, "admin_2fa_setup_required",
+            "فعّل المصادقة الثنائية الأول من «حسابي ← الأمان ← المصادقة الثنائية»، "
+            "وبعدها افتح لوحة الإدارة.",
+        )
+    # جلسة إدارة صالحة (15 دقيقة) تغني عن الكود في كل طلب — وتغني كمان عن
+    # شرط «الدخول حديث»، لأن الجلسة نفسها أقصر عمرًا ومربوطة بالتوكن الحالي.
+    session_token = request.headers.get("x-admin-session", "")
+    if session_token and verify_admin_session_token(
+        session_token, user_id=current_user.id, access_token=token
+    ):
+        return current_user
     issued = token_issued_at(token)
     if issued is None or (
         datetime.now(timezone.utc) - issued
     ) > timedelta(minutes=ADMIN_FRESH_LOGIN_MINUTES):
-        raise HTTPException(
-            status_code=401,
-            detail="لأمان حسابك: سجّل الدخول من جديد قبل فتح لوحة الإدارة "
-                   "(الدخول صالح للوحة 10 دقائق).",
-            headers={"WWW-Authenticate": "Bearer"},
+        raise _admin_denied(
+            401, "admin_fresh_login_required",
+            "لأمان حسابك: سجّل الدخول من جديد قبل فتح لوحة الإدارة "
+            "(الدخول صالح للوحة 10 دقائق).",
         )
-    if current_user.totp_enabled:
-        from app.auth import totp
-        code = request.headers.get("x-totp-code", "")
-        if not totp.verify(current_user.totp_secret or "", code):
-            raise HTTPException(
-                status_code=401,
-                detail="كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    from app.auth import totp
+    code = request.headers.get("x-totp-code", "")
+    if not totp.verify(current_user.totp_secret or "", code):
+        raise _admin_denied(
+            401, "admin_2fa_code_required",
+            "كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.",
+        )
     return current_user
 
 
