@@ -337,9 +337,69 @@ def _support_retry_loop() -> None:
         time.sleep(300)
 
 
+def _require_field_encryption_key() -> None:
+    """الإنتاج ما يقلعش بدون `APP_MASTER_KEY` — حتى لو مفيش صف مشفّر بعد.
+
+    السبب: الإقلاع بمفتاح ناقص معناه إن أول كتابة لرقم قومي هتفشل وقتها
+    (أو أسوأ: تُحفظ نصًا صريحًا لو الحماية اتخطّت). الفحص هنا بيحوّل الخطأ
+    لرسالة نشر واضحة قبل ما السيرفر يفتح البورت.
+    """
+    if os.environ.get("HESABATAK_ENV") != "production":
+        return
+    from app import crypto as field_crypto
+
+    try:
+        kid = field_crypto.verify_master_key()
+    except field_crypto.CryptoError as exc:
+        raise RuntimeError(
+            "APP_MASTER_KEY is required in production (field encryption): "
+            f"{exc}"
+        ) from exc
+    print(f"[startup] field encryption ready (key_id={kid})", flush=True)
+
+
+def _probe_encrypted_fields() -> None:
+    """يتأكد إن القيم المشفّرة الموجودة بتتفك بالمفتاح الحالي.
+
+    مفتاح غلط = كل شاشة فيها رقم قومي هتفشل. في الإنتاج بنرفض الإقلاع؛ في
+    التطوير بنطبع تحذيرًا ونسيب السيرفر يشتغل.
+    """
+    from sqlalchemy import text
+
+    from app import crypto as field_crypto
+    from app.encrypted_fields import all_fields
+
+    try:
+        with engine.connect() as conn:
+            for field in all_fields():
+                row = conn.execute(
+                    text(
+                        f"SELECT {field.column} FROM {field.table} "
+                        f"WHERE {field.column} LIKE 'enc:v1:%' LIMIT 1"
+                    )
+                ).first()
+                if row is None:
+                    continue
+                field_crypto.decrypt_value(
+                    row[0], table=field.table, column=field.column
+                )
+        print("[startup] encrypted fields readable with the current key", flush=True)
+    except field_crypto.DecryptError as exc:
+        message = (
+            "APP_MASTER_KEY does not match the encrypted values in the database: "
+            f"{exc}"
+        )
+        if os.environ.get("HESABATAK_ENV") == "production":
+            raise RuntimeError(message) from exc
+        print(f"[startup] ⚠️ {message}", flush=True)
+    except Exception as exc:  # noqa: BLE001 — مفيش مفتاح بعد/القاعدة لسه بتتجهّز
+        print(f"[startup] encryption probe skipped: {exc!r}", flush=True)
+
+
 def _on_startup():
     # Only environment checks run before the port opens — they touch no network.
     _require_cloud_postgres()
+    _require_field_encryption_key()
     # One masked line in the deploy log stating exactly how the DB is configured
     # (set/correct scheme / not set / wrong scheme) — no credentials are printed.
     print(f"[startup] database: {database_diagnostics()}", flush=True)
@@ -409,6 +469,9 @@ def _ensure_database_ready() -> None:
             return
     # Bounded, non-fatal: a blocked ALTER must never keep the port closed.
     _startup_prepare_schema()
+    # مفتاح غلط = القيم المشفّرة ما بتتفكش؛ رفض الإقلاع في الإنتاج أفضل من
+    # خدمة بترجع أخطاء على كل شاشة فيها رقم قومي.
+    _probe_encrypted_fields()
     # Back-fill ledger accounts that older companies were created before
     # (e.g. 1360/2160 for ضريبة الخصم) so get_account() can never miss them.
     try:

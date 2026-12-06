@@ -14,3 +14,5 @@ arabic-reshaper
 python-bidi
 # قراءة نماذج مصلحة الضرائب الرسمية (report_templates/*.xlsx) عند تصدير الإقرارات.
 openpyxl
+# تشفير الحقول الحساسة (AES-GCM + HKDF) — كانت تبعية غير مباشرة لـpython-jose.
+cryptography

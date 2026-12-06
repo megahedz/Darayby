@@ -12,6 +12,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 from .base import Base, TimestampMixin, CompanyScopedMixin
+from .encrypted_types import EncryptedString
 
 
 class Employee(Base, TimestampMixin, CompanyScopedMixin):
@@ -22,18 +23,19 @@ class Employee(Base, TimestampMixin, CompanyScopedMixin):
     code = Column(String(30), nullable=True)                 # كود الموظف
     full_name = Column(String(200), nullable=False)
     nationality_code = Column(String(2), nullable=True)      # 01..05
-    national_id = Column(String(20), nullable=True)          # 14 digits for Egyptians
-    passport_no = Column(String(30), nullable=True)
-    new_passport_no = Column(String(30), nullable=True)
-    phone = Column(String(30), nullable=True)
+    # حقول مشفّرة على مستوى العمود (Phase A) — تُقرأ كأنها نص عادي.
+    national_id = Column(EncryptedString("employees", "national_id"), nullable=True)
+    passport_no = Column(EncryptedString("employees", "passport_no"), nullable=True)
+    new_passport_no = Column(EncryptedString("employees", "new_passport_no"), nullable=True)
+    phone = Column(EncryptedString("employees", "phone"), nullable=True)
     work_permit_status = Column(String(2), nullable=True)    # 01..03
-    work_permit_no = Column(String(30), nullable=True)
+    work_permit_no = Column(EncryptedString("employees", "work_permit_no"), nullable=True)
     job_title = Column(String(150), nullable=True)
     branch_name = Column(String(150), nullable=True)
     tax_treatment_code = Column(String(2), nullable=False, default="01")  # 01..08
     original_employer_tax_reg_no = Column(String(20), nullable=True)      # treatment 02
     insurance_status_code = Column(String(2), nullable=True)              # 01..28
-    insurance_no = Column(String(30), nullable=True)
+    insurance_no = Column(EncryptedString("employees", "insurance_no"), nullable=True)
     insurance_start_date = Column(Date, nullable=True)
     previous_period_instalment = Column(Numeric(18, 2), nullable=False, default=0)
     end_of_service_date = Column(Date, nullable=True)

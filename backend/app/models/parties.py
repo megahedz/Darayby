@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Numeric, Text, Boolean
 from .base import Base, TimestampMixin, CompanyScopedMixin
+from .encrypted_types import EncryptedString
 
 
 class Customer(Base, TimestampMixin, CompanyScopedMixin):
@@ -14,7 +15,9 @@ class Customer(Base, TimestampMixin, CompanyScopedMixin):
     # بيانات الإقرارات الضريبية (نموذج مستندات المبيعات).
     tax_reg_no = Column(String(20), nullable=True)          # 9 digits when present
     tax_file_no = Column(String(30), nullable=True)         # رقم الملف الضريبي
-    national_id_or_passport = Column(String(30), nullable=True)
+    # Phase A: رقم الهوية/الجواز مشفّر على مستوى العمود.
+    national_id_or_passport = Column(
+        EncryptedString("customers", "national_id_or_passport"), nullable=True)
     is_foreign = Column(Boolean, nullable=False, default=False)
     opening_balance = Column(Numeric(18, 2), nullable=False, default=0)  # what they owed before day 1
     credit_limit = Column(Numeric(18, 2), nullable=True)
@@ -35,7 +38,9 @@ class Supplier(Base, TimestampMixin, CompanyScopedMixin):
     tax_id = Column(String(50), nullable=True)
     tax_reg_no = Column(String(20), nullable=True)
     tax_file_no = Column(String(30), nullable=True)
-    national_id_or_passport = Column(String(30), nullable=True)
+    # Phase A: رقم الهوية/الجواز مشفّر على مستوى العمود.
+    national_id_or_passport = Column(
+        EncryptedString("suppliers", "national_id_or_passport"), nullable=True)
     is_foreign = Column(Boolean, nullable=False, default=False)
     opening_balance = Column(Numeric(18, 2), nullable=False, default=0)
     payment_term_days = Column(Integer, nullable=True)

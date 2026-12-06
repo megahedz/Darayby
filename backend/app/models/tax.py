@@ -17,6 +17,7 @@ from sqlalchemy import (
     LargeBinary, UniqueConstraint,
 )
 from .base import Base, TimestampMixin, CompanyScopedMixin
+from .encrypted_types import EncryptedString
 
 
 # ======================================================================
@@ -77,7 +78,9 @@ class WhtDeduction(Base, TimestampMixin, CompanyScopedMixin):
     id = Column(Integer, primary_key=True)
     party_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True, index=True)
     payee_tax_reg_no = Column(String(20), nullable=True)
-    payee_national_id = Column(String(20), nullable=True)
+    # نسخة الرقم القومي المخزّنة لنموذج 41 — مشفّرة (Phase A).
+    payee_national_id = Column(
+        EncryptedString("wht_deductions", "payee_national_id"), nullable=True)
     payee_name = Column(String(200), nullable=True)
     payee_address = Column(String(255), nullable=True)
     # مصدر الصف: 'payment' (سند صرف — السلوك الجديد) أو 'purchase' (فواتير

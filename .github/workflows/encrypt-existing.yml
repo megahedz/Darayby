@@ -1,0 +1,89 @@
+# ترحيل تشفير الحقول الموجودة — يدوي فقط (workflow_dispatch).
+#
+# Render المجاني ماعندهوش shell، فالترحيل بيتشغّل من هنا أو من جهاز المالك:
+#   python -m app.tools.encrypt_existing --dry-run
+#   python -m app.tools.encrypt_existing --apply --yes
+#
+# لازم يكون مضبوطًا في Settings → Secrets and variables → Actions:
+#   DATABASE_URL     — رابط قاعدة البيانات (يفضل مستخدم/دور مخصص للترحيل)
+#   APP_MASTER_KEY   — نفس المفتاح اللي على Render (ممنوع يتغيّر أثناء الترحيل)
+#
+# الـdry-run هو الافتراضي. الـapply محتاج كتابة apply-encrypt في خانة التأكيد
+# وبيشترط قبلها نسخة احتياطية كاملة + تجربة استرجاع على قاعدة تجريبية.
+name: Encrypt existing fields (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "المرحلة: ids (الحالية) أو all"
+        type: choice
+        options: [ids, all]
+        default: ids
+      mode:
+        description: "وضع التشغيل"
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      confirm:
+        description: "للتنفيذ الفعلي اكتب: apply-encrypt"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  encrypt:
+    name: ${{ inputs.mode }} (${{ inputs.phase }})
+    runs-on: ubuntu-latest
+    concurrency:
+      group: encrypt-existing
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+
+      - name: Check secrets and confirmation
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APP_MASTER_KEY: ${{ secrets.APP_MASTER_KEY }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_MASTER_KEY:-}" ]; then
+            echo "::error::APP_MASTER_KEY secret is missing"; exit 2
+          fi
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::DATABASE_URL secret is missing"; exit 2
+          fi
+          if [ "$MODE" = "apply" ] && [ "$CONFIRM" != "apply-encrypt" ]; then
+            echo "::error::apply needs confirm=apply-encrypt (and a verified backup first)"; exit 2
+          fi
+
+      - name: Dry run
+        if: inputs.mode == 'dry-run'
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APP_MASTER_KEY: ${{ secrets.APP_MASTER_KEY }}
+          HESABATAK_ENV: production
+        run: python -m app.tools.encrypt_existing --dry-run --phase "${{ inputs.phase }}"
+
+      - name: Apply (batched, verified)
+        if: inputs.mode == 'apply'
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APP_MASTER_KEY: ${{ secrets.APP_MASTER_KEY }}
+          HESABATAK_ENV: production
+        run: |
+          set -euo pipefail
+          python -m app.tools.encrypt_existing --apply --yes --phase "${{ inputs.phase }}"
+          python -m app.tools.encrypt_existing --verify-only --phase "${{ inputs.phase }}"
