@@ -1253,13 +1253,27 @@ class ApiClient {
       _post('/admin/support/messages/$id/status', {'status': status},
           useQueryParams: true);
 
-  Future<void> adminDeleteUser(int id) async {
+  /// «حذف» من اللوحة = تعطيل + حذف مؤقت 30 يوم (مش حذف فوري للبيانات).
+  Future<Map<String, dynamic>> adminDeleteUser(int id) async {
     final res = await _send(() => http.delete(
           Uri.parse('$baseUrl/admin/users/$id'),
           headers: _headers,
         ));
     _checkOk(res);
+    return jsonDecode(res.body) as Map<String, dynamic>;
   }
+
+  /// معاينة الحذف النهائي: الشركات اللي هيتمسح بياناتها (مالك وحيد).
+  Future<Map<String, dynamic>> adminPurgePreview(int id) async =>
+      await _get('/admin/users/$id/delete-preview') as Map<String, dynamic>;
+
+  /// حذف نهائي بعد تأكيد الإيميل (وأسماء الشركات لو هو مالكها الوحيد).
+  Future<Map<String, dynamic>> adminPurgeUser(int id,
+      {required String email, required List<String> companyNames}) =>
+      _postJson('/admin/users/$id/purge', {
+        'confirm_email': email,
+        'company_names': companyNames,
+      });
 
   void _checkOk(http.Response res, {bool logoutOn401 = true}) {
     if (res.statusCode == 401 && logoutOn401) {

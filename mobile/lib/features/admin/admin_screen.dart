@@ -172,23 +172,25 @@ class _AdminScreenState extends State<AdminScreen>
         mode: LaunchMode.externalApplication);
   }
 
+  /// Patch 11: التعطيل هو السلوك الافتراضي — البيانات بتفضل 30 يوم.
   Future<void> _deleteUser(Map<String, dynamic> user) async {
     final id = (user['id'] as num).toInt();
     final company = (user['company'] ?? '').toString();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('مسح مستخدم'),
-        content: Text('هل أنت متأكد من مسح المستخدم '
-            '${company.isEmpty ? '' : '($company)'}؟ '
-            'هذا الإجراء لا يمكن التراجع عنه.'),
+        title: const Text('تعطيل الحساب'),
+        content: Text('هيتعطّل دخول المستخدم '
+            '${company.isEmpty ? '' : '($company) '}'
+            'فورًا. بيانات الشركة بتفضل، والحساب بيتحذف نهائيًا بعد 30 يوم '
+            'لو ما اترجعش.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('إلغاء')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('مسح', style: TextStyle(color: Colors.redAccent))),
+              child: const Text('تعطيل', style: TextStyle(color: Colors.redAccent))),
         ],
       ),
     );
@@ -197,12 +199,96 @@ class _AdminScreenState extends State<AdminScreen>
       await _api.adminDeleteUser(id);
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم مسح المستخدم.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('تم تعطيل الحساب — الحذف النهائي بعد 30 يوم.')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر مسح المستخدم.')));
+          const SnackBar(content: Text('تعذر تعطيل الحساب.')));
+    }
+  }
+
+  /// حذف نهائي: معاينة + تأكيد كتابي بالإيميل واسم الشركة (لو مالك وحيد).
+  Future<void> _purgeUser(Map<String, dynamic> user) async {
+    final id = (user['id'] as num).toInt();
+    final email = (user['email'] ?? '').toString();
+    Map<String, dynamic> preview;
+    try {
+      preview = await _api.adminPurgePreview(id);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تحميل تفاصيل الحذف.')));
+      return;
+    }
+    final companies = ((preview['companies'] as List?) ?? const [])
+        .map((c) => (c as Map)['name']?.toString() ?? '')
+        .where((n) => n.isNotEmpty)
+        .toList();
+    final emailCtrl = TextEditingController();
+    final companyCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف نهائي للحساب'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text((preview['note'] ?? '').toString(),
+                  style: const TextStyle(fontSize: 12.5, height: 1.5)),
+              const SizedBox(height: 12),
+              Text('اكتب إيميل المستخدم ($email) للتأكيد:',
+                  style: const TextStyle(fontSize: 12)),
+              TextField(controller: emailCtrl, keyboardType: TextInputType.emailAddress),
+              if (companies.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('اكتب اسم الشركة اللي هيتمسح بياناتها: ${companies.join('، ')}',
+                    style: const TextStyle(fontSize: 12)),
+                TextField(controller: companyCtrl),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حذف نهائي',
+                  style: TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    final typedEmail = emailCtrl.text.trim().toLowerCase();
+    final typedCompany = companyCtrl.text.trim();
+    emailCtrl.dispose();
+    companyCtrl.dispose();
+    if (confirmed != true) return;
+    if (typedEmail != email.toLowerCase()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الإيميل المكتوب مش مطابق.')));
+      return;
+    }
+    if (companies.isNotEmpty && !companies.contains(typedCompany)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اسم الشركة المكتوب مش مطابق.')));
+      return;
+    }
+    try {
+      await _api.adminPurgeUser(id, email: email, companyNames: companies);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حذف الحساب وبياناته نهائيًا.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر الحذف النهائي.')));
     }
   }
 
@@ -324,9 +410,19 @@ class _AdminScreenState extends State<AdminScreen>
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _deleteUser(user),
-                      icon: const Icon(Icons.delete_outline, size: 16,
+                      icon: const Icon(Icons.block_rounded, size: 16,
                           color: Colors.redAccent),
-                      label: const Text('مسح المستخدم',
+                      label: const Text('تعطيل الحساب',
+                          style: TextStyle(fontSize: 12, color: Colors.redAccent)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _purgeUser(user),
+                      icon: const Icon(Icons.delete_forever_outlined, size: 16,
+                          color: Colors.redAccent),
+                      label: const Text('حذف نهائي',
                           style: TextStyle(fontSize: 12, color: Colors.redAccent)),
                     ),
                   ),

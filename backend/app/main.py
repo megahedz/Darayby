@@ -103,7 +103,17 @@ from app.auth import totp
 from fastapi import Response
 from urllib.parse import quote
 
-app = FastAPI(title="ضرايبي API")
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Patch 11: lifespan بدل on_event("startup") المهجور — نفس السلوك."""
+    _on_startup()
+    yield
+
+
+app = FastAPI(title="ضرايبي API", lifespan=lifespan)
 
 
 @app.exception_handler(Exception)
@@ -327,8 +337,7 @@ def _support_retry_loop() -> None:
         time.sleep(300)
 
 
-@app.on_event("startup")
-def on_startup():
+def _on_startup():
     # Only environment checks run before the port opens — they touch no network.
     _require_cloud_postgres()
     # One masked line in the deploy log stating exactly how the DB is configured
@@ -426,6 +435,12 @@ def _ensure_database_ready() -> None:
                     print("  " + line.strip("|").strip().replace(" | ", " | "))
     except Exception as e:  # pragma: no cover
         print(f"[startup] chart mapping skipped: {e}")
+    # Patch 11: تنظيف الحسابات المحذوفة مؤقتًا بعد 30 يوم (idempotent).
+    try:
+        from app.maintenance import run as run_retention_job
+        print(f"[startup] retention job: {run_retention_job()}", flush=True)
+    except Exception as e:  # pragma: no cover - never block boot
+        print(f"[startup] retention job skipped: {e!r}", flush=True)
     # spec §78: never run with the placeholder secret except in explicit dev mode.
     if SECRET_KEY == "dev-only-insecure-key-change-me" and not os.environ.get("HESABATAK_ALLOW_DEV_SECRET"):
         raise RuntimeError(
@@ -556,7 +571,8 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), request: Request = N
         user = db.query(User).filter(User.email == identifier.lower()).one_or_none()
     else:
         user = db.query(User).filter(User.phone == identifier).one_or_none()
-    if user is None or not verify_password(form_data.password, user.password_hash):
+    if (user is None or not user.is_active
+            or not verify_password(form_data.password, user.password_hash)):
         # Record failed attempt
         db.add(LoginAttempt(identifier=identifier_lower, ip_address=ip_address, success=False,
                             expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)))
@@ -3825,63 +3841,95 @@ def admin_activate_user(user_id: int, admin: User = Depends(require_platform_adm
     return {"id": target.id, "is_active": True}
 
 
-def _admin_delete_user(user_id: int, admin: User, db: Session) -> dict:
+# ------------------------------------------------- Patch 11: حذف حساب بطريقة آمنة
+# «حذف» بقى افتراضيًا = تعطيل + حذف مؤقت 30 يوم (deleted_at). الحذف النهائي
+# ليه مسار منفصل بتأكيد كتابي، وبيمسح بيانات الشركة اللي المستخدم مالكها
+# الوحيد في نفس المعاملة.
+_DELETION_RETENTION_DAYS = 30
+
+
+def _admin_soft_delete_user(user_id: int, admin: User, db: Session) -> dict:
     target = db.get(User, user_id)
     if target is None or target.id == admin.id:
         raise HTTPException(404, "المستخدم غير موجود.")
-    # nullify nullable FK references so production Postgres doesn't block deletion.
-    db.query(AuditLog).filter(AuditLog.user_id == user_id).update(
-        {AuditLog.user_id: None}, synchronize_session=False)
-    db.query(PlatformAuditLog).filter(PlatformAuditLog.user_id == user_id).update(
-        {PlatformAuditLog.user_id: None}, synchronize_session=False)
-    try:
-        from app.models.tax import TaxReturnExport, TaxPeriodLock
-        db.query(TaxReturnExport).filter(
-            TaxReturnExport.created_by == user_id).update(
-            {TaxReturnExport.created_by: None}, synchronize_session=False)
-        db.query(TaxPeriodLock).filter(
-            TaxPeriodLock.submitted_by == user_id).update(
-            {TaxPeriodLock.submitted_by: None}, synchronize_session=False)
-        db.query(TaxPeriodLock).filter(
-            TaxPeriodLock.unlocked_by == user_id).update(
-            {TaxPeriodLock.unlocked_by: None}, synchronize_session=False)
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        from app.models.payroll import PayrollSettings, PayrollRun
-        db.query(PayrollSettings).filter(
-            PayrollSettings.confirmed_by == user_id).update(
-            {PayrollSettings.confirmed_by: None}, synchronize_session=False)
-        db.query(PayrollRun).filter(
-            PayrollRun.approved_by == user_id).update(
-            {PayrollRun.approved_by: None}, synchronize_session=False)
-    except Exception:  # noqa: BLE001
-        pass
-    # non-null FKs: remove memberships and support messages.
-    from app.models.company import CompanyUser
-    from app.models.company import SupportMessage
-    db.query(CompanyUser).filter(CompanyUser.user_id == user_id).delete(
-        synchronize_session=False)
-    db.query(SupportMessage).filter(SupportMessage.user_id == user_id).delete(
-        synchronize_session=False)
-    uid = target.id
-    db.delete(target)
+    if is_platform_admin(target):
+        raise HTTPException(400, "حساب أدمن المنصة ما يتمسحش من هنا.")
+    now = datetime.now(timezone.utc)
+    target.is_active = False
+    target.deleted_at = target.deleted_at or now
+    _revoke_refresh_tokens(db, target.id, now=now)
     db.commit()
     _admin_audit(db, admin, "delete_user", f"/admin/users/{user_id}",
-                 "user", uid, detail="deleted")
-    return {"id": uid, "deleted": True}
+                 "user", target.id, detail="soft_delete")
+    return {"id": target.id, "deactivated": True, "deleted_at": now.isoformat(),
+            "purge_after": (now + timedelta(days=_DELETION_RETENTION_DAYS)).isoformat(),
+            "note": "الحساب اتعطّل، والبيانات بتتمسح نهائيًا بعد 30 يوم."}
 
 
 @admin_router.delete("/users/{user_id}")
 def admin_delete_user(user_id: int, admin: User = Depends(require_platform_admin),
                       db: Session = Depends(get_db)):
-    return _admin_delete_user(user_id, admin, db)
+    return _admin_soft_delete_user(user_id, admin, db)
 
 
 @admin_router.post("/users/{user_id}/delete")
 def admin_delete_user_post(user_id: int, admin: User = Depends(require_platform_admin),
                           db: Session = Depends(get_db)):
-    return _admin_delete_user(user_id, admin, db)
+    return _admin_soft_delete_user(user_id, admin, db)
+
+
+def _purge_preview(db: Session, target: User) -> dict:
+    from app.maintenance import sole_owner_companies
+    companies = sole_owner_companies(db, target.id)
+    return {
+        "id": target.id,
+        "email": target.email,
+        "companies": [{"id": c.id, "name": c.name} for c in companies],
+        "note": ("حذف الشركات دي معناه حذف كل بياناتها المحاسبية. "
+                 "نزّل نسخة احتياطية للمستخدم قبل التأكيد لو محتاجها."
+                 if companies else "المستخدم مش مالك وحيد لأي شركة — بيانات الشركات هتفضل."),
+    }
+
+
+@admin_router.get("/users/{user_id}/delete-preview")
+def admin_delete_preview(user_id: int, admin: User = Depends(require_platform_admin),
+                         db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(404, "المستخدم غير موجود.")
+    return _purge_preview(db, target)
+
+
+@admin_router.post("/users/{user_id}/purge")
+def admin_purge_user(user_id: int, payload: dict = Body(default={}),
+                     admin: User = Depends(require_platform_admin),
+                     db: Session = Depends(get_db)):
+    """حذف نهائي: تأكيد كتابي بالإيميل + أسماء شركات المستخدم المالك الوحيد لها."""
+    from app.maintenance import purge_user, sole_owner_companies
+    target = db.get(User, user_id)
+    if target is None or target.id == admin.id:
+        raise HTTPException(404, "المستخدم غير موجود.")
+    if is_platform_admin(target):
+        raise HTTPException(400, "حساب أدمن المنصة ما يتمسحش من هنا.")
+    confirm_email = str((payload or {}).get("confirm_email") or "").strip().lower()
+    if not confirm_email or confirm_email != (target.email or "").lower():
+        raise HTTPException(400, "اكتب إيميل المستخدم كاملًا للتأكيد.")
+    expected = [c.name.strip() for c in sole_owner_companies(db, target.id)]
+    given = [str(name).strip() for name in ((payload or {}).get("company_names") or [])]
+    if expected and given != expected:
+        raise HTTPException(400, detail={
+            "code": "company_confirmation_required",
+            "message": ("لحذف الحساب لازم تكتب أسماء الشركات اللي هو مالكها "
+                        "الوحيد بالظبط (أو تنزّل نسخة احتياطية قبلها)."),
+            "companies": expected,
+        })
+    uid = target.id
+    counts = purge_user(db, target)
+    db.commit()
+    _admin_audit(db, admin, "purge_user", f"/admin/users/{user_id}",
+                 "user", uid,
+                 detail=f"companies={counts['companies']} rows={counts['rows']}")
+    return {"id": uid, "purged": True, **counts}
 
 
 @admin_router.get("/support/messages")

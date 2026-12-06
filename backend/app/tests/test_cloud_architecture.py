@@ -100,13 +100,15 @@ def test_production_refuses_sqlite(monkeypatch):
         raise RuntimeError("DATABASE_URL must point to a cloud PostgreSQL database")
 
     assert boom  # placeholder to keep the import meaningful
-    from app.main import on_startup
+    # Patch 11: on_event("startup") اتشال لصالح lifespan — الدالة نفسها لسه
+    # `_on_startup` وبنختبرها مباشرة.
+    from app.main import _on_startup
     from app.models import base as base_mod
 
     monkeypatch.setattr(base_mod, "IS_POSTGRES", False)
     monkeypatch.setenv("HESABATAK_REQUIRE_POSTGRES", "1")
     with pytest.raises(RuntimeError, match="PostgreSQL"):
-        on_startup()
+        _on_startup()
 
 
 # ======================================================================
