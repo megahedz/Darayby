@@ -115,7 +115,18 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="ضرايبي API", lifespan=lifespan)
+IS_PRODUCTION = os.environ.get("HESABATAK_ENV") == "production"
+
+# Patch 13: /docs و/redoc و/openapi.json بيوصفوا كل مسار وشكله — مفيدة في
+# التطوير وخريطة جاهزة للمهاجم في الإنتاج. تتقفل تمامًا هناك، والاختبارات
+# بتقرأ app.openapi() في نفس العملية (مش عبر HTTP) فتفضل شغالة.
+app = FastAPI(
+    title="ضرايبي API",
+    lifespan=lifespan,
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
+)
 
 
 @app.exception_handler(Exception)
@@ -142,7 +153,6 @@ def allowed_origins() -> list[str]:
 
 
 ALLOWED_ORIGINS = allowed_origins()
-IS_PRODUCTION = os.environ.get("HESABATAK_ENV") == "production"
 if IS_PRODUCTION and not ALLOWED_ORIGINS:
     print(
         "[startup] ⚠️ ALLOWED_ORIGINS is not set: no browser origin outside "
