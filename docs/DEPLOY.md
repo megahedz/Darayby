@@ -253,3 +253,48 @@ Render → الخدمة `darayby` → Environment، وعمرها ما تتكتب
 الأعمدة الجديدة (`last_seen_at`, `privacy_accepted_at`, `totp_*`,
 `delivery_status` …) تتضاف أوتوماتيك عند الإقلاع (`schema_upgrade.NEW_COLUMNS`)
 — من غير خطوة يدوية على قاعدة البيانات.
+
+## إبقاء السيرفر صاحي (Render free) — Patch 13
+
+الخطة المجانية بتنيّم الـ Web Service بعد 15 دقيقة خمول، وأول طلب بعد النوم
+بياخد ~45 ثانية. عشان كده عندنا **ثلاث طبقات**، وكل واحدة ليها دور:
+
+### 1. UptimeRobot — خط الدفاع الأول
+1. اعمل حساب على https://uptimerobot.com (الخطة المجانية: 50 مراقب، فحص كل 5 دقائق).
+2. **Add New Monitor**:
+   * Monitor Type: `HTTP(S)`
+   * Friendly Name: `Darayby API`
+   * URL: `https://darayby.onrender.com/health`
+   * Monitoring Interval: `5 minutes`
+   * Alert Contacts: إيميلك (فعّل التنبيه من My Settings → Alert Contacts).
+3. من Alert Contacts فعّل **Webhook/Email** واختار إن التنبيه يتبعت عند
+   `Down` و`Up` — كده تعرف لو الخدمة وقعت أو Render عمل redeploy فاشل.
+4. ما تحطّش `/ready` هنا: كل نداء بيفتح اتصال بقاعدة Neon المجانية ويوقّظها
+   بدون داعي. `/ready` للتشخيص اليدوي فقط.
+
+### 2. cron على سيرفر المنزل (أو n8n) — طبقة مستقلة عن GitHub
+```cron
+# كل 4 دقائق: يوقّظ Render، ويبعت تحذير لو الرد مش 200.
+*/4 * * * * curl -fsS -m 60 https://darayby.onrender.com/health > /dev/null || echo "Darayby health check FAILED $(date)" | mail -s "Darayby down" you@example.com
+```
+بديل n8n: **Schedule Trigger** كل 4 دقائق → **HTTP Request** (GET على نفس
+الرابط، Timeout 60s) → **IF** `statusCode != 200` → **Email/Slack**.
+الطبقة دي مفيدة لأنها مش بتعتمد على GitHub Actions (اللي بيتأخر وقت الزحمة
+وممكن يتوقف لو الريبو اتقفل أو الدقائق المجانية خلصت).
+
+### 3. GitHub Actions — احتياطي فقط
+`.github/workflows/keep-alive.yml` بقى كل **15 دقيقة** (مش 5) مع تعليق يشرح
+ليه: التشغيلات المجدولة best-effort، وفي ريبو خاص بتستهلك دقائق Actions
+المجانية بسرعة. الرابط بييجي من **Repository variable** اسمها
+`BACKEND_HEALTH_URL` (Settings → Secrets and variables → Actions → Variables)،
+والافتراضي هو رابط الإنتاج الحالي. `workflow_dispatch` فاضل للإيقاظ اليدوي.
+
+### فحوصات سريعة
+| المسار | الاستخدام | بيعمل إيه |
+| --- | --- | --- |
+| `GET /health` | المراقبة والـ pre-ping | `{"status":"ok"}` فقط — بدون قاعدة بيانات |
+| `GET /ready` | تشخيص يدوي فقط | `SELECT 1` بمهلة 3 ثوانٍ → `{"status":"ok","db":true}` أو 503 |
+| `GET /admin/diagnostics` | أدمن المنصة (2FA) | حالة البريد/الواتساب/إعداد الأدمن — كانت في `/health` |
+
+سلوك العميل زي ما هو: التطبيق بيعمل pre-ping على `/health` عند الفتح، ورسالة
+«السيرفر بيصحى» بعد 12 ثانية على شاشتي الدخول والتسجيل.

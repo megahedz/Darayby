@@ -242,22 +242,37 @@ async def _coded_validation_error(request: Request, exc: RequestValidationError)
 @app.get("/health")
 def health():
     """نقطة تهيئة خفيفة يستدعيها التطبيق فور فتحه لإيقاظ السيرفر النائم
-    (Render free tier) قبل ما المستخدم يضغط تسجيل الدخول.
-
-    بترجع كذلك هل البريد/الواتساب مضبوطين — عشان تشخيص «الكود مش واصل»
-    من غير ما حد يفتح لوحة Render. أسماء المتغيرات بس، مفيش أي قيمة.
+    (Render free tier) قبل ما المستخدم يضغط تسجيل الدخول، وكذلك مراقبو
+    التوفر. بترجع حالة واحدة بس: أي تفصيل عن البريد/واتساب/الأدمن كان
+    بيقول للمهاجم إن اللوحة موجودة وإزاي البريد بيتبعت — انتقل إلى
+    GET /admin/diagnostics خلف بوابة الأدمن.
     """
-    return {
-        "status": "ok",
-        "email": support_delivery.email_configured(),
-        "email_channel": "brevo-api" if support_delivery._env("BREVO_API_KEY")
-        else ("smtp" if support_delivery.email_configured() else "none"),
-        "whatsapp": support_delivery.whatsapp_configured(),
-        # Patch 7: هل PLATFORM_ADMIN_EMAILS مضبوط على هذه الخدمة؟ (قيمة boolean
-        # فقط — الإيميل نفسه ما يُكشف). لو false، لوحة الإدارة أبداً ما تظهر.
-        "platform_admin_configured": bool(
-            os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()),
-    }
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    """فحص جاهزية شامل (SELECT 1 بمهلة 3 ثوانٍ) — للتشخيص اليدوي فقط.
+
+    ما تستخدمهوش في المراقبة الدورية: كل نداء بيوقّظ قاعدة Neon المجانية
+    بدون داعي؛ المراقبة على /health الخفيف.
+    """
+    from fastapi.responses import JSONResponse
+    from sqlalchemy import text
+    from app.models.base import engine, IS_POSTGRES
+
+    ok = False
+    try:
+        with engine.connect() as conn:
+            if IS_POSTGRES:
+                conn.execute(text("SET statement_timeout = '3000'"))
+            ok = conn.execute(text("SELECT 1")).scalar() == 1
+    except Exception as e:  # noqa: BLE001 — 503 أوضح من traceback
+        print(f"[ready] database check failed: {e!r}", flush=True)
+    return JSONResponse(
+        status_code=200 if ok else 503,
+        content={"status": "ok" if ok else "unavailable", "db": ok},
+    )
 
 
 def _startup_prepare_schema() -> None:
@@ -3864,6 +3879,26 @@ def create_admin_session(request: Request, payload: dict = Body(default={}),
     _admin_audit(db, current_user, "admin_session", "/admin/session")
     return {"admin_session": session_token,
             "expires_in": ADMIN_SESSION_MINUTES * 60}
+
+
+@admin_router.get("/diagnostics")
+def admin_diagnostics(admin: User = Depends(require_platform_admin),
+                      db: Session = Depends(get_db)):
+    """تشخيص إعدادات الخدمة — كان في /health العام (Patch 13).
+
+    أسماء المتغيرات وحالتها فقط، مفيش أي قيمة سرية. خلف بوابة الأدمن
+    (2FA + جلسة/دخول حديث) عشان وجودها نفسه ما يكونش معلومة للمهاجم.
+    """
+    _admin_audit(db, admin, "view_diagnostics", "/admin/diagnostics")
+    return {
+        "status": "ok",
+        "email": support_delivery.email_configured(),
+        "email_channel": "brevo-api" if support_delivery._env("BREVO_API_KEY")
+        else ("smtp" if support_delivery.email_configured() else "none"),
+        "whatsapp": support_delivery.whatsapp_configured(),
+        "platform_admin_configured": bool(
+            os.environ.get("PLATFORM_ADMIN_EMAILS", "").strip()),
+    }
 
 
 @admin_router.get("/users")

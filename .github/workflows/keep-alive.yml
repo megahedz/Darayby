@@ -1,25 +1,25 @@
 name: Keep-Alive (Render free tier)
 
-# يوقظ خدمة Render المجانية كل 5 دقائق حتى لا تنام.
-# Render free tier ينام بعد 15 دقيقة خمول؛ كل طلب يُعيد ضبط المؤقت.
-# 750 ساعة/شهر = خدمة واحدة 24/7 (ضمن Free allowance) — لا تكرر هذا
-# workflow لخدمات إضافية ( sinon تتجاوز 750h).
+# نسخة احتياطية فقط — Render free بينام بعد 15 دقيقة خمول.
+# طبقات الإيقاظ الثلاثة (شوف docs/DEPLOY.md → «إبقاء السيرفر صاحي»):
+#   1. UptimeRobot على /health كل 5 دقائق + تنبيه إيميل   ← خط الدفاع الأول
+#   2. cron على سيرفر المنزل كل 4 دقائق + تنبيه على أي رد مش 200
+#   3. الـ workflow ده (احتياطي)
 #
-# ملاحظة: هذا يوقظ Web Service فقط. قاعدة بيانات Render المجانية تنتهي
-# بعد 30 يوم — انقلها إلى Neon قبل ذلك (see docs/DEPLOY.md / deploy/).
+# ليه كل 15 دقيقة بدل 5 (Patch 13): تشغيلات GitHub المجدولة best-effort —
+# بتتأخر أو بتتخطى وقت الزحمة أصلًا، وفي ريبو خاص كل تشغيل بيستهلك دقائق
+# Actions المجانية (2880 تشغيل/شهر على 15 دقيقة أسرع بكتير من 8640 على 5).
+# الرابط من Repository variable اسمها BACKEND_HEALTH_URL — القيمة الافتراضية
+# هي رابط الإنتاج الحالي.
 
 on:
   schedule:
-    # سطرين بـ offset مختلف: GitHub بيأخّر الـ schedule وقت الزحمة، والوقتين
-    # مع بعض بيقلّلوا فرصة إن الخدمة تنام (Render بينيم بعد 15 دقيقة).
-    - cron: "*/5 * * * *"   # كل 5 دقايق، UTC
-    - cron: "2-59/5 * * * *" # نفس الإيقاع بإزاحة دقيقتين
+    - cron: "*/15 * * * *"
   workflow_dispatch:          # إيقاظ يدوي
     inputs:
       url:
-        description: "Backend health URL"
+        description: "Backend health URL (اختياري — الافتراضي من BACKEND_HEALTH_URL)"
         required: false
-        default: "https://darayby.onrender.com/health"
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
     steps:
       - name: Ping backend health endpoint
         env:
-          URL: ${{ github.event.inputs.url || 'https://darayby.onrender.com/health' }}
+          URL: ${{ github.event.inputs.url || vars.BACKEND_HEALTH_URL || 'https://darayby.onrender.com/health' }}
         run: |
           set -e
           echo "Pinging $URL"
