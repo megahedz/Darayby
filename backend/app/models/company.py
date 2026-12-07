@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Numeric, Date, DateTime
 from datetime import datetime
 from sqlalchemy.orm import relationship
-from .base import Base, TimestampMixin
+from .base import Base, SyncableMixin, TimestampMixin
 
 
 class User(Base, TimestampMixin):
@@ -85,7 +85,7 @@ class LoginAttempt(Base, TimestampMixin):
     expires_at = Column(DateTime(timezone=True), nullable=False)
 
 
-class Company(Base, TimestampMixin):
+class Company(Base, TimestampMixin, SyncableMixin):
     __tablename__ = "companies"
 
     id = Column(Integer, primary_key=True)

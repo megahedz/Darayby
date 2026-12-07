@@ -19,8 +19,8 @@ accounting software.
 import os
 from datetime import datetime, timezone
 
-from sqlalchemy import create_engine, Column, Integer, DateTime, String, ForeignKey
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy import BigInteger, create_engine, Column, Integer, DateTime, String, ForeignKey
+from sqlalchemy.orm import declarative_base, declared_attr, deferred, sessionmaker
 
 
 def resolve_database_url(raw: str | None = None) -> str:
@@ -200,3 +200,25 @@ class TimestampMixin:
 class CompanyScopedMixin:
     """company_id — required on every business table per spec §6/§7 for multi-company isolation."""
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False, index=True)
+
+
+class SyncableMixin:
+    """Patch 12 (Phase A): per-company change sequence for offline delta sync.
+
+    Every row that the mobile/web app mirrors locally carries a
+    monotonically increasing `change_seq` (allocated from
+    `company_change_counters`, one counter per company). `GET /sync/pull`
+    returns rows whose seq is greater than the client cursor, so a client that
+    was offline catches up incrementally. It is assigned automatically in
+    `app.sync.before_flush`, so no write path can forget it.
+
+    `deferred` is deliberate, for the same reason `products.description` is:
+    if a cloud database refuses the startup ALTER, every plain SELECT of the
+    table would fail. Deferred keeps the column out of ordinary SELECTs, so
+    the screens that never sync keep working; only `/sync/pull` asks for it
+    explicitly (it cannot work without it anyway).
+    """
+
+    @declared_attr
+    def change_seq(cls):  # noqa: N805 — declarative mixin
+        return deferred(Column(BigInteger, nullable=True, index=True))

@@ -22,8 +22,10 @@ from app.models.company import (
     Company, CompanyUser, SupportMessage, User, RefreshToken,
 )
 from app.models.misc import AuditLog
+from app.models.sync import IdempotencyKey
 
 DELETION_RETENTION_DAYS = 30
+IDEMPOTENCY_RETENTION_DAYS = 90
 
 
 def sole_owner_companies(db, user_id: int) -> list[Company]:
@@ -94,11 +96,36 @@ def purge_expired_deleted_users(db, *, retention_days: int = DELETION_RETENTION_
     return purged
 
 
+def purge_expired_idempotency_keys(
+    db, *, retention_days: int = IDEMPOTENCY_RETENTION_DAYS,
+    now: datetime | None = None,
+) -> int:
+    """Patch 12: drop Idempotency-Key rows older than the retention window.
+
+    90 days is far longer than any offline client can stay queued: a retry
+    after that is treated as a brand-new request, which is the documented
+    boundary of the replay guarantee.
+    """
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=retention_days)
+    deleted = (
+        db.query(IdempotencyKey)
+        .filter(IdempotencyKey.created_at <= cutoff)
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return deleted
+
+
 def run() -> str:
     with SessionLocal() as db:
         purged = purge_expired_deleted_users(db)
-    return json.dumps({"purged": len(purged), "details": purged},
-                      ensure_ascii=False)
+        idempotency = purge_expired_idempotency_keys(db)
+    return json.dumps(
+        {"purged": len(purged), "details": purged,
+         "idempotency_keys_purged": idempotency},
+        ensure_ascii=False,
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI

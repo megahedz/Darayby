@@ -11,11 +11,11 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 from .encrypted_types import EncryptedString
 
 
-class Employee(Base, TimestampMixin, CompanyScopedMixin):
+class Employee(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """تعريف موظف — the fields the payroll return needs (columns B..AA)."""
     __tablename__ = "employees"
 
@@ -71,7 +71,7 @@ class EmployeeSalaryComponent(Base, TimestampMixin):
     employee = relationship("Employee", back_populates="components")
 
 
-class PayrollSettings(Base, TimestampMixin, CompanyScopedMixin):
+class PayrollSettings(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """معدلات السنة — editable configuration, never hard-coded rates."""
     __tablename__ = "payroll_settings"
 
@@ -114,7 +114,7 @@ class PayrollTaxBracket(Base, TimestampMixin):
     settings = relationship("PayrollSettings", back_populates="brackets")
 
 
-class PayrollRun(Base, TimestampMixin, CompanyScopedMixin):
+class PayrollRun(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """كشف مرتبات شهر — draft → approved (read-only) → paid."""
     __tablename__ = "payroll_runs"
 

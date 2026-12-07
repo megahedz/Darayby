@@ -12,10 +12,10 @@ They carry a FK to the entry, so restoring/auditing stays consistent.
 All are company-scoped with real foreign keys (multi-company isolation).
 """
 from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, Date, Boolean, Text, UniqueConstraint
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 
 
-class FinancialYear(Base, TimestampMixin, CompanyScopedMixin):
+class FinancialYear(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """One fiscal year per company (starts per company.fiscal_year_start_month)."""
     __tablename__ = "financial_years"
     __table_args__ = (
@@ -29,7 +29,7 @@ class FinancialYear(Base, TimestampMixin, CompanyScopedMixin):
     is_closed = Column(Boolean, default=False, nullable=False)  # closed years are read-only
 
 
-class FixedAsset(Base, TimestampMixin, CompanyScopedMixin):
+class FixedAsset(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """A named fixed asset (ثلاجة عرض، عربية...) with its cost and the
     cash/bank account it was paid from. The accounting side is the journal
     entry (Asset Dr / Cash-Bank Cr) referenced here."""
@@ -44,7 +44,7 @@ class FixedAsset(Base, TimestampMixin, CompanyScopedMixin):
     journal_entry_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
 
 
-class BankAccount(Base, TimestampMixin, CompanyScopedMixin):
+class BankAccount(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """Bank accounts (البنوك) — one row per bank the company deals with.
     The ledger account 1200 (Bank) remains the single accounting truth;
     this table names the banks for the UI and future per-bank statements."""
@@ -58,7 +58,7 @@ class BankAccount(Base, TimestampMixin, CompanyScopedMixin):
     notes = Column(Text, nullable=True)
 
 
-class CashTransaction(Base, TimestampMixin, CompanyScopedMixin):
+class CashTransaction(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """Reflection of every journal line hitting the Cash account (1100).
     direction: 'in' (debit) | 'out' (credit)."""
     __tablename__ = "cash_transactions"
@@ -72,7 +72,7 @@ class CashTransaction(Base, TimestampMixin, CompanyScopedMixin):
     reference_type = Column(String(30), nullable=False)
 
 
-class BankTransaction(Base, TimestampMixin, CompanyScopedMixin):
+class BankTransaction(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """Reflection of every journal line hitting the Bank account (1200).
     direction: 'in' (debit) | 'out' (credit)."""
     __tablename__ = "bank_transactions"

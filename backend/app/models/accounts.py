@@ -1,7 +1,7 @@
 import enum
 from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, Enum
 from sqlalchemy.orm import relationship
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 
 
 class AccountNature(str, enum.Enum):
@@ -24,7 +24,7 @@ class AccountType(Base, TimestampMixin):
     nature = Column(Enum(AccountNature), nullable=False)
 
 
-class Account(Base, TimestampMixin, CompanyScopedMixin):
+class Account(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """
     A single ledger account (chart of accounts line), e.g. 1100 Cash / الخزينة.
     Journal entries always post Dr/Cr against Accounts — never directly against

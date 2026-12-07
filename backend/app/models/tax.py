@@ -16,7 +16,7 @@ from sqlalchemy import (
     Column, Integer, String, Numeric, ForeignKey, Date, Boolean, Text,
     LargeBinary, UniqueConstraint,
 )
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 from .encrypted_types import EncryptedString
 
 
@@ -66,7 +66,7 @@ class WhtDeductionType(Base, TimestampMixin):
 # ======================================================================
 # Company-scoped records
 # ======================================================================
-class WhtDeduction(Base, TimestampMixin, CompanyScopedMixin):
+class WhtDeduction(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """خصم وإضافة مخصوم من مورد — صف واحد في نموذج 41.
 
     Created from a supplier purchase/payment that withholds tax, and only
@@ -107,7 +107,7 @@ class WhtDeduction(Base, TimestampMixin, CompanyScopedMixin):
     )
 
 
-class WhtRate(Base, TimestampMixin, CompanyScopedMixin):
+class WhtRate(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """نسب الخصم والإضافة لكل شركة (قابلة للتعديل من الإعدادات).
 
     البند 5 في مواصفة المالك بيقول إن النسب دي ما تكونش مكتوبة في الكود:
@@ -127,7 +127,7 @@ class WhtRate(Base, TimestampMixin, CompanyScopedMixin):
     )
 
 
-class TaxReturnExport(Base, TimestampMixin, CompanyScopedMixin):
+class TaxReturnExport(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """One generated file, kept so it can be re-downloaded and compared with
     what was actually filed."""
     __tablename__ = "tax_return_exports"
@@ -144,7 +144,7 @@ class TaxReturnExport(Base, TimestampMixin, CompanyScopedMixin):
     content = Column(LargeBinary, nullable=True)
 
 
-class TaxPeriodLock(Base, TimestampMixin, CompanyScopedMixin):
+class TaxPeriodLock(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     """«تم التقديم» — locks a return period (changes via notes, never in place)."""
     __tablename__ = "tax_period_locks"
 

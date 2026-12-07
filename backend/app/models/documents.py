@@ -3,7 +3,7 @@ from sqlalchemy import (
     Boolean, Column, Integer, String, Numeric, ForeignKey, Enum, Date, Text,
     UniqueConstraint,
 )
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 
 
 class PaymentMethod(str, enum.Enum):
@@ -16,7 +16,7 @@ class DocumentStatus(str, enum.Enum):
     VOIDED = "voided"   # spec §47: never hard-delete financial documents, void instead
 
 
-class SalesInvoice(Base, TimestampMixin, CompanyScopedMixin):
+class SalesInvoice(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "sales_invoices"
 
     id = Column(Integer, primary_key=True)
@@ -75,7 +75,7 @@ class SalesInvoiceItem(Base, TimestampMixin):
     statement_type = Column(Integer, nullable=True)   # 3 سلعة / 4 خدمة / 5 تسويات
 
 
-class PurchaseInvoice(Base, TimestampMixin, CompanyScopedMixin):
+class PurchaseInvoice(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "purchase_invoices"
 
     id = Column(Integer, primary_key=True)
@@ -144,7 +144,7 @@ class PaymentDirection(str, enum.Enum):
     TO_SUPPLIER = "to_supplier"       # دفع
 
 
-class Payment(Base, TimestampMixin, CompanyScopedMixin):
+class Payment(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "payments"
 
     id = Column(Integer, primary_key=True)
@@ -161,14 +161,14 @@ class Payment(Base, TimestampMixin, CompanyScopedMixin):
     applied_invoice_id = Column(Integer, nullable=True, index=True)
 
 
-class ExpenseCategory(Base, TimestampMixin, CompanyScopedMixin):
+class ExpenseCategory(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "expense_categories"
     id = Column(Integer, primary_key=True)
     name_ar = Column(String(100), nullable=False)         # الإيجار / الكهرباء / المرتبات ...
     account_id = Column(Integer, ForeignKey("accounts.id"), nullable=False)  # maps to a 6xxx expense account
 
 
-class Expense(Base, TimestampMixin, CompanyScopedMixin):
+class Expense(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "expenses"
 
     id = Column(Integer, primary_key=True)

@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, Text, ForeignKey
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 
 
 class AuditLog(Base, TimestampMixin, CompanyScopedMixin):
@@ -34,7 +34,7 @@ class PlatformAuditLog(Base, TimestampMixin):
     detail = Column(Text, nullable=True)
 
 
-class AppSetting(Base, TimestampMixin, CompanyScopedMixin):
+class AppSetting(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "app_settings"
     id = Column(Integer, primary_key=True)
     key = Column(String(100), nullable=False)

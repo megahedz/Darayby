@@ -1,9 +1,9 @@
 from sqlalchemy import Column, Integer, String, Numeric, Text, Boolean
-from .base import Base, TimestampMixin, CompanyScopedMixin
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
 from .encrypted_types import EncryptedString
 
 
-class Customer(Base, TimestampMixin, CompanyScopedMixin):
+class Customer(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "customers"
 
     id = Column(Integer, primary_key=True)
@@ -27,7 +27,7 @@ class Customer(Base, TimestampMixin, CompanyScopedMixin):
     notes = Column(Text, nullable=True)
 
 
-class Supplier(Base, TimestampMixin, CompanyScopedMixin):
+class Supplier(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "suppliers"
 
     id = Column(Integer, primary_key=True)

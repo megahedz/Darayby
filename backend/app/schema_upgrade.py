@@ -198,6 +198,21 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
 }
 
 
+# Patch 12 (Phase A): every table the app mirrors locally carries a per-company
+# change sequence for cursor-based delta sync. Curated here (instead of leaving
+# it to the safety net) because a NOT NULL-able BIGINT with no default is
+# exactly the O(1) case Postgres adds without rewriting the table.
+for _sync_table in (
+    "companies", "app_settings", "accounts", "customers", "suppliers",
+    "products", "sales_invoices", "purchase_invoices", "payments", "expenses",
+    "expense_categories", "bank_accounts", "fixed_assets", "financial_years",
+    "cash_transactions", "bank_transactions", "tax_period_locks", "wht_rates",
+    "wht_deductions", "employees", "payroll_settings", "payroll_runs",
+    "tax_return_exports",
+):
+    NEW_COLUMNS.setdefault(_sync_table, []).append(("change_seq", "BIGINT", None))
+
+
 _PRODUCT_DESCRIPTION: bool | None = None  # True once the column is known
 _PRODUCT_DESCRIPTION_WARNED = False
 
@@ -554,6 +569,10 @@ NEW_INDEXES: list[tuple[str, str, str]] = [
     ("suppliers", "ix_supp_company", "company_id"),
     ("accounts", "ix_acc_company", "company_id"),
     ("wht_deductions", "ix_wht_company_period", "company_id, period"),
+    # Patch 12: the sync pull filters company_id + change_seq > cursor.
+    ("sales_invoices", "ix_si_company_seq", "company_id, change_seq"),
+    ("purchase_invoices", "ix_pi_company_seq", "company_id, change_seq"),
+    ("payments", "ix_pay_company_seq", "company_id, change_seq"),
 ]
 
 

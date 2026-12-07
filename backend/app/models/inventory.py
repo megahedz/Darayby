@@ -3,7 +3,7 @@ from sqlalchemy import (
     Column, Integer, String, Numeric, ForeignKey, Enum, Date, Text, insert,
 )
 from sqlalchemy.orm import deferred
-from .base import Base, TimestampMixin, CompanyScopedMixin, utcnow
+from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin, utcnow
 
 
 class ProductCategory(Base, TimestampMixin, CompanyScopedMixin):
@@ -12,7 +12,7 @@ class ProductCategory(Base, TimestampMixin, CompanyScopedMixin):
     name = Column(String(100), nullable=False)
 
 
-class Product(Base, TimestampMixin, CompanyScopedMixin):
+class Product(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     __tablename__ = "products"
 
     id = Column(Integer, primary_key=True)

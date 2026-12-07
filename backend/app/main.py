@@ -99,6 +99,8 @@ from app.auth.dependencies import (
     oauth2_scheme,
 )
 from app import support_delivery
+from app import sync as sync_engine
+from app.idempotency import install_idempotency
 from app.auth import totp
 from fastapi import Response
 from urllib.parse import quote
@@ -181,6 +183,60 @@ async def _security_headers(request, call_next):
         for name, value in _SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
     return response
+
+
+# Patch 12 (Phase A): document-creating writes take an Idempotency-Key and
+# replay the stored response on a retry — installed as middleware so no write
+# endpoint needed to change. See app/idempotency.py.
+install_idempotency(app)
+
+
+from fastapi.exceptions import RequestValidationError  # noqa: E402
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
+from fastapi.encoders import jsonable_encoder  # noqa: E402
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _coded_http_error(request: Request, exc: StarletteHTTPException):
+    """Keep every existing Arabic message, add a stable machine code.
+
+    Offline-capable clients (the ones sending Idempotency-Key) also get the
+    code inside the body so a queued operation can be parked as
+    "محتاجة مراجعة" with its reason; older clients keep `{"detail": "..."}`.
+    """
+    from fastapi.responses import JSONResponse
+    from app.errors import classify, code_label
+
+    detail = exc.detail
+    code = None
+    if isinstance(detail, dict):
+        code = detail.get("code")
+        content = {"detail": detail}
+    else:
+        code = classify(str(detail), exc.status_code)
+        content = {"detail": detail}
+        if request.headers.get("idempotency-key"):
+            content = {
+                "detail": detail,
+                "code": code,
+                "code_label": code_label(code),
+            }
+    response = JSONResponse(
+        status_code=exc.status_code, content=content, headers=exc.headers
+    )
+    if code:
+        response.headers["X-Error-Code"] = code
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def _coded_validation_error(request: Request, exc: RequestValidationError):
+    from fastapi.responses import JSONResponse
+
+    content = {"detail": jsonable_encoder(exc.errors())}
+    if request.headers.get("idempotency-key"):
+        content["code"] = "validation_error"
+    return JSONResponse(status_code=422, content=content)
 
 
 @app.get("/health")
@@ -498,6 +554,14 @@ def _ensure_database_ready() -> None:
                     print("  " + line.strip("|").strip().replace(" | ", " | "))
     except Exception as e:  # pragma: no cover
         print(f"[startup] chart mapping skipped: {e}")
+    # Patch 12 (Phase A): every existing row needs a change_seq before a
+    # cursor-based client can ever see it. Idempotent — a second run finds
+    # nothing and costs one indexed query per entity.
+    try:
+        filled = sync_engine.backfill_change_seq()
+        print(f"[startup] sync change_seq backfilled for {filled} rows", flush=True)
+    except Exception as e:  # pragma: no cover - never block boot
+        print(f"[startup] sync backfill skipped: {e!r}", flush=True)
     # Patch 11: تنظيف الحسابات المحذوفة مؤقتًا بعد 30 يوم (idempotent).
     try:
         from app.maintenance import run as run_retention_job
@@ -1144,6 +1208,9 @@ def create_company(name: str, business_type: str = "عام", current_user: User 
     seed_erp_chart(db, company.id)
     db.add(CompanyUser(company_id=company.id, user_id=current_user.id, role="owner"))
     _ensure_current_financial_year(db, company.id)
+    # Patch 12: the company row is part of the sync snapshot; it needs a
+    # sequence before the row exists (before_flush cannot see its id yet).
+    company.change_seq = sync_engine.allocate_seq(db, company.id, 1)
     db.commit()
     return {"id": company.id, "name": company.name}
 
@@ -1371,6 +1438,44 @@ def update_settings(
         company.advance_payments_regime = advance_payments_regime
     db.commit()
     return get_settings(company_id, db)
+
+
+# ------------------------------------------------- offline sync (Patch 12 Phase A)
+@scoped.get("/sync/pull")
+def offline_sync_pull(
+    company_id: int,
+    cursor: str = "0",
+    limit: int = 100,
+    include_reports: bool = True,
+    membership: CompanyUser = Depends(verify_company_access),
+    db: Session = Depends(get_db),
+):
+    """Delta download for the on-device database.
+
+    `cursor` is the `next_cursor` of the previous response (or "0" for the
+    first, full snapshot). Rows arrive per entity, nested children included
+    (invoice lines, payroll lines…), ordered by the company-wide change
+    sequence. Tombstones are ordinary rows carrying `deleted_at` or a
+    cancelled status — never hard deletes. Payroll and national IDs are only
+    returned to owner/accountant, and masked otherwise; `data_entry`/`staff`
+    never receive payroll or withholding rows.
+    """
+    try:
+        cursor_value = int(cursor or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            400, "مؤشر المزامنة غير صالح — ابعت next_cursor كما وصلك من السيرفر."
+        )
+    if cursor_value < 0:
+        raise HTTPException(400, "مؤشر المزامنة غير صالح.")
+    return sync_engine.pull(
+        db,
+        company_id=company_id,
+        cursor=cursor_value,
+        limit=limit,
+        role=membership.role,
+        include_reports=include_reports,
+    )
 
 
 # ---------------------------------------------------------------- products
