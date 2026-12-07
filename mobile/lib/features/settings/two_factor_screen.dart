@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
@@ -14,9 +15,17 @@ import '../home/home_shell.dart';
 /// (otpauth_uri) + السر كنص مع نسخ، وتطلب كود 6 أرقام للتأكيد. الإيقاف
 /// بيتطلب كلمة المرور.
 class TwoFactorScreen extends StatefulWidget {
-  const TwoFactorScreen({super.key, required this.initiallyEnabled});
+  const TwoFactorScreen({
+    super.key,
+    required this.initiallyEnabled,
+    this.recoveryRemaining,
+  });
 
   final bool initiallyEnabled;
+
+  /// Patch 13: كام كود استرداد لسه متاح (من /auth/me) — بيتحدّث بعد
+  /// التفعيل أو إعادة التوليد.
+  final int? recoveryRemaining;
 
   @override
   State<TwoFactorScreen> createState() => _TwoFactorScreenState();
@@ -27,6 +36,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
   final _codeController = TextEditingController();
 
   late bool _enabled = widget.initiallyEnabled;
+  late int _remaining = widget.recoveryRemaining ?? 0;
   bool _busy = false;
   String? _secret;
   String? _otpauthUri;
@@ -84,20 +94,175 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
     }
     setState(() => _busy = true);
     try {
-      await _api.enable2fa(code);
+      final body = await _api.enable2fa(code);
+      final codes = (body['recovery_codes'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[];
       if (!mounted) return;
       setState(() {
         _enabled = true;
         _secret = null;
         _otpauthUri = null;
+        _remaining = codes.isEmpty ? 0 : codes.length;
         _codeController.clear();
       });
       _snack('تم تفعيل المصادقة الثنائية.');
+      // الأكواد بتتعرض مرة واحدة فقط — قبل ما المستخدم يقفل الشاشة.
+      if (codes.isNotEmpty) await _showCodes(codes);
     } catch (error) {
       _snack(_message(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  String _codesText(List<String> codes) =>
+      'أكواد استرداد حسابي في ضرايبي (كل كود بيشتغل مرة واحدة):\n'
+      '${codes.join('\n')}';
+
+  /// عرض الأكواد مرة واحدة مع نسخ/مشاركة، وإجباري على تأكيد الحفظ.
+  Future<void> _showCodes(List<String> codes) async {
+    var confirmed = false;
+    final done = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('أكواد الاسترداد'),
+            content: SizedBox(
+              width: 380,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'احفظ الأكواد دي في مكان آمن. كل كود بيشتغل مرة واحدة بدل '
+                      'كود المصادقة لو الموبايل ضاع، ومش هتتعرض تاني.',
+                      style: TextStyle(fontSize: 12.5, height: 1.6),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.greyTint,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: SelectableText(
+                        codes.join('\n'),
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 14,
+                            height: 1.7,
+                            letterSpacing: 1.1),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: () async {
+                            await Clipboard.setData(
+                                ClipboardData(text: _codesText(codes)));
+                            if (!mounted) return;
+                            _snack('تم نسخ الأكواد.');
+                          },
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          label: const Text('نسخ'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await SharePlus.instance.share(
+                                ShareParams(text: _codesText(codes)));
+                          },
+                          icon: const Icon(Icons.share_rounded, size: 18),
+                          label: const Text('مشاركة'),
+                        ),
+                      ],
+                    ),
+                    CheckboxListTile(
+                      value: confirmed,
+                      onChanged: (value) =>
+                          setDialogState(() => confirmed = value == true),
+                      title: const Text('حفظت الأكواد في مكان آمن',
+                          style: TextStyle(fontSize: 13)),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed:
+                    confirmed ? () => Navigator.pop(ctx, true) : null,
+                child: const Text('تم'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (done == true && mounted) setState(() => _remaining = codes.length);
+  }
+
+  Future<void> _regenerate() async {
+    final password = await _askPassword();
+    if (password == null || password.isEmpty) return;
+    final code = await _askTotpCode();
+    if (code == null || code.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final body = await _api.regenerateRecoveryCodes(
+          password: password, code: code);
+      final codes = (body['recovery_codes'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[];
+      if (!mounted) return;
+      setState(() => _remaining = codes.isEmpty ? 0 : codes.length);
+      _snack('اتولّدت أكواد جديدة، والقديمة اتلغت.');
+      if (codes.isNotEmpty) await _showCodes(codes);
+    } catch (error) {
+      _snack(_message(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _askTotpCode() {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('كود المصادقة الحالي'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+                labelText: 'كود 6 أرقام', counterText: ''),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _disable() async {
@@ -183,13 +348,44 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                   style: TextStyle(fontSize: 12.5, height: 1.6, color: AppColors.text2),
                 ),
                 const SizedBox(height: 14),
-                if (_enabled)
+                if (_enabled) ...[
+                  // Patch 13: أكواد الاسترداد المتبقية + إعادة التوليد.
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.greyTint,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.key_rounded,
+                            size: 18, color: AppColors.text2),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'أكواد الاسترداد المتبقية: $_remaining',
+                            style: const TextStyle(
+                                fontSize: 12.5, color: AppColors.text2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _regenerate,
+                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                    label: const Text('توليد أكواد استرداد جديدة'),
+                  ),
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _disable,
                     icon: const Icon(Icons.lock_open_rounded, size: 19),
                     label: const Text('إيقاف المصادقة الثنائية'),
                     style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                  )
+                  ),
+                ]
                 else if (_otpauthUri == null)
                   GradientButton.icon(
                     onPressed: _busy ? null : _startSetup,

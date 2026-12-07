@@ -50,6 +50,7 @@ from app.models.base import (
 from app.models import Company, Customer, Supplier, Product, Account
 from app.models.company import (
     User, CompanyUser, SupportMessage, LoginAttempt, RefreshToken,
+    TotpRecoveryCode,
 )
 from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.misc import AuditLog, AppSetting, PlatformAuditLog
@@ -101,7 +102,7 @@ from app.auth.dependencies import (
 from app import support_delivery
 from app import sync as sync_engine
 from app.idempotency import install_idempotency
-from app.auth import totp
+from app.auth import totp, second_factor
 from fastapi import Response
 from urllib.parse import quote
 
@@ -1038,9 +1039,16 @@ def enable_2fa(code: str = Body(..., embed=True),
     if not totp.verify(current_user.totp_secret, code):
         raise HTTPException(400, "كود المصادقة غير صحيح.")
     current_user.totp_enabled = True
+    # Patch 13: أكواد استرداد لمرة واحدة — الكود الخام بيترجع هنا فقط،
+    # والقاعدة بتحتفظ بالـHMAC بس. من غيرها ضياع الموبايل = قفل دائم.
+    codes = second_factor.replace_codes(db, current_user.id)
     db.commit()
+    _account_audit(db, current_user, "2fa_enabled")
     return {"totp_enabled": True,
-            "note": "المصادقة الثنائية أصبحت إلزامية لأدمن المنصة."}
+            "recovery_codes": codes,
+            "recovery_codes_remaining": len(codes),
+            "note": "المصادقة الثنائية أصبحت إلزامية لأدمن المنصة. "
+                    "احفظ أكواد الاسترداد في مكان آمن — مش هتتعرض تاني."}
 
 
 @auth_router.post("/2fa/disable")
@@ -1051,12 +1059,37 @@ def disable_2fa(password: str = Body(..., embed=True),
         raise HTTPException(400, "كلمة المرور غير صحيحة.")
     current_user.totp_enabled = False
     current_user.totp_secret = None
+    # Patch 13: إيقاف 2FA بيمسح أكواد الاسترداد كمان — مش تفضل صالحة له.
+    second_factor.wipe_codes(db, current_user.id)
     db.commit()
+    _account_audit(db, current_user, "2fa_disabled")
     return {"totp_enabled": False}
 
 
+@auth_router.post("/2fa/recovery-codes/regenerate")
+def regenerate_recovery_codes(password: str = Body(..., embed=True),
+                              code: str = Body(..., embed=True),
+                              current_user: User = Depends(get_current_user),
+                              db: Session = Depends(get_db)):
+    """أكواد استرداد جديدة: كلمة المرور + كود TOTP حالي؛ القديمة تتلغي.
+
+    الكود الخام بيترجع مرة واحدة بس في الرد.
+    """
+    if not current_user.totp_enabled or not current_user.totp_secret:
+        raise HTTPException(400, "المصادقة الثنائية غير مفعّلة.")
+    if not verify_password(password, current_user.password_hash):
+        raise HTTPException(400, "كلمة المرور غير صحيحة.")
+    if not totp.verify(current_user.totp_secret, code):
+        raise HTTPException(400, "كود المصادقة غير صحيح.")
+    codes = second_factor.replace_codes(db, current_user.id)
+    db.commit()
+    _account_audit(db, current_user, "recovery_codes_regenerated")
+    return {"recovery_codes": codes, "recovery_codes_remaining": len(codes)}
+
+
 @auth_router.get("/me")
-def me(current_user: User = Depends(get_current_user)):
+def me(current_user: User = Depends(get_current_user),
+       db: Session = Depends(get_db)):
     created = current_user.created_at
     if created is not None and created.tzinfo is None:
         created = created.replace(tzinfo=timezone.utc)
@@ -1067,6 +1100,10 @@ def me(current_user: User = Depends(get_current_user)):
             "privacy_accepted": bool(current_user.privacy_accepted_at),
             "privacy_policy_version": current_user.privacy_policy_version,
             "totp_enabled": bool(current_user.totp_enabled),
+            # Patch 13: كام كود استرداد لسه ما استُخدمش (للـUI).
+            "recovery_codes_remaining": (
+                second_factor.remaining(db, current_user.id)
+                if current_user.totp_enabled else 0),
             "is_platform_admin": is_platform_admin(current_user),
             # Patch 10 — شاشة «حسابي» بتعرض تاريخ التسجيل.
             "created_at": created.isoformat() if created else None}
@@ -3881,12 +3918,16 @@ def create_admin_session(request: Request, payload: dict = Body(default={}),
     code = str((payload or {}).get("code") or "").strip()
     if not code:
         code = request.headers.get("x-totp-code", "")
-    if not totp.verify(current_user.totp_secret or "", code):
+    # Patch 13: كود TOTP أو كود استرداد لمرة واحدة — بنفس المسار.
+    kind = second_factor.check(db, current_user, code)
+    if kind is None:
         raise admin_denied(401, "admin_2fa_code_required",
-                           "كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.")
+                           "كود المصادقة الثنائية (2FA) أو كود الاسترداد مطلوب أو غير صحيح.")
     session_token = create_admin_session_token(
         user_id=current_user.id, access_token=token)
     _admin_audit(db, current_user, "admin_session", "/admin/session")
+    if kind == "recovery":
+        _admin_audit(db, current_user, "recovery_code_used", "/admin/session")
     return {"admin_session": session_token,
             "expires_in": ADMIN_SESSION_MINUTES * 60}
 

@@ -89,7 +89,8 @@ class _AdminScreenState extends State<AdminScreen>
     }
   }
 
-  /// شيت كود 6 أرقام → جلسة إدارة. لو 2FA لسه مش مفعّلة بنفتح شاشة التفعيل.
+  /// شيت كود 6 أرقام أو كود استرداد → جلسة إدارة. لو 2FA لسه مش مفعّلة
+  /// بنفتح شاشة التفعيل.
   Future<bool> _openAdminSession() async {
     final controller = TextEditingController();
     final code = await showDialog<String>(
@@ -101,11 +102,13 @@ class _AdminScreenState extends State<AdminScreen>
           content: TextField(
             controller: controller,
             autofocus: true,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
+            keyboardType: TextInputType.text,
+            maxLength: 12,
             textDirection: TextDirection.ltr,
             decoration: const InputDecoration(
-              labelText: 'كود 6 أرقام',
+              // Patch 13: كود الاسترداد بديل لو الموبايل ضاع.
+              labelText: 'كود 6 أرقام أو كود استرداد',
+              helperText: 'مثال: 123456 أو ABCD-EFGH',
               counterText: '',
             ),
           ),

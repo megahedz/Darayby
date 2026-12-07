@@ -1216,6 +1216,17 @@ class ApiClient {
   Future<Map<String, dynamic>> disable2fa(String password) =>
       _postJson('/auth/2fa/disable', {'password': password});
 
+  /// أكواد استرداد جديدة (Patch 13) — كلمة المرور + كود TOTP حالي.
+  /// القديمة بتتلغي، والأكواد الخام بترجع مرة واحدة بس.
+  Future<Map<String, dynamic>> regenerateRecoveryCodes({
+    required String password,
+    required String code,
+  }) =>
+      _postJson('/auth/2fa/recovery-codes/regenerate', {
+        'password': password,
+        'code': code,
+      });
+
   /// كود 2FA صحيح → توكن جلسة إدارة 15 دقيقة (محفوظ في الذاكرة فقط).
   Future<Map<String, dynamic>> openAdminSession(String code) async {
     final res = await _send(() => http.post(

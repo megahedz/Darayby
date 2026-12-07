@@ -1,5 +1,5 @@
 from .base import Base, engine, SessionLocal
-from .company import User, Company, CompanyUser
+from .company import User, Company, CompanyUser, TotpRecoveryCode
 from .accounts import AccountType, Account, AccountNature, SystemAccountCode
 from .journal import JournalEntry, JournalEntryLine
 from .parties import Customer, Supplier

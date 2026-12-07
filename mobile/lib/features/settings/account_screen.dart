@@ -39,6 +39,7 @@ class _AccountScreenState extends State<AccountScreen> {
   String? _phone;
   bool _emailVerified = false;
   bool _totpEnabled = false;
+  int _recoveryRemaining = 0;
   DateTime? _createdAt;
 
   @override
@@ -93,6 +94,8 @@ class _AccountScreenState extends State<AccountScreen> {
         _phone = me['phone']?.toString();
         _emailVerified = me['email_verified'] == true;
         _totpEnabled = me['totp_enabled'] == true;
+        _recoveryRemaining =
+            (me['recovery_codes_remaining'] as num?)?.toInt() ?? 0;
         _createdAt = DateTime.tryParse(me['created_at']?.toString() ?? '');
         if (!_savingName) _nameController.text = name ?? '';
         _loading = false;
@@ -190,7 +193,9 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _openTwoFactor() async {
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => TwoFactorScreen(initiallyEnabled: _totpEnabled)));
+        builder: (_) => TwoFactorScreen(
+            initiallyEnabled: _totpEnabled,
+            recoveryRemaining: _recoveryRemaining)));
     if (mounted) _load();
   }
 

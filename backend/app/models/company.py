@@ -36,6 +36,20 @@ class User(Base, TimestampMixin):
     password_changed_at = Column(DateTime(timezone=True), nullable=True)
     sessions_revoked_at = Column(DateTime(timezone=True), nullable=True)
 
+class TotpRecoveryCode(Base, TimestampMixin):
+    """Patch 13: كود استرداد لمرة واحدة لـ2FA (لو الموبايل ضاع).
+
+    بنخزّن HMAC فقط — الكود الخام بيتعرض للأدمن مرة واحدة عند التفعيل أو
+    إعادة التوليد، ومستحيل نرجّعه تاني من القاعدة. used_at = مستهلك.
+    """
+    __tablename__ = "totp_recovery_codes"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    code_hash = Column(String(64), nullable=False, index=True)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class RefreshToken(Base, TimestampMixin):
     """Patch 11: refresh token مربوط بجهاز واحد — متخزّن hashed فقط.
 

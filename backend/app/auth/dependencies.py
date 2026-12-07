@@ -127,6 +127,7 @@ def require_platform_admin(
     request: Request,
     token: str = Depends(oauth2_scheme),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> User:
     """حماية كل مسارات /admin/*:
       * غير الأدمن ياخد 404 (مش 403) — ما نكشفش حتى وجود اللوحة؛
@@ -160,13 +161,25 @@ def require_platform_admin(
             "لأمان حسابك: سجّل الدخول من جديد قبل فتح لوحة الإدارة "
             "(الدخول صالح للوحة 10 دقائق).",
         )
-    from app.auth import totp
+    # Patch 13: كود TOTP أو كود استرداد (بيُستهلك)؛ الفشل المتكرر = 429.
+    from app.auth import second_factor
     code = request.headers.get("x-totp-code", "")
-    if not totp.verify(current_user.totp_secret or "", code):
+    kind = second_factor.check(db, current_user, code)
+    if kind is None:
         raise _admin_denied(
             401, "admin_2fa_code_required",
-            "كود المصادقة الثنائية (2FA) مطلوب أو غير صحيح.",
+            "كود المصادقة الثنائية (2FA) أو كود الاسترداد مطلوب أو غير صحيح.",
         )
+    if kind == "recovery":
+        # تدقيق كل استخدام لكود استرداد حتى لو جاء في هيدر مسار إداري.
+        try:
+            from app.models.misc import PlatformAuditLog
+            db.add(PlatformAuditLog(
+                user_id=current_user.id, action="recovery_code_used",
+                endpoint=request.url.path))
+            db.commit()
+        except Exception:  # noqa: BLE001 — السجل ما يمنعش العملية
+            db.rollback()
     return current_user
 
 
