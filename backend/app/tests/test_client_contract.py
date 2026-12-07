@@ -23,9 +23,10 @@ import pytest
 
 from app.main import app
 
-CLIENT_FILE = (
-    Path(__file__).resolve().parents[3] / "mobile" / "lib" / "core" / "api_client.dart"
-)
+MOBILE_CORE = Path(__file__).resolve().parents[3] / "mobile" / "lib" / "core"
+CLIENT_FILE = MOBILE_CORE / "api_client.dart"
+SESSION_FILE = MOBILE_CORE / "session.dart"
+SYNC_FILE = MOBILE_CORE / "sync_manager.dart"
 
 # (method, path, keys, kind) — kind: "json" object أو "form" أو "raw"
 MANUAL_CALLS: list[tuple[str, str, set[str], str]] = [
@@ -35,6 +36,8 @@ MANUAL_CALLS: list[tuple[str, str, set[str], str]] = [
     ("POST", "/admin/session", {"code"}, "json"),
     # login — OAuth2PasswordRequestForm (form مش JSON)
     ("POST", "/auth/login", {"username", "password"}, "form"),
+    # session.dart logout — jsonEncode({'refresh_token': refresh})
+    ("POST", "/auth/logout", {"refresh_token"}, "json"),
 ]
 
 
@@ -279,6 +282,7 @@ def test_dart_client_exists():
     assert CLIENT_FILE.is_file(), (
         f"ملف التطبيق مش موجود: {CLIENT_FILE} — الاختبار التعاقدي محتاج الريبو كامل."
     )
+    assert SESSION_FILE.is_file() and SYNC_FILE.is_file()
 
 
 def test_client_calls_match_server_contract(operations):
@@ -324,6 +328,22 @@ def test_2fa_endpoints_accept_object_bodies(operations):
         schema = _resolve(_request_schema(op))
         assert schema.get("type") == "object", f"{path}: لازم Body(..., embed=True)"
         assert set(schema["properties"]) == keys, f"{path}: حقول غير متوقعة"
+
+
+def test_app_logout_revokes_the_refresh_token_on_the_server():
+    """الخروج لازم يلغي عائلة الـ refresh token عند السيرفر — مش محليًا بس.
+
+    session.dart بيبعت الطلب، ولو الشبكة فشلت بيخزّن الطلب المعلّق،
+    وSyncManager بيحاول تاني عند عودة الاتصال.
+    """
+    session = SESSION_FILE.read_text(encoding="utf-8")
+    assert "/auth/logout" in session, "session.dart مش بيبعت POST /auth/logout"
+    assert "_kPendingLogout" in session, "مفيش تخزين لطلب إلغاء معلّق"
+    assert "retryPendingLogout" in session
+    sync = SYNC_FILE.read_text(encoding="utf-8")
+    assert "retryPendingLogout" in sync, (
+        "SyncManager مش بيبعت طلب الخروج المعلّق عند أول اتصال"
+    )
 
 
 def test_manual_calls_match_server_contract(operations):

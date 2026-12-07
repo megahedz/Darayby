@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import 'app_config.dart';
 
 /// Holds the logged-in user's token and which company is "active" right
 /// now. A ChangeNotifier so main.dart can rebuild (login screen <-> app)
@@ -25,6 +30,10 @@ class AppSession extends ChangeNotifier {
   static const _kUserEmail = 'hesabatak_user_email';
   static const _kUserPhone = 'hesabatak_user_phone';
   static const _kEmailVerified = 'hesabatak_email_verified';
+  // Patch 11: طلب إلغاء خرج لسه ما وصلش السيرفر (الشبكة قطعت أثناء الخروج).
+  // بيتخزّن لوحده بعد مسح الجلسة، وبيتبعت عند أول اتصال.
+  static const _kPendingLogout = 'hesabatak_pending_logout_token';
+  static const _logoutTimeout = Duration(seconds: 10);
 
   String? _token;
   String? _refreshToken;
@@ -206,7 +215,19 @@ class AppSession extends ChangeNotifier {
     }
   }
 
+  /// تسجيل خروج: إبلاغ السيرفر أولًا (إلغاء عائلة الـ refresh token) ثم
+  /// مسح الجلسة المحلية — والخروج نفسه ما بيتوقفش أبدًا على الشبكة.
+  ///
+  /// لو النداء فشل بسبب الشبكة: بنخزّن الـ refresh token كطلب معلّق
+  /// ([_kPendingLogout]) وبيتبعت عند أول اتصال (شوف [retryPendingLogout]).
   Future<void> logout() async {
+    final refresh = _refreshToken;
+    // النداء بيبدأ قبل مسح الجلسة، لكن ما بنستناهوش قبل مسحها: المستخدم
+    // بيخرج فورًا حتى لو الشبكة مقطوعة أو السيرفر مش بيرد.
+    final revoke = (refresh != null && refresh.isNotEmpty)
+        ? _sendLogout(refresh)
+        : Future<bool>.value(true);
+
     _token = null;
     _refreshToken = null;
     _companyId = null;
@@ -221,6 +242,49 @@ class AppSession extends ChangeNotifier {
       await _storage.deleteAll();
     } catch (_) {
       // Storage already unusable — nothing more we can do here.
+    }
+
+    // بعد المسح: لو السيرفر ما اتلغاش عنده (شبكة/مهلة/5xx) نخزّن الطلب
+    // المعلّق. الـ4xx معناه التوكن مرفوض/منتهي أصلًا فلا داعي لإعادته.
+    if (!await revoke && refresh != null && refresh.isNotEmpty) {
+      try {
+        await _storage.write(key: _kPendingLogout, value: refresh);
+      } catch (_) {
+        // Best-effort: الخروج المحلي تم على أي حال.
+      }
+    }
+  }
+
+  /// POST /auth/logout — بيرجع true لو الإلغاء وصل (أو التوكن مرفوض أصلًا).
+  Future<bool> _sendLogout(String refresh) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('${AppConfig.apiBaseUrl}/auth/logout'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refresh}),
+          )
+          .timeout(_logoutTimeout);
+      return res.statusCode < 500;
+    } catch (_) {
+      return false; // شبكة/مهلة: الطلب يبقى معلّق ويتكرر عند أول اتصال
+    }
+  }
+
+  /// إرسال طلب خروج معلّق (لو موجود). بيتنادى من SyncManager عند عودة
+  /// الشبكة وعند كل محاولة دورية — idempotent وآمن لو مفيش طلب معلّق.
+  Future<void> retryPendingLogout() async {
+    String? pending;
+    try {
+      pending = await _storage.read(key: _kPendingLogout);
+    } catch (_) {
+      return;
+    }
+    if (pending == null || pending.isEmpty) return;
+    if (await _sendLogout(pending)) {
+      try {
+        await _storage.delete(key: _kPendingLogout);
+      } catch (_) {}
     }
   }
 }

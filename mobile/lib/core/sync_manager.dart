@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'api_client.dart';
 import 'app_config.dart';
 import 'local_store.dart';
+import 'session.dart';
 
 /// Offline-first sync between the device and the server.
 ///
@@ -45,7 +46,10 @@ class SyncManager extends ChangeNotifier {
         if (_online != hasNetwork) {
           _online = hasNetwork;
           notifyListeners();
-          if (hasNetwork) flush();
+          if (hasNetwork) {
+            _retryPendingLogout();
+            flush();
+          }
         } else if (hasNetwork && _pending > 0) {
           // Already believed online but the network may have just returned
           // after a silent drop — make sure queued writes get a chance.
@@ -56,13 +60,22 @@ class SyncManager extends ChangeNotifier {
       // Plugin unavailable: assume online; writes follow their own path.
       _online = true;
     }
+    // خروج لسه ما وصلش السيرفر (اتسجّل أوفلاين): نبعته أول ما النت يرجع.
+    if (_online) _retryPendingLogout();
     await _refreshPending();
     if (_pending > 0) unawaited(flush());
     // While anything is waiting, keep retrying: connectivity events are not
     // emitted on every network that comes back (wifi reconnects, VPNs…).
     _retryTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
+      if (_online) _retryPendingLogout();
       if (_pending > 0 && _online && !_flushing) flush();
     });
+  }
+
+  /// إلغاء جلسة خرج معلّق (الـ refresh token القديم) — best-effort، ما
+  /// بيرميش ولا بيعطّل حاجة. آمن وهو متسجّل دخول برضه (مفيش طلب معلّق).
+  void _retryPendingLogout() {
+    unawaited(AppSession.instance.retryPendingLogout());
   }
 
   Future<void> _refreshPending() async {

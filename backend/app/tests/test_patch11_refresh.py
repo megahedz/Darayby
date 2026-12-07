@@ -158,6 +158,40 @@ def test_logout_revokes_that_device_only():
                        json={"refresh_token": data["refresh_token"]}).status_code == 200
 
 
+def test_logout_revokes_whole_family_after_rotation():
+    """الخروج من التطبيق بعد تدوير: التوكن القديم والجديد الاتنين مرفوضين.
+
+    التطبيق بيبعت آخر refresh token معاه (اللي اتولد في التدوير)، والسيرفر
+    بيلغي العائلة كلها — فمفيش توكن من نفس الجهاز يفضل شغال.
+    """
+    data = _register("01100000010")
+    first = data["refresh_token"]
+    rotated = client.post("/auth/refresh", json={"refresh_token": first})
+    assert rotated.status_code == 200, rotated.text
+    latest = rotated.json()["refresh_token"]
+
+    assert client.post("/auth/logout",
+                       json={"refresh_token": latest}).status_code == 200
+
+    # القديم (قبل التدوير) والجديد (اللي اتبعت في الخروج) — الاتنين 401.
+    assert client.post("/auth/refresh",
+                       json={"refresh_token": first}).status_code == 401
+    assert client.post("/auth/refresh",
+                       json={"refresh_token": latest}).status_code == 401
+    assert _active_tokens(data["user_id"]) == 0
+    # مفيش توكنات صالحة تانية لنفس المستخدم بعد الخروج.
+    with SessionLocal() as db:
+        assert db.query(RefreshToken).filter(
+            RefreshToken.user_id == data["user_id"],
+            RefreshToken.revoked_at.is_(None)).count() == 0
+
+
+def test_logout_is_idempotent_without_token():
+    assert client.post("/auth/logout", json={}).status_code == 200
+    assert client.post("/auth/logout",
+                       json={"refresh_token": "unknown"}).status_code == 200
+
+
 def test_email_change_revokes_sessions_and_returns_new_one():
     data = _register("01100000008", "old8@example.com")
     # حساب قديم بدون إيميل — complete-profile هو مسار تغيير بيانات الاتصال.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,6 +20,9 @@ Future<void> main() async {
   // الحزمة) قبل أول إطار، فلا يحتاج أي تحديث يدوي بعد كل بناء.
   await AppConfig.loadVersion();
   await AppSession.instance.restore();
+  // خرج اتعمل أوفلاين قبل كده وطلب الإلغاء لسه معلّق: نحاول نبعته من غير
+  // ما نستنى الشبكة (best-effort — ما بيعطّلش فتح التطبيق).
+  unawaited(AppSession.instance.retryPendingLogout());
   // تسريع الدخول: نبعت ping خفيف فور الفتح ليوقظ السيرفر النائم (Render free
   // tier) أثناء ما المستخدم يكتب بياناته — fire-and-forget بدون أي انتظار.
   if (!kIsWeb) {
