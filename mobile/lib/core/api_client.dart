@@ -951,14 +951,32 @@ class ApiClient {
     _checkOk(res);
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
-  Future<dynamic> _get(String path, {String? cacheKey}) async {
+  /// تنزيل صفحة دلتا للقاعدة المحلية (Offline Phase B).
+  ///
+  /// عمدًا `cache: false`: صفحات المزامنة بتتخزن في جدول الصفوف بمؤشرها،
+  /// ومش منطقي نرجع صفحة قديمة عند انقطاع الشبكة كأنها دلتا جديدة.
+  Future<Map<String, dynamic>> syncPull(
+    int companyId, {
+    String cursor = '0',
+    int limit = 100,
+  }) async {
+    final body = await _get(
+      '/companies/$companyId/sync/pull?cursor=$cursor&limit=$limit',
+      cache: false,
+    );
+    return body as Map<String, dynamic>;
+  }
+
+  Future<dynamic> _get(String path, {String? cacheKey, bool cache = true}) async {
     // Offline-first: every company-scoped GET is cached by its full path so
     // that ALL screens (not just a handful) can render their last-known data
     // when the device is offline. The explicit cacheKey (when given) is kept
     // but namespaced by the path to avoid cross-company cache leakage.
-    final effectiveKey = cacheKey != null
-        ? '$cacheKey|$path'
-        : (path.startsWith('/companies/') ? path : null);
+    final effectiveKey = !cache
+        ? null
+        : (cacheKey != null
+            ? '$cacheKey|$path'
+            : (path.startsWith('/companies/') ? path : null));
     try {
       final res = await _send(() => http.get(Uri.parse('$baseUrl$path'), headers: _headers));
       _checkOk(res);

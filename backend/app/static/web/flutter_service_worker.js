@@ -3,7 +3,7 @@ const MANIFEST = 'flutter-app-manifest';
 const TEMP = 'flutter-temp-cache';
 const CACHE_NAME = 'flutter-app-cache';
 
-const RESOURCES = {"main.dart.js": "e076c25602aad5367efde16feebbaba6",
+const RESOURCES = {"main.dart.js": "e19073dd6c2cda93ee7874b924f4faa0",
 "assets/AssetManifest.json": "b04617100fabf96fc79fb1cecb228be2",
 "assets/assets/fonts/ibm-plex-sans-arabic-semibold.ttf": "81e7f80dcdf679c390814d3012f32970",
 "assets/assets/fonts/cairo-v31-arabic_latin-600.ttf": "1f0fed9315f63bac118280f9980195b1",
@@ -41,7 +41,7 @@ const RESOURCES = {"main.dart.js": "e076c25602aad5367efde16feebbaba6",
 "apple-touch-icon.png": "f361e8bdfeed3ad8f7b356ac0eef5131",
 "flutter.js": "888483df48293866f9f41d3d9274a779",
 "manifest.json": "c8d7896b02b143830e400595815ce9a7",
-"flutter_bootstrap.js": "df284e6fc16cdde29fa380b344b60fa3",
+"flutter_bootstrap.js": "0a9cc12393538e3659089b8662296555",
 "index.html": "dcaf602a85b119ad7296a7cc87d3189b",
 "/": "dcaf602a85b119ad7296a7cc87d3189b"};
 // The application shell files that are downloaded before a service worker can
