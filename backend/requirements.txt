@@ -3,7 +3,7 @@ uvicorn[standard]
 sqlalchemy
 pytest
 httpx
-python-jose[cryptography]
+PyJWT
 passlib[bcrypt]
 bcrypt==4.0.1
 python-multipart
@@ -14,5 +14,5 @@ arabic-reshaper
 python-bidi
 # قراءة نماذج مصلحة الضرائب الرسمية (report_templates/*.xlsx) عند تصدير الإقرارات.
 openpyxl
-# تشفير الحقول الحساسة (AES-GCM + HKDF) — كانت تبعية غير مباشرة لـpython-jose.
+# تشفير الحقول الحساسة (AES-GCM + HKDF) — تبعية مباشرة، مش من مكتبة JWT.
 cryptography

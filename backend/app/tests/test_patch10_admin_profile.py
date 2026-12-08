@@ -131,7 +131,7 @@ def test_admin_session_token_works_and_is_bound(monkeypatch):
 
 def test_admin_session_expires(monkeypatch):
     token, email = _admin_token(monkeypatch, "01300000007", "admin7@example.com")
-    from jose import jwt
+    import jwt
     from app.auth.security import SECRET_KEY, ALGORITHM, token_jti
     expired = jwt.encode({
         "sub": "1", "typ": "admin_session", "ajti": token_jti(token),
@@ -146,7 +146,7 @@ def test_admin_session_expires(monkeypatch):
 
 def test_admin_old_login_requires_fresh_login(monkeypatch):
     from app.auth.security import SECRET_KEY, ALGORITHM
-    from jose import jwt
+    import jwt
     token, email = _admin_token(monkeypatch, "01300000008", "admin8@example.com")
     with SessionLocal() as db:
         uid = db.query(User).filter(User.email == email).one().id
