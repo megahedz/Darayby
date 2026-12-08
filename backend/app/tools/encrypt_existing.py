@@ -91,9 +91,10 @@ def _counts(conn, field) -> tuple[int, int, int]:
         text(f"SELECT COUNT(*) FROM {field.table} "
              f"WHERE {field.column} IS NOT NULL AND {field.column} <> ''")
     ).scalar_one()
+    # CAST ضروري: عمود NUMERIC (مبالغ المرتبات قبل الترحيل) ما بيقبلش LIKE.
     encrypted = conn.execute(
         text(f"SELECT COUNT(*) FROM {field.table} "
-             f"WHERE {field.column} LIKE 'enc:v1:%'")
+             f"WHERE CAST({field.column} AS TEXT) LIKE 'enc:v1:%'")
     ).scalar_one()
     return int(total), int(filled), int(encrypted)
 
@@ -106,7 +107,7 @@ def _existing_key_ids(conn, fields) -> set[str]:
         try:
             rows = conn.execute(
                 text(f"SELECT {field.column} FROM {field.table} "
-                     f"WHERE {field.column} LIKE 'enc:v1:%' LIMIT 200")
+                     f"WHERE CAST({field.column} AS TEXT) LIKE 'enc:v1:%' LIMIT 200")
             ).fetchall()
         except Exception:  # noqa: BLE001 — عمود/جدول مش موجود في بيئة قديمة
             continue

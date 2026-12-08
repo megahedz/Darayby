@@ -21,10 +21,22 @@
 > الشخصي الموجود هو `phone` وهو مشفّر. لو أُضيفت أعمدة اتصال جديدة، تُضاف
 > للمرحلة A في `app/encrypted_fields.py` قبل كتابة أي بيانات فيها.
 
-### المرحلة B — المرتبات (لم تُنفّذ بعد)
+### المرحلة B — المرتبات (منفّذة)
 
-سطور المرتبات لكل موظف: `employee_salary_components.amount`، `payroll_lines.*`
-( gross / insurable / SI / tax / net …)، `payroll_line_items.amount`.
+| الجدول | العمود | المحتوى |
+|---|---|---|
+| `employee_salary_components` | `amount` | مبلغ بند الراتب الثابت |
+| `payroll_lines` | `gross` / `insurable_wage` | الأجر الشامل/التأميني |
+| `payroll_lines` | `employee_si` / `employer_si` | تأمينات الموظف/صاحب العمل |
+| `payroll_lines` | `uhi_employee` / `uhi_employer` | التأمين الصحي |
+| `payroll_lines` | `taxable` / `tax` / `ytd_tax_before` | الوعاء/الضريبة/ضريبة السنة |
+| `payroll_lines` | `martyrs_fund` / `other_deductions` / `additions` / `net_pay` | الخصومات والصافي |
+| `payroll_lines` | `breakdown` | تفصيل الحساب JSON (نفس الأرقام) |
+| `payroll_line_items` | `amount` | مبلغ بند السطر |
+
+المبالغ مشفّرة بـ`EncryptedDecimal`: ciphertext في القاعدة، و`Decimal` في
+بايثون — كل الحسابات والتقارير شغالة كما هي. **لا يوجد تجميع SQL على الأعمدة
+دي** (كل التجميعات في بايثون أصلًا)؛ أي `SUM()` مستقبلي لازم يتعمل في بايثون.
 
 **قرار معتمد: إجماليات `payroll_runs` لا تُشفّر.** السبب أن نفس الأرقام
 موجودة في القيود المحاسبية (`journal_entries` / `journal_entry_lines`) وهي
@@ -33,9 +45,13 @@
 مستقبليًا. الحماية الحقيقية هي منع تسريب القاعدة كاملة (نسخ مشفّرة) وليس
 تشفير رقم دون مصدره.
 
-### المرحلة C — البنوك (لم تُنفّذ بعد)
+### المرحلة C — البنوك (منفّذة)
 
-`employees.bank_account`، `suppliers.bank_details`، `bank_accounts.account_number`.
+| الجدول | العمود |
+|---|---|
+| `employees` | `bank_account` |
+| `suppliers` | `bank_details` |
+| `bank_accounts` | `account_number` / `iban` |
 
 ## 2) المفتاح
 
@@ -86,7 +102,8 @@ enc:v1:<key_id>:<base64url(nonce || ciphertext || tag)>
   الأطراف بيانات شبه عامة في الفواتير الضريبية).
 * استجابات الـAPI وتصديرات Excel/PDF تحتوي النص الصريح بالضرورة (السيرفر
   بيفك عشان يحسب) — التشفير يحمي القرص/النسخ، لا جهازًا مخترقًا يملك المفتاح.
-* أرقام المرتبات إجمالًا (انظر قرار المرحلة B).
+* إجماليات `payroll_runs` (انظر قرار المرحلة B أعلاه).
+* ملفات المرفقات المخزّنة خارج القاعدة — النسخ المشفّرة تغطي القاعدة فقط.
 
 ## 6) ترحيل البيانات الموجودة (يدوي)
 
@@ -100,10 +117,25 @@ python -m app.tools.encrypt_existing --apply --yes --phase ids
 python -m app.tools.encrypt_existing --verify-only --phase ids
 ```
 
+بعد كده المرحلتان B وC بنفس الترتيب (كل واحدة بنسخة احتياطية وتجربة استرجاع
+قبل ما تبدأ، وشوف `docs/RESTORE.md`):
+
+```bash
+python -m app.tools.encrypt_existing --dry-run --phase salaries
+python -m app.tools.encrypt_existing --apply --yes --phase salaries
+python -m app.tools.encrypt_existing --verify-only --phase salaries
+python -m app.tools.encrypt_existing --dry-run --phase bank
+python -m app.tools.encrypt_existing --apply --yes --phase bank
+python -m app.tools.encrypt_existing --verify-only --phase bank
+```
+
 * لا يعمل تلقائيًا مع الإقلاع أبدًا.
 * يرفض العمل بدون مفتاح صالح، ويرفض `--apply` لو وجد قيمًا مشفّرة بمفتاح آخر.
 * `--apply` يوسّع الأعمدة إلى `TEXT` (Postgres) ثم يشفّر على دفعات، وبعد كل
   دفعة يقرأ آخر صف ويفكّه ويقارنه بالقيمة الأصلية؛ أي اختلاف = توقف.
+* **من المرحلة B:** إقلاع Postgres نفسه بيوسّع أي عمود مشفّر لسه مش `TEXT`
+  (`_widen_encrypted_columns` في `app/schema_upgrade.py`) — idempotent وداخل
+  نفس قفل الـschema — عشان مبالغ `NUMERIC` تقبل ciphertext من أول نشر.
 * قبل أي `--apply` على الإنتاج: نسخة احتياطية كاملة + تجربة ترحيل واسترجاع
   على قاعدة تجريبية.
 * من GitHub Actions (لأن Render المجاني بلا shell): workflow
@@ -111,7 +143,16 @@ python -m app.tools.encrypt_existing --verify-only --phase ids
   ويعتمد على السريين `DATABASE_URL` و`APP_MASTER_KEY`، والـapply يحتاج كتابة
   `apply-encrypt` في خانة التأكيد.
 
-## 7) حدود النموذج الأمني
+## 7) النسخ الاحتياطي المشفّر
+
+نسخة يومية من قاعدة Neon: `pg_dump` في أنبوب واحد مع `age` (مفتاح عام فقط)
+إلى Bucket **خاص** (`docs/RESTORE.md`). الاحتفاظ 14 يومًا، و`AGE_SECRET_KEY`
+(المفتاح الخاص) مش بيتحفظ في CI ولا في الريبو — ضياعه معناه إن النسخ غير
+قابلة للاسترجاع. فيه تجربة استرجاع آلية (workflow) وسكربت محلي
+(`scripts/backup_restore_drill.sh`) بيتحققوا من الأعداد وتوازن القيد المزدوج
+في النسخة المسترجعة.
+
+## 8) حدود النموذج الأمني
 
 التشفير هنا يحمي **البيانات في حالة السكون**: نسخة قاعدة مسروقة، لقطة قرص،
 أو وصول قراءة لقاعدة البيانات بدون المفتاح. لا يحمي من:

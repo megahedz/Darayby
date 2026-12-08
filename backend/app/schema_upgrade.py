@@ -12,7 +12,10 @@ This module bridges that gap: at startup, right after create_all, it inspects
 `ALTER TABLE … ADD COLUMN` statements for columns that do not exist yet.
 
 Safety rules:
-  * only ADD COLUMN — never DROP, never CHANGE a type, never touches data;
+  * only ADD COLUMN — never DROP, never touches data;
+  * the one deliberate exception is widening a registered encrypted column to
+    TEXT (`_widen_encrypted_columns`): ciphertext cannot live in NUMERIC and
+    may exceed a VARCHAR limit, and this must happen before the first write;
   * every new column carries a constant DEFAULT and NOT NULL (Postgres 11+
     stores such defaults in the catalog only, so it is O(1) on a big table);
   * it is idempotent — a second run finds every column present and does
@@ -431,6 +434,7 @@ def _ensure_schema_columns_once(bind: Engine) -> list[str]:
                     if _alter(conn, ddl):
                         added.append(f"{table}.{name}")
             added += _add_model_columns_missing_from_db(conn, bind)
+            added += _widen_encrypted_columns(conn, bind)
         finally:
             if bind.dialect.name == "postgresql":
                 try:
@@ -501,6 +505,51 @@ def _alter(conn, ddl: str) -> bool:
         )
         diagnose_ddl_blockers(ddl)
         raise
+
+
+def _widen_encrypted_columns(conn, bind: Engine) -> list[str]:
+    """يوسّع أعمدة التشفير لـTEXT قبل أول كتابة ciphertext فيها.
+
+    `EncryptedString`/`EncryptedDecimal` بيكتبوا نصًا أطول من `VARCHAR(30)`
+    والأرقام `NUMERIC` مش بتقبل نص أصلًا. المرحلة A كانت بتتوسّع من أداة
+    الترحيل، لكن ده كان بيتطلب ترتيب نشر دقيق؛ من المرحلة B (مبالغ المرتبات)
+    بقى التوسيع جزء من إقلاع Postgres نفسه: idempotent، داخل نفس قفل الـschema،
+    وبيتحقق من نوع العمود في `information_schema` قبل أي ALTER.
+
+    الفشل هنا مش بيوقف الإقلاع (السيرفر لازم يفضل شغّال) لكنه بيتطبع بوضوح —
+    وأول ما القفل يتحرّر التشغيل اللي بعده بيكمّله.
+    """
+    from app.encrypted_fields import all_fields
+
+    if bind.dialect.name != "postgresql":
+        return []  # SQLite تايبليس ديناميكيًا — بيقبل النص في نفس العمود
+    widened: list[str] = []
+    for field in all_fields():
+        try:
+            row = conn.execute(text(
+                "SELECT data_type FROM information_schema.columns "
+                "WHERE table_schema = current_schema() "
+                "AND table_name = :t AND column_name = :c"
+            ), {"t": field.table, "c": field.column}).fetchone()
+            if row is None or row[0] == "text":
+                continue
+            conn.execute(text(
+                f"ALTER TABLE {field.table} ALTER COLUMN {field.column} "
+                f"TYPE TEXT USING {field.column}::text"
+            ))
+            widened.append(f"{field.table}.{field.column}")
+            print(
+                f"[startup] widened encrypted column to TEXT: "
+                f"{field.table}.{field.column} (was {row[0]})",
+                flush=True,
+            )
+        except Exception as e:  # noqa: BLE001 — ما نوقّفش السيرفر عشان عمود
+            print(
+                f"[startup] could not widen {field.table}.{field.column}: "
+                f"{pg_error_detail(e)} {e!r}",
+                flush=True,
+            )
+    return widened
 
 
 def _add_model_columns_missing_from_db(conn, bind: Engine) -> list[str]:

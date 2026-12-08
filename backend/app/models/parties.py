@@ -49,6 +49,7 @@ class Supplier(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     # نوع المورد: registered = مسجل بفاتورة ضريبية، no_invoice = بيع بدون
     # فاتورة (مصروف غير مؤيد بمستند، لا يدخل أي إقرار ضريبي).
     supplier_kind = Column(String(20), nullable=False, default="registered")
-    bank_details = Column(String(255), nullable=True)
+    # Phase C: بيانات البنك مشفّرة على مستوى العمود.
+    bank_details = Column(EncryptedString("suppliers", "bank_details"), nullable=True)
     activity = Column(String(150), nullable=True)   # نشاط المورد
     notes = Column(Text, nullable=True)

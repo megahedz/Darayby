@@ -12,7 +12,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
-from .encrypted_types import EncryptedString
+from .encrypted_types import EncryptedString, EncryptedDecimal
 
 
 class Employee(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
@@ -44,7 +44,8 @@ class Employee(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     uhi_status = Column(String(2), nullable=True)            # 01 خاضعة / 02 غير خاضعة
     non_working_wives = Column(Integer, nullable=False, default=0)   # 0..4
     dependents = Column(Integer, nullable=False, default=0)
-    bank_account = Column(String(60), nullable=True)
+    # Phase C: رقم الحساب البنكي للموظف مشفّر.
+    bank_account = Column(EncryptedString("employees", "bank_account"), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     notes = Column(Text, nullable=True)
 
@@ -63,7 +64,8 @@ class EmployeeSalaryComponent(Base, TimestampMixin):
     name_ar = Column(String(150), nullable=False)
     kind = Column(String(10), nullable=False, default="earning")  # earning / deduction
     column_code = Column(String(3), nullable=True)   # payroll-return column, e.g. AB
-    amount = Column(Numeric(18, 2), nullable=False, default=0)
+    amount = Column(EncryptedDecimal("employee_salary_components", "amount"),
+                    nullable=False, default=0)
     taxable = Column(Boolean, default=True, nullable=False)
     insurable = Column(Boolean, default=True, nullable=False)
     position = Column(Integer, nullable=False, default=0)
@@ -146,21 +148,39 @@ class PayrollLine(Base, TimestampMixin):
     id = Column(Integer, primary_key=True)
     run_id = Column(Integer, ForeignKey("payroll_runs.id"), nullable=False, index=True)
     employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False, index=True)
+    # Phase B: مبالغ سطر المرتب مشفّرة (إجماليات payroll_runs نفسها غير مشفّرة
+    # بوعي — نفس الأرقام موجودة في القيود المحاسبية غير المشفّرة).
     days_worked = Column(Integer, nullable=False, default=30)
-    gross = Column(Numeric(18, 2), nullable=False, default=0)
-    insurable_wage = Column(Numeric(18, 2), nullable=False, default=0)
-    employee_si = Column(Numeric(18, 2), nullable=False, default=0)
-    employer_si = Column(Numeric(18, 2), nullable=False, default=0)
-    uhi_employee = Column(Numeric(18, 2), nullable=False, default=0)
-    uhi_employer = Column(Numeric(18, 2), nullable=False, default=0)
-    taxable = Column(Numeric(18, 2), nullable=False, default=0)
-    tax = Column(Numeric(18, 2), nullable=False, default=0)
-    martyrs_fund = Column(Numeric(18, 2), nullable=False, default=0)
-    other_deductions = Column(Numeric(18, 2), nullable=False, default=0)
-    additions = Column(Numeric(18, 2), nullable=False, default=0)
-    net_pay = Column(Numeric(18, 2), nullable=False, default=0)
-    ytd_tax_before = Column(Numeric(18, 2), nullable=False, default=0)
-    breakdown = Column(Text, nullable=True)   # JSON: every step, for the payslip
+    gross = Column(EncryptedDecimal("payroll_lines", "gross"),
+                   nullable=False, default=0)
+    insurable_wage = Column(EncryptedDecimal("payroll_lines", "insurable_wage"),
+                            nullable=False, default=0)
+    employee_si = Column(EncryptedDecimal("payroll_lines", "employee_si"),
+                         nullable=False, default=0)
+    employer_si = Column(EncryptedDecimal("payroll_lines", "employer_si"),
+                         nullable=False, default=0)
+    uhi_employee = Column(EncryptedDecimal("payroll_lines", "uhi_employee"),
+                          nullable=False, default=0)
+    uhi_employer = Column(EncryptedDecimal("payroll_lines", "uhi_employer"),
+                          nullable=False, default=0)
+    taxable = Column(EncryptedDecimal("payroll_lines", "taxable"),
+                     nullable=False, default=0)
+    tax = Column(EncryptedDecimal("payroll_lines", "tax"),
+                 nullable=False, default=0)
+    martyrs_fund = Column(EncryptedDecimal("payroll_lines", "martyrs_fund"),
+                          nullable=False, default=0)
+    other_deductions = Column(
+        EncryptedDecimal("payroll_lines", "other_deductions"),
+        nullable=False, default=0)
+    additions = Column(EncryptedDecimal("payroll_lines", "additions"),
+                       nullable=False, default=0)
+    net_pay = Column(EncryptedDecimal("payroll_lines", "net_pay"),
+                     nullable=False, default=0)
+    ytd_tax_before = Column(
+        EncryptedDecimal("payroll_lines", "ytd_tax_before"),
+        nullable=False, default=0)
+    # JSON بكل خطوة (نفس الأرقام الحساسة) — Phase B كمان.
+    breakdown = Column(EncryptedString("payroll_lines", "breakdown"), nullable=True)
 
     run = relationship("PayrollRun", back_populates="lines")
     items = relationship(
@@ -177,7 +197,8 @@ class PayrollLineItem(Base, TimestampMixin):
     name_ar = Column(String(150), nullable=False)
     kind = Column(String(10), nullable=False, default="earning")
     column_code = Column(String(3), nullable=True)   # AB..CT
-    amount = Column(Numeric(18, 2), nullable=False, default=0)
+    amount = Column(EncryptedDecimal("payroll_line_items", "amount"),
+                    nullable=False, default=0)
     taxable = Column(Boolean, default=True, nullable=False)
     insurable = Column(Boolean, default=True, nullable=False)
     non_taxable = Column(Boolean, default=False, nullable=False)  # محملة على صاحب العمل

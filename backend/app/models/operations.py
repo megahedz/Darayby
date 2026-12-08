@@ -13,6 +13,7 @@ All are company-scoped with real foreign keys (multi-company isolation).
 """
 from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, Date, Boolean, Text, UniqueConstraint
 from .base import Base, SyncableMixin, TimestampMixin, CompanyScopedMixin
+from .encrypted_types import EncryptedString
 
 
 class FinancialYear(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
@@ -52,8 +53,9 @@ class BankAccount(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(150), nullable=False)          # البنك الأهلي، بنك مصر...
-    account_number = Column(String(50), nullable=True)
-    iban = Column(String(50), nullable=True)
+    # Phase C: رقم الحساب والـIBAN مشفّرين — أقوى بيان بنكي في الشركة.
+    account_number = Column(EncryptedString("bank_accounts", "account_number"), nullable=True)
+    iban = Column(EncryptedString("bank_accounts", "iban"), nullable=True)
     branch = Column(String(120), nullable=True)
     notes = Column(Text, nullable=True)
 

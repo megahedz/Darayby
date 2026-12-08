@@ -1,4 +1,9 @@
-"""سجل الأعمدة المشفّرة — المصدر الوحيد لأداة الترحيل وفحص الإقلاع."""
+"""سجل الأعمدة المشفّرة — المصدر الوحيد لأداة الترحيل وفحص الإقلاع.
+
+المرحلة A = الهويات، B = مبالغ سطور المرتبات، C = بيانات البنوك.
+أي عمود جديد حساس بيتضاف هنا قبل كتابة أي بيانات فيه، وإلا مش هيتشفّر
+ومش هيتوسّع لـTEXT ومش هيتفحص عند الإقلاع.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,7 +16,7 @@ class EncryptedField:
     note: str = ""
 
 
-# المراحل بالترتيب المعتمد. المرحلة A منفّذة؛ B وC لسه (انظر SECURITY.md).
+# المراحل بالترتيب المعتمد — الباقي بيتنفّذ بالترتيب عشان المفتاح يفضل واحد.
 PHASES: dict[str, tuple[EncryptedField, ...]] = {
     "ids": (
         # الهويات والجوازات وأرقام التأمينات/التصاريح.
@@ -29,15 +34,42 @@ PHASES: dict[str, tuple[EncryptedField, ...]] = {
         # نسخة الرقم القومي المخزّنة في نموذج 41 — لو ما اتشفّرتش، المرحلة كلها بلا معنى.
         EncryptedField("wht_deductions", "payee_national_id", "هوية المدفوع له"),
     ),
+    # المرحلة B: مبالغ المرتبات على مستوى السطر. إجماليات `payroll_runs`
+    # نفسها **غير** مشفّرة بوعي: نفس الأرقام موجودة في القيود المحاسبية
+    # (`journal_entries` / `journal_entry_lines`) وهي غير مشفّرة، وتشفير
+    # الإجماليات فقط بيوهم بحماية مش موجودة ويكسر أي تجميع مستقبلي.
+    "salaries": (
+        EncryptedField("employee_salary_components", "amount", "مبلغ بند الراتب الثابت"),
+        EncryptedField("payroll_lines", "gross", "الأجر الشامل"),
+        EncryptedField("payroll_lines", "insurable_wage", "الأجر التأميني"),
+        EncryptedField("payroll_lines", "employee_si", "تأمينات الموظف"),
+        EncryptedField("payroll_lines", "employer_si", "تأمينات صاحب العمل"),
+        EncryptedField("payroll_lines", "uhi_employee", "تأمين صحي — الموظف"),
+        EncryptedField("payroll_lines", "uhi_employer", "تأمين صحي — صاحب العمل"),
+        EncryptedField("payroll_lines", "taxable", "الوعاء الخاضع للضريبة"),
+        EncryptedField("payroll_lines", "tax", "الضريبة المخصومة"),
+        EncryptedField("payroll_lines", "martyrs_fund", "صندوق الشهداء"),
+        EncryptedField("payroll_lines", "other_deductions", "خصومات أخرى"),
+        EncryptedField("payroll_lines", "additions", "إضافات"),
+        EncryptedField("payroll_lines", "net_pay", "الصافي"),
+        EncryptedField("payroll_lines", "ytd_tax_before", "ضريبة السنة حتى الشهر"),
+        # تفصيل الحساب خطوة بخطوة (JSON) فيه نفس الأرقام — تشفيره جزء من B.
+        EncryptedField("payroll_lines", "breakdown", "تفصيل حساب السطر"),
+        EncryptedField("payroll_line_items", "amount", "مبلغ بند السطر"),
+    ),
+    # المرحلة C: بيانات البنوك (أرقام حسابات وIBAN).
+    "bank": (
+        EncryptedField("employees", "bank_account", "حساب الموظف البنكي"),
+        EncryptedField("suppliers", "bank_details", "بيانات بنك المورد"),
+        EncryptedField("bank_accounts", "account_number", "رقم حساب الشركة"),
+        EncryptedField("bank_accounts", "iban", "IBAN"),
+    ),
 }
 
-PHASE_ORDER = ("ids",)
+PHASE_ORDER = ("ids", "salaries", "bank")
 
 # مراحل مخططة ولم تُنفّذ بعد — الأمر يرفضها برسالة صريحة بدل ما يعدّيها بهدوء.
-PLANNED_PHASES = {
-    "salaries": "سطور المرتبات لكل موظف (Phase B) — بعد النسخ الاحتياطي المشفّر.",
-    "bank": "بيانات البنوك (Phase C).",
-}
+PLANNED_PHASES: dict[str, str] = {}
 
 
 def phase_fields(phase: str) -> tuple[EncryptedField, ...]:

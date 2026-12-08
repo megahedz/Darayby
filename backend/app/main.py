@@ -454,12 +454,23 @@ def _probe_encrypted_fields() -> None:
     try:
         with engine.connect() as conn:
             for field in all_fields():
-                row = conn.execute(
-                    text(
-                        f"SELECT {field.column} FROM {field.table} "
-                        f"WHERE {field.column} LIKE 'enc:v1:%' LIMIT 1"
+                # كل عمود لوحده: عمود لسه NUMERIC (قبل توسيع الإقلاع) بيرمي
+                # خطأ مقارنة نصية، وده ما يمنعش فحص باقي الأعمدة.
+                try:
+                    row = conn.execute(
+                        text(
+                            f"SELECT {field.column} FROM {field.table} "
+                            f"WHERE {field.column} LIKE 'enc:v1:%' LIMIT 1"
+                        )
+                    ).first()
+                except Exception as exc:  # noqa: BLE001
+                    conn.rollback()
+                    print(
+                        f"[startup] encryption probe skipped "
+                        f"{field.table}.{field.column}: {exc!r}",
+                        flush=True,
                     )
-                ).first()
+                    continue
                 if row is None:
                     continue
                 field_crypto.decrypt_value(

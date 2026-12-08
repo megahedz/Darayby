@@ -170,10 +170,128 @@ def test_apply_requires_explicit_confirmation(db):
         assert not value.startswith("enc:v1:")
 
 
-def test_planned_phase_is_rejected_clearly(db):
-    result = _run(db, "--dry-run", "--phase", "salaries")
-    assert result.returncode == 2
-    assert "لم تُنفّذ" in result.stdout
+# ---------------------------------------------------- المرحلة B و C
+SALARY_SEED = [
+    ("employee_salary_components", "amount", "5000.00"),
+    ("payroll_lines", "gross", "6000.00"),
+    ("payroll_lines", "tax", "120.50"),
+    ("payroll_lines", "net_pay", "5000.00"),
+    ("payroll_lines", "breakdown", '{"tax": "120.50"}'),
+    ("payroll_line_items", "amount", "1000.00"),
+]
+BANK_SEED = [
+    ("employees", "bank_account", "EG380019000500000000263180002"),
+    ("suppliers", "bank_details", "بنك مصر — 100200300"),
+    ("bank_accounts", "account_number", "100200300"),
+    ("bank_accounts", "iban", "EG380019000500000000263"),
+]
+
+
+def _insert_row(con, table: str, overrides: dict) -> None:
+    info = con.execute(f"PRAGMA table_info({table})").fetchall()
+    values = {}
+    for cid, name, ctype, notnull, default, pk in info:
+        if pk:
+            continue
+        if name in overrides:
+            values[name] = overrides[name]
+        elif notnull and default is None:
+            values[name] = _dummy(ctype)
+    con.execute(
+        f"INSERT INTO {table} ({', '.join(values)}) "
+        f"VALUES ({', '.join('?' for _ in values)})",
+        list(values.values()),
+    )
+
+
+def _seed_phases_bc(db_path: Path) -> None:
+    con = sqlite3.connect(db_path)
+    try:
+        _insert_row(con, "payroll_lines", {"run_id": 1, "employee_id": 1})
+        _insert_row(con, "payroll_line_items", {"line_id": 1})
+        _insert_row(con, "employee_salary_components", {"employee_id": 1})
+        _insert_row(con, "bank_accounts", {"name": "بنك مصر"})
+        for table, column, value in SALARY_SEED + BANK_SEED:
+            con.execute(f"UPDATE {table} SET {column} = ?", (value,))
+        con.commit()
+    finally:
+        con.close()
+
+
+def _bc_values(db_path: Path) -> dict[tuple[str, str], str]:
+    con = sqlite3.connect(db_path)
+    try:
+        return {
+            (table, column): con.execute(
+                f"SELECT {column} FROM {table} ORDER BY id DESC LIMIT 1").fetchone()[0]
+            for table, column, _value in SALARY_SEED + BANK_SEED
+        }
+    finally:
+        con.close()
+
+
+def test_phase_b_and_c_dry_run_lists_fields_without_writing(db):
+    _seed_phases_bc(db)
+    for phase, marker in (("salaries", "payroll_lines.gross"),
+                          ("bank", "bank_accounts.iban")):
+        result = _run(db, "--dry-run", "--phase", phase)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert marker in result.stdout
+    for value in _bc_values(db).values():
+        assert not str(value).startswith("enc:v1:")
+
+
+def test_phase_b_apply_encrypts_payroll_amounts_and_verifies(db, monkeypatch):
+    _seed_phases_bc(db)
+    result = _run(db, "--apply", "--yes", "--allow-sqlite", "--phase", "salaries")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    monkeypatch.setenv("APP_MASTER_KEY", KEY)
+    from app import crypto
+
+    crypto._derive.cache_clear()
+    expected = {(t, c): v for t, c, v in SALARY_SEED}
+    values = _bc_values(db)
+    for key, value in expected.items():
+        stored = values[key]
+        assert str(stored).startswith("enc:v1:"), f"{key[0]}.{key[1]} لسه صريحًا"
+        assert stored != value
+        assert crypto.decrypt_value(stored, table=key[0], column=key[1]) == value
+    # بيانات البنك (Phase C) ما اتلمستش في ترحيل المرتبات.
+    assert not str(values[("bank_accounts", "iban")]).startswith("enc:v1:")
+
+    verify = _run(db, "--verify-only", "--phase", "salaries")
+    assert verify.returncode == 0, verify.stdout + verify.stderr
+    assert "فشل 0" in verify.stdout
+
+
+def test_phase_c_apply_encrypts_bank_data(db, monkeypatch):
+    _seed_phases_bc(db)
+    result = _run(db, "--apply", "--yes", "--allow-sqlite", "--phase", "bank")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    monkeypatch.setenv("APP_MASTER_KEY", KEY)
+    from app import crypto
+
+    crypto._derive.cache_clear()
+    values = _bc_values(db)
+    for table, column, value in BANK_SEED:
+        stored = values[(table, column)]
+        assert str(stored).startswith("enc:v1:"), f"{table}.{column} لسه صريحًا"
+        assert crypto.decrypt_value(stored, table=table, column=column) == value
+    assert not str(values[("payroll_lines", "gross")]).startswith("enc:v1:")
+
+
+def test_apply_all_covers_ids_salaries_and_bank(db):
+    _seed_phases_bc(db)
+    assert _run(db, "--apply", "--yes", "--allow-sqlite").returncode == 0
+    for key, value in _values(db).items():
+        assert str(value).startswith("enc:v1:"), f"{key[0]}.{key[1]} لسه صريحًا"
+    for key, value in _bc_values(db).items():
+        assert str(value).startswith("enc:v1:"), f"{key[0]}.{key[1]} لسه صريحًا"
+    verify = _run(db, "--verify-only")
+    assert verify.returncode == 0, verify.stdout + verify.stderr
+    assert "فشل 0" in verify.stdout
 
 
 def test_verify_only_reports_plaintext_rows(db):
