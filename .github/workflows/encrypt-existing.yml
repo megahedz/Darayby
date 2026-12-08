@@ -6,6 +6,10 @@
 #
 # لازم يكون مضبوطًا في Settings → Secrets and variables → Actions:
 #   DATABASE_URL     — رابط قاعدة البيانات (يفضل مستخدم/دور مخصص للترحيل)
+#
+# المراحل منفصلة عشان كل واحدة تتاخد بنسخة احتياطية وتجربة استرجاع لوحدها:
+#   ids → salaries → bank. ترحيل salaries/bank بيوسّع أعمدة المبالغ لـTEXT
+#   (والإقلاع بيعمل نفس التوسيع تلقائيًا على Postgres).
 #   APP_MASTER_KEY   — نفس المفتاح اللي على Render (ممنوع يتغيّر أثناء الترحيل)
 #
 # الـdry-run هو الافتراضي. الـapply محتاج كتابة apply-encrypt في خانة التأكيد
@@ -16,9 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: "المرحلة: ids (الحالية) أو all"
+        description: "المرحلة: ids (هويات) / salaries (مبالغ مرتبات) / bank (بنوك) / all"
         type: choice
-        options: [ids, all]
+        options: [ids, salaries, bank, all]
         default: ids
       mode:
         description: "وضع التشغيل"

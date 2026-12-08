@@ -1,0 +1,220 @@
+# نسخة احتياطية مشفّرة يومية لقاعدة Neon + تجربة استرجاع.
+#
+# لماذا مش GitHub Artifacts؟ الريبو عام (public) وملفات الـartifacts بتنزّلها
+# أي أيقونة GitHub مسجّلة. النسخة لازم تروح لتخزين خاص (S3/R2 bucket خاص).
+#
+# السريين المطلوبة (Settings → Secrets and variables → Actions):
+#   DATABASE_URL               — رابط Neon (مستخدم قراءة/نسخ احتياطي مخصص)
+#   AGE_PUBLIC_KEY             — age1... (المفتاح العام فقط؛ الخاص ممنوع هنا)
+#   BACKUP_S3_ENDPOINT         — مثال: https://<account>.r2.cloudflarestorage.com
+#   BACKUP_S3_BUCKET           — bucket خاص (مش عام)
+#   BACKUP_S3_ACCESS_KEY_ID    — مفتاح وصول محدود الصلاحية على الـbucket
+#   BACKUP_S3_SECRET_ACCESS_KEY
+#   BACKUP_S3_REGION           — اختياري (افتراضي: auto)
+#   AGE_SECRET_KEY             — اختياري: مفتاح age الخاص لتجربة الاسترجاع الآلية
+#
+# ملاحظة مفتاحية: مفتاح age الخاص **مش** بيروح أي CI. لو ضاع، النسخ غير قابلة
+# للاسترجاع. احفظه في مدير كلمات مرور المالك (+ نسخة ورقية مقفولة).
+name: Encrypted daily database backup
+
+on:
+  schedule:
+    # 03:00 UTC يوميًا (قبل بداية يوم العمل في القاهرة).
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      restore_drill:
+        description: "بعد النسخ: جرّب استرجاع آخر نسخة (محتاج AGE_SECRET_KEY)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+env:
+  BACKUP_PREFIX: db
+  RETENTION_DAYS: "14"
+  AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
+
+jobs:
+  backup:
+    name: pg_dump → age → private bucket
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          for name in DATABASE_URL AGE_PUBLIC_KEY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT; do
+            if [ -z "${!name:-}" ]; then echo "::error::$name secret is missing"; exit 2; fi
+          done
+          case "$AGE_PUBLIC_KEY" in
+            age1*) ;;
+            *) echo "::error::AGE_PUBLIC_KEY must start with age1 (public key only)"; exit 2 ;;
+          esac
+
+      - name: Install PostgreSQL client and age
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client age
+          pg_dump --version
+          age --version
+
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          file="darayby-$stamp.dump.age"
+          # --format=custom بيسمح بـpg_restore انتقائي؛ --compress=9 يقلّل الحجم.
+          # التشفير في نفس الأنبوب: مفيش أي لحظة يكون الملف فيها غير مشفّر على القرص.
+          pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --compress=9 \
+            | age --encrypt --recipient "$AGE_PUBLIC_KEY" --output "$file"
+          test -s "$file" || { echo "::error::encrypted dump is empty"; exit 1; }
+          sha256sum "$file" > "$file.sha256"
+          echo "BACKUP_FILE=$file" >> "$GITHUB_ENV"
+          echo "backup size (bytes): $(stat -c %s "$file")"
+          # ممنوع طبع أي محتوى من النسخة — الأعداد والحجم فقط.
+
+      - name: Upload to private bucket
+        env:
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          day="$(date -u +%Y/%m/%d)"
+          key="$BACKUP_PREFIX/$day/$BACKUP_FILE"
+          for f in "$BACKUP_FILE" "$BACKUP_FILE.sha256"; do
+            aws s3 cp "$f" "s3://$BACKUP_S3_BUCKET/$BACKUP_PREFIX/$day/$(basename "$f")" \
+              --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          done
+          echo "uploaded s3://$BACKUP_S3_BUCKET/$key"
+
+      - name: Prune backups older than 14 days
+        env:
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          cutoff="$(date -u -d "$RETENTION_DAYS days ago" +%Y-%m-%dT%H:%M:%S)"
+          aws s3api list-objects-v2 --bucket "$BACKUP_S3_BUCKET" --prefix "$BACKUP_PREFIX/" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --output json \
+            --query 'Contents[].[Key,LastModified]' > objects.json
+          jq -r '.[] | select(.[1] != null) | @tsv' objects.json \
+            | awk -v cutoff="$cutoff" -F'\t' '$2 < cutoff {print $1}' > stale.txt
+          count="$(wc -l < stale.txt)"
+          echo "objects older than $RETENTION_DAYS days: $count"
+          if [ "$count" -gt 0 ]; then
+            while IFS= read -r key; do
+              [ -n "$key" ] || continue
+              aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$key" \
+                --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors >/dev/null
+            done < stale.txt
+          fi
+          rm -f objects.json stale.txt
+
+  restore-drill:
+    name: Restore drill (last backup)
+    needs: backup
+    if: ${{ inputs.restore_drill == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: drill
+          POSTGRES_DB: drill
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 20
+    steps:
+      - name: Check the private key is available
+        env:
+          AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AGE_SECRET_KEY:-}" ]; then
+            echo "::error::AGE_SECRET_KEY is missing — the drill cannot decrypt. Add it under Settings → Secrets."
+            exit 2
+          fi
+
+      - name: Install clients and age
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client age jq
+          pg_restore --version
+
+      - name: Download the newest backup
+        env:
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          aws s3api list-objects-v2 --bucket "$BACKUP_S3_BUCKET" --prefix "$BACKUP_PREFIX/" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --output json \
+            --query 'Contents[].[Key,LastModified]' > objects.json
+          key="$(jq -r '.[] | select(.[0] != null and (.[0] | endswith(".dump.age"))) | .[0]' objects.json \
+            | tail -n 1)"
+          rm -f objects.json
+          test -n "$key" || { echo "::error::no backup found"; exit 1; }
+          echo "drilling: $key"
+          aws s3 cp "s3://$BACKUP_S3_BUCKET/$key" latest.dump.age \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          aws s3 cp "s3://$BACKUP_S3_BUCKET/$key.sha256" latest.sha256 \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors || true
+          if [ -s latest.sha256 ]; then
+            echo "$(cut -d' ' -f1 latest.sha256)  latest.dump.age" | sha256sum -c -
+          fi
+
+      - name: Decrypt and restore into the throwaway database
+        env:
+          AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
+          PGPASSWORD: drill
+        run: |
+          set -euo pipefail
+          printf '%s' "$AGE_SECRET_KEY" > key.txt
+          chmod 600 key.txt
+          age --decrypt --identity key.txt --output latest.dump latest.dump.age
+          rm -f key.txt
+          pg_restore --no-owner --no-privileges --exit-on-error \
+            --dbname "postgresql://postgres:drill@127.0.0.1:5432/drill" latest.dump
+          rm -f latest.dump latest.dump.age latest.sha256
+
+      - name: Verify the restored data
+        env:
+          PGPASSWORD: drill
+        run: |
+          set -euo pipefail
+          psql "postgresql://postgres:drill@127.0.0.1:5432/drill" -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT 'companies' AS table_name, count(*) AS rows FROM companies
+          UNION ALL SELECT 'users', count(*) FROM users
+          UNION ALL SELECT 'accounts', count(*) FROM accounts
+          UNION ALL SELECT 'journal_entries', count(*) FROM journal_entries
+          UNION ALL SELECT 'customers', count(*) FROM customers;
+          -- القيد المزدوج لازم يتوازن حتى في النسخة المسترجعة.
+          SELECT COALESCE(sum(debit), 0) - COALESCE(sum(credit), 0) AS imbalance
+          FROM journal_entry_lines;
+          SQL
+          imbalance="$(psql "postgresql://postgres:drill@127.0.0.1:5432/drill" -tAc \
+            "SELECT COALESCE(sum(debit),0)-COALESCE(sum(credit),0) FROM journal_entry_lines")"
+          if ! awk -v v="$imbalance" 'BEGIN { exit (v == 0 ? 0 : 1) }'; then
+            echo "::error::restored ledger does not balance: $imbalance"; exit 1
+          fi
+          echo "restore drill passed"
