@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -68,7 +69,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: PageContainer.paddingOf(context, top: 14, bottom: 28),
           children: [
             _monthSwitcher(),
             const SizedBox(height: 14),
@@ -342,7 +343,7 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                   child: _MessageCard(text: _error!, danger: true),
                 )
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                  padding: PageContainer.paddingOf(context, top: 14, bottom: 28),
                   children: [
                     if (preview == null) const SizedBox(),
                     _totals(preview ?? const {}),

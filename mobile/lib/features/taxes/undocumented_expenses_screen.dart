@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -92,7 +93,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: PageContainer.paddingOf(context, top: 14, bottom: 28),
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

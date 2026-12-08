@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
-import '../notifications/notifications_sheet.dart';
 import '../reports/export_service.dart';
 import 'dashboard_model.dart';
 
@@ -49,12 +49,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _reload() => _load();
-
-  static double _sideInset(BuildContext context) {
-    const maxContentWidth = 1120.0;
-    final width = MediaQuery.sizeOf(context).width;
-    return width > maxContentWidth ? (width - maxContentWidth) / 2 : 0.0;
-  }
 
   Future<void> _pickPeriod() async {
     final picked = await showModalBottomSheet<String>(
@@ -98,16 +92,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final userName = AppSession.instance.userName ?? '';
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppHeader(
-        title: 'ضرايبي',
-        actions: [
-          IconButton(
-            tooltip: 'التنبيهات',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => showNotificationsSheet(context),
-          ),
-        ],
-      ),
+      appBar: const AppHeader(title: 'ضرايبي', showBell: true),
       body: FutureBuilder<DashboardData>(
         future: _future,
         builder: (context, snapshot) {
@@ -132,8 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onRefresh: () async => _reload(),
             color: AppColors.accent,
             child: ListView(
-              padding: EdgeInsets.symmetric(
-                  horizontal: 16 + _sideInset(context), vertical: 16),
+              padding: PageContainer.allOf(context),
               children: [
                 Text(
                   userName.isEmpty ? 'أهلاً بك' : 'أهلاً يا ${userName.split(' ').first}',
@@ -156,35 +140,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 14),
                 _KpiGrid(data: data),
                 const SizedBox(height: 14),
-                _TaxReminder(vatDue: data.vatDue),
-                const SizedBox(height: 14),
-                SectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeader('آخر العمليات'),
-                      if (data.recentOperations.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: Center(
-                            child: Text('لا توجد عمليات بعد — ابدأ من زر +',
-                                style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
-                          ),
-                        )
-                      else
-                        for (var i = 0; i < data.recentOperations.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 18, color: AppColors.lineSoft),
-                          _OperationRow(operation: data.recentOperations[i]),
-                        ],
-                    ],
-                  ),
-                ),
+                _LowerGrid(data: data),
                 const SizedBox(height: 8),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// أسفل الرئيسية: على الديسكتوب عمودان — آخر العمليات (البداية) وتذكير
+/// ض.ق.م (النهاية) — وعلى الموبايل بنفس ترتيب الشاشة القديم.
+class _LowerGrid extends StatelessWidget {
+  const _LowerGrid({required this.data});
+  final DashboardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppBreakpoints.isDesktop(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _TaxReminder(vatDue: data.vatDue),
+          const SizedBox(height: 14),
+          _RecentOperations(data: data),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 3, child: _RecentOperations(data: data)),
+        const SizedBox(width: 16),
+        Expanded(flex: 2, child: _TaxReminder(vatDue: data.vatDue)),
+      ],
+    );
+  }
+}
+
+class _RecentOperations extends StatelessWidget {
+  const _RecentOperations({required this.data});
+  final DashboardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader('آخر العمليات'),
+          if (data.recentOperations.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text('لا توجد عمليات بعد — ابدأ من زر +',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ),
+            )
+          else
+            for (var i = 0; i < data.recentOperations.length; i++) ...[
+              if (i > 0) const Divider(height: 18, color: AppColors.lineSoft),
+              _OperationRow(operation: data.recentOperations[i]),
+            ],
+        ],
       ),
     );
   }

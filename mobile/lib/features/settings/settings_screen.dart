@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../auth/verify_email_sheet.dart';
@@ -194,7 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: AppColors.primary,
                   onRefresh: () async => _load(),
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: PageContainer.allOf(context, width: PageWidth.form),
                     children: [
                       // ===== بيانات المشروع =====
                       SectionCard(
@@ -216,16 +217,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            TextField(
-                              controller: _name,
-                              decoration: const InputDecoration(
-                                  labelText: 'اسم المشروع', prefixIcon: Icon(Icons.badge_outlined, size: 20)),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _businessType,
-                              decoration: const InputDecoration(
-                                  labelText: 'نشاط المشروع', prefixIcon: Icon(Icons.category_outlined, size: 20)),
+                            // عمودان على الديسكتوب (حقول قصيرة) وعمود واحد
+                            // على الموبايل — الحقول جوه عرض 720 بس.
+                            FormGrid(
+                              children: [
+                                TextField(
+                                  controller: _name,
+                                  decoration: const InputDecoration(
+                                      labelText: 'اسم المشروع', prefixIcon: Icon(Icons.badge_outlined, size: 20)),
+                                ),
+                                TextField(
+                                  controller: _businessType,
+                                  decoration: const InputDecoration(
+                                      labelText: 'نشاط المشروع', prefixIcon: Icon(Icons.category_outlined, size: 20)),
+                                ),
+                              ],
                             ),
                           ],
                         ),

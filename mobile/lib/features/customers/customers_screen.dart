@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:characters/characters.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -35,7 +36,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
       _future = _api
           .getCustomers(AppConfig.companyId)
           .then((list) => list.map((e) => CustomerSummary.fromJson(e as Map<String, dynamic>)).toList());
-      _balances = _api.getCustomerBalances(AppConfig.companyId);
+      // أرصدة اختيارية: فشلها ما يمنعش عرض قائمة العملاء.
+      _balances = _api
+          .getCustomerBalances(AppConfig.companyId)
+          .catchError((_) => <int, double>{});
     });
   }
 
@@ -83,7 +87,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: PageContainer.paddingOf(context, top: 10, bottom: 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -123,11 +127,63 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         ),
                       );
                     }
+                    void open(CustomerSummary c) => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => CustomerStatementScreen(
+                                customerId: c.id, customerName: c.name)));
+                    // ديسكتوب: جدول حقيقي (اسم / بيانات الاتصال / الرصيد).
+                    if (AppBreakpoints.isDesktop(context)) {
+                      return RefreshIndicator(
+                        onRefresh: () async => _load(),
+                        color: AppColors.primary,
+                        child: ListView(
+                          padding: PageContainer.allOf(context),
+                          children: [
+                            AppDataTable(
+                              columns: const [
+                                ('الاسم', 3),
+                                ('بيانات الاتصال', 3),
+                                ('الرصيد', 2),
+                              ],
+                              onTap: (i) => open(customers[i]),
+                              rows: [
+                                for (final c in customers)
+                                  [
+                                    Text(c.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.navy)),
+                                    Text(c.contactLine,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 13,
+                                            color: AppColors.textSecondary)),
+                                    Text(
+                                      AppFmt.money(balances[c.id] ?? 0.0),
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: (balances[c.id] ?? 0.0) > 0
+                                              ? AppColors.red
+                                              : AppColors.green),
+                                    ),
+                                  ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }
                     return RefreshIndicator(
                       onRefresh: () async => _load(),
                       color: AppColors.primary,
                       child: ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: PageContainer.allOf(context),
                         itemCount: customers.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, i) {
@@ -141,9 +197,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                               subtitle: c.contactLine,
                               trailingLabel: AppFmt.money(balance),
                               trailingColor: balance > 0 ? AppColors.red : AppColors.green,
-                              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                                  builder: (_) => CustomerStatementScreen(
-                                      customerId: c.id, customerName: c.name))),
+                              onTap: () => open(c),
                             ),
                           );
                         },

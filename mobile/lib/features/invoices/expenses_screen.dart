@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -224,7 +225,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         color: AppColors.primary,
         onRefresh: () async => _load(),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+          padding: PageContainer.paddingOf(context, top: 16, bottom: 90),
           children: [
             // ===== فترة التقرير =====
             SingleChildScrollView(

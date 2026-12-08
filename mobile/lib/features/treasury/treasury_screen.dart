@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -192,7 +193,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                   color: AppColors.primary,
                   onRefresh: () async => _load(),
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: PageContainer.allOf(context),
                     children: [
                       Row(
                         children: [

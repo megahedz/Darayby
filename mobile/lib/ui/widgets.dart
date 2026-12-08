@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import '../core/app_config.dart';
 import '../core/app_installer.dart';
+import 'page_layout.dart';
 import 'theme.dart';
 
 /// تنسيق الأرقام بفواصل الآلاف وأرقام لاتينية (كما في التصميم المرجعي).
@@ -197,8 +198,25 @@ class _GradientButtonState extends State<GradientButton> {
       ),
     );
 
-    if (!widget.expand) return body;
-    return SizedBox(width: double.infinity, child: body);
+    if (widget.expand) return SizedBox(width: double.infinity, child: body);
+    // Patch 14: على الديسكتوب الإجراء الأساسي بعرض محتواه (160–320) ومصطف
+    // لنهاية النموذج بدل ما يبقى شريطًا بعرض النافذة. الحوارات والأعمدة
+    // الضيقة تفضل زي ما هي.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 520 ||
+            MediaQuery.sizeOf(context).width < AppBreakpoints.desktopMin) {
+          return body;
+        }
+        return Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 160, maxWidth: 320),
+            child: body,
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -404,8 +422,11 @@ class SectionHeader extends StatelessWidget {
           Flexible(
             child: Text(
               title,
-              style: const TextStyle(
-                fontSize: 15,
+              style: TextStyle(
+                fontSize:
+                    MediaQuery.sizeOf(context).width >= AppBreakpoints.desktopMin
+                        ? 18
+                        : 15,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.2,
                 color: AppColors.navy,
@@ -478,6 +499,23 @@ class _InstallTopBannerState extends State<InstallTopBanner> {
         AppInstaller.installSnoozed) {
       return const SizedBox.shrink();
     }
+    // Patch 14: على التابلت/الديسكتوب شريط مدمج بعرض 720 في وسط المحتوى —
+    // مش صف ممتدّ بعرض النافذة. الموبايل كما هو.
+    if (MediaQuery.sizeOf(context).width >= AppBreakpoints.mobileMax) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(24, 12, 24, 0),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: _bar(context),
+          ),
+        ),
+      );
+    }
+    return _bar(context);
+  }
+
+  Widget _bar(BuildContext context) {
     return Container(
       padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
       decoration: BoxDecoration(
@@ -828,6 +866,85 @@ class SalesBarChart extends StatelessWidget {
     final norm = v / mag;
     final nice = norm <= 1 ? 1.0 : (norm <= 2 ? 2.0 : (norm <= 5 ? 5.0 : 10.0));
     return nice * mag;
+  }
+}
+
+/// جدول بسيط للديسكتوب: رؤوس أعمدة واضحة، صفوف بارتفاع ثابت، خط فاصل
+/// وتأثير مرور — بدل بطاقات ممتدة بعرض النافذة.
+class AppDataTable extends StatelessWidget {
+  const AppDataTable({
+    super.key,
+    required this.columns,
+    required this.rows,
+    this.onTap,
+  });
+
+  /// (عنوان العمود، مرونة العرض)
+  final List<(String, int)> columns;
+  final List<List<Widget>> rows;
+  final void Function(int index)? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            color: AppColors.lineSoft,
+            child: Row(
+              children: [
+                for (final (label, flex) in columns)
+                  Expanded(
+                    flex: flex,
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text2),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: AppColors.lineSoft),
+            Material(
+              color: AppColors.surface,
+              child: InkWell(
+                hoverColor: AppColors.background,
+                onTap: onTap == null ? null : () => onTap!(i),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      for (var c = 0; c < columns.length; c++)
+                        Expanded(
+                          flex: columns[c].$2,
+                          child: c < rows[i].length
+                              ? Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: rows[i][c],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

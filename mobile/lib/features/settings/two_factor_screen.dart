@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -313,7 +314,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'المصادقة الثنائية', showBack: true),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: PageContainer.paddingOf(context, width: PageWidth.form, top: 16, bottom: 24),
         children: [
           SectionCard(
             child: Column(

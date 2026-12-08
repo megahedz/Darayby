@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/friendly_error.dart';
 import '../../core/session.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -670,7 +671,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         ),
       ]),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: PageContainer.allOf(context, width: PageWidth.form),
         children: [
           Row(
             children: [

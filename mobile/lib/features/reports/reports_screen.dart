@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -162,7 +163,7 @@ class _SalesByItemTabState extends State<_SalesByItemTab> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          padding: PageContainer.paddingOf(context, top: 10, bottom: 0),
           child: SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: false, label: Text('مبيعات بالصنف')),
@@ -317,12 +318,12 @@ class _DetailedReportListState extends State<_DetailedReportList> {
             : const SizedBox.shrink();
 
         if (snapshot.connectionState != ConnectionState.done) {
-          return ListView(padding: const EdgeInsets.all(16), children: [header,
+          return ListView(padding: PageContainer.allOf(context), children: [header,
             const Center(child: CircularProgressIndicator()),
           ]);
         }
         if (snapshot.hasError) {
-          return ListView(padding: const EdgeInsets.all(16), children: [header,
+          return ListView(padding: PageContainer.allOf(context), children: [header,
             SectionCard(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
@@ -346,7 +347,7 @@ class _DetailedReportListState extends State<_DetailedReportList> {
         final totalLabel = totals['total'] != null ? 'الإجمالي' : 'قيمة الأصناف';
         final totalValue = totals['total'] ?? totals['stock_value'];
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: PageContainer.allOf(context),
           children: [
             header,
             SectionCard(
@@ -465,7 +466,7 @@ class _TrialBalanceTab extends StatelessWidget {
         final rows = data['rows'] as List<dynamic>;
         final isBalanced = data['is_balanced'] as bool;
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: PageContainer.allOf(context),
           children: [
             Container(
               padding: const EdgeInsets.all(12),
@@ -554,7 +555,7 @@ class _BalanceSheetTab extends StatelessWidget {
         String money(String key) => AppFmt.money(double.parse(d[key] as String));
         final isBalanced = d['is_balanced'] as bool;
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: PageContainer.allOf(context),
           children: [
             SectionCard(
               child: Column(
@@ -623,7 +624,7 @@ class _ProfitLossTab extends StatelessWidget {
         String money(String key) => AppFmt.money(double.parse(d[key] as String));
         final netProfit = double.parse(d['net_profit'] as String);
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: PageContainer.allOf(context),
           children: [
             SectionCard(
               child: Column(

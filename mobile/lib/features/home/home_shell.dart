@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../core/session.dart';
 import '../../core/sync_manager.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../notifications/notifications_sheet.dart';
+import '../settings/account_screen.dart';
 import '../accounts/chart_of_accounts_screen.dart';
 import '../capital/capital_screen.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -132,7 +135,11 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final session = AppSession.instance;
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final width = MediaQuery.sizeOf(context).width;
+    // Patch 14: تخطيط واحد متسق — موبايل < 720 كما هو، شريط أيقونات
+    // 72px للتابلت، وقائمة جانبية ثابتة 264px للديسكتوب.
+    final desktop = width >= AppBreakpoints.desktopMin;
+    final mobile = width < AppBreakpoints.mobileMax;
 
     final content = Column(
       children: [
@@ -143,8 +150,13 @@ class _HomeShellState extends State<HomeShell> {
             onNotification: _onScroll,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
-              child: KeyedSubtree(
-                  key: ValueKey(_current), child: _buildScreen(_current)),
+              child: PageLayoutScope(
+                reservedWidth: desktop
+                    ? AppBreakpoints.sidebarWidth
+                    : (mobile ? 0 : AppBreakpoints.railWidth),
+                child: KeyedSubtree(
+                    key: ValueKey(_current), child: _buildScreen(_current)),
+              ),
             ),
           ),
         ),
@@ -153,11 +165,11 @@ class _HomeShellState extends State<HomeShell> {
 
     final scaffold = Scaffold(
       key: HomeShell.scaffoldKey,
-      // «تواصل معنا» العائم: على تبويبات الأقسام بس، بعيد عن زر «+» في
-      // النص، وفوق الشريط السفلي عشان آخر صف في القوايم ما يتغطاش.
-      floatingActionButton: _contactTabs.contains(_current)
+      // «تواصل معنا» العائم على الموبايل/التابلت بس (على الديسكتوب بقى عنصر
+      // في أسفل القائمة الجانبية)، وفوق الشريط السفلي عشان ما يغطّاهوش.
+      floatingActionButton: !desktop && _contactTabs.contains(_current)
           ? Padding(
-              padding: EdgeInsets.only(bottom: wide ? 16 : 84 + 10, right: 4),
+              padding: EdgeInsets.only(bottom: mobile ? 84 + 10 : 16, right: 4),
               child: ContactUsFab(collapsed: _fabCollapsed),
             )
           : null,
@@ -172,18 +184,23 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: Row(
         children: [
-          if (wide)
-            _SideBar(
+          if (desktop)
+            SideBar(
               current: _current,
               onSelect: _go,
               onNew: _openNewOperation,
               userName: session.userName ?? 'مستخدم',
               companyName: session.companyName ?? '',
+            )
+          else if (!mobile)
+            _IconRail(
+              current: _current,
+              onSelect: _go,
+              onNew: _openNewOperation,
             ),
           Expanded(
-            child: wide
-                ? content
-                : Column(
+            child: mobile
+                ? Column(
                     children: [
                       Expanded(child: content),
                       _BottomBar(
@@ -192,7 +209,8 @@ class _HomeShellState extends State<HomeShell> {
                         onNew: _openNewOperation,
                       ),
                     ],
-                  ),
+                  )
+                : content,
           ),
         ],
       ),
@@ -258,6 +276,7 @@ class _BottomBar extends StatelessWidget {
       ('المزيد', Icons.grid_view_outlined, Icons.grid_view_rounded),
     ];
     return SizedBox(
+      key: const Key('app-bottom-bar'),
       height: 84,
       child: Stack(
         clipBehavior: Clip.none,
@@ -449,9 +468,11 @@ class _NewOperationButtonState extends State<_NewOperationButton>
   }
 }
 
-/// القائمة الجانبية الثابتة للشاشات العريضة.
-class _SideBar extends StatelessWidget {
-  const _SideBar({
+/// القائمة الجانبية الثابتة للديسكتوب (264px) — بتمرّر بنفسها عند قِصر
+/// النافذة، وكتلة المستخدم/الخروج مثبّتة في الأسفل وظاهرة بالكامل.
+class SideBar extends StatelessWidget {
+  const SideBar({
+    super.key,
     required this.current,
     required this.onSelect,
     required this.onNew,
@@ -468,7 +489,8 @@ class _SideBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 256,
+      key: const Key('app-sidebar'),
+      width: 264,
       decoration: const BoxDecoration(
         color: AppColors.surface,
         border: Border(left: BorderSide(color: AppColors.line)),
@@ -478,10 +500,10 @@ class _SideBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
               child: Row(
                 children: [
-                  const HesabatakLogo(size: 32),
+                  const HesabatakLogo(size: 34),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -489,14 +511,18 @@ class _SideBar extends StatelessWidget {
                       children: [
                         const Text('ضرايبي',
                             style: TextStyle(
-                                fontSize: 17,
+                                fontSize: 18,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.text)),
+                        const SizedBox(height: 2),
                         Text(
                           companyName.isEmpty ? 'حسابات مشروعك' : companyName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                          style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.text2),
                         ),
                       ],
                     ),
@@ -505,67 +531,94 @@ class _SideBar extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: FilledButton.icon(
                 onPressed: onNew,
                 icon: const Icon(Icons.add_rounded, size: 20),
                 label: const Text('عملية جديدة'),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                    textStyle: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w600)),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                children: [
-                  for (var g = 0; g < HomeShell.groups.length; g++) ...[
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(10, g == 0 ? 2 : 12, 10, 4),
-                      child: Text(
-                        HomeShell.groups[g].title,
-                        style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.muted),
+              child: Scrollbar(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                  children: [
+                    for (var g = 0; g < HomeShell.groups.length; g++) ...[
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(10, g == 0 ? 2 : 16, 10, 6),
+                        child: Text(
+                          HomeShell.groups[g].title,
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.2,
+                              color: AppColors.muted),
+                        ),
                       ),
-                    ),
-                    for (final (title, icon) in HomeShell.groups[g].items)
-                      _SideItem(
-                        title: title,
-                        icon: icon,
-                        active: title == current,
-                        onTap: () => onSelect(title),
-                      ),
+                      for (final (title, icon) in HomeShell.groups[g].items)
+                        SideNavItem(
+                          title: title,
+                          icon: icon,
+                          active: title == current,
+                          onTap: () => onSelect(title),
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             const Divider(height: 1),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              child: SideNavItem(
+                title: 'تواصل معنا',
+                icon: Icons.chat_bubble_outline_rounded,
+                active: false,
+                onTap: () => showContactFormSheet(context),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
               child: Row(
                 children: [
                   const CircleAvatar(
-                    radius: 15,
+                    radius: 16,
                     backgroundColor: AppColors.accentSoft,
                     child: Icon(Icons.person_outline_rounded,
-                        size: 17, color: AppColors.accent),
+                        size: 18, color: AppColors.accent),
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(userName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.text)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(userName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.text)),
+                        Text(
+                          AppSession.instance.userEmail ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, color: AppColors.muted),
+                        ),
+                      ],
+                    ),
                   ),
                   IconButton(
                     tooltip: 'تسجيل الخروج',
                     onPressed: () => AppSession.instance.logout(),
                     icon: const Icon(Icons.logout_rounded,
-                        size: 18, color: AppColors.muted),
+                        size: 20, color: AppColors.text2),
                   ),
                 ],
               ),
@@ -577,52 +630,66 @@ class _SideBar extends StatelessWidget {
   }
 }
 
-class _SideItem extends StatelessWidget {
-  const _SideItem({
-    required this.title,
-    required this.icon,
-    required this.active,
-    required this.onTap,
+/// شريط أيقونات 72px للتابلت — أيقونات فقط مع تلميحات، والدرج الكامل
+/// متاح من زر القائمة.
+class _IconRail extends StatelessWidget {
+  const _IconRail({
+    required this.current,
+    required this.onSelect,
+    required this.onNew,
   });
 
-  final String title;
-  final IconData icon;
-  final bool active;
-  final VoidCallback onTap;
+  final String current;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onNew;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.ctl),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            color: active ? AppColors.accentSoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.ctl),
-          ),
-          child: Row(
-            children: [
-              Icon(icon,
-                  size: 19,
-                  color: active ? AppColors.accent : AppColors.muted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active ? AppColors.accent : AppColors.text2,
-                  ),
-                ),
+    return Container(
+      key: const Key('app-rail'),
+      width: AppBreakpoints.railWidth,
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(left: BorderSide(color: AppColors.line)),
+      ),
+      child: SafeArea(
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: HesabatakLogo(size: 32),
+            ),
+            IconButton(
+              tooltip: 'القائمة الكاملة',
+              onPressed: () => HomeShell.scaffoldKey.currentState?.openDrawer(),
+              icon: const Icon(Icons.menu_rounded, size: 20),
+            ),
+            const SizedBox(height: 2),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                children: [
+                  for (final group in HomeShell.groups)
+                    for (final (title, icon) in group.items)
+                      SideNavItem(
+                        title: title,
+                        icon: icon,
+                        active: title == current,
+                        onTap: () => onSelect(title),
+                        compact: true,
+                      ),
+                ],
               ),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10, top: 4),
+              child: IconButton.filled(
+                tooltip: 'عملية جديدة',
+                onPressed: onNew,
+                icon: const Icon(Icons.add_rounded, size: 22),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -687,10 +754,14 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const [],
     this.showMenu = true,
     this.showBack = false,
+    this.showBell = false,
   });
   final String? title;
   final List<Widget> actions;
   final bool showMenu;
+
+  /// زر التنبيهات — يظهر دائمًا لو true، وعلى الديسكتوب افتراضيًا.
+  final bool showBell;
 
   /// زر رجوع بدل زر القائمة — لكل الشاشات ما عدا الرئيسية.
   final bool showBack;
@@ -700,8 +771,20 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = AppBreakpoints.isDesktop(context);
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    // على الديسكتوب: لا همبرجر (القائمة ثابتة)، ولا سهم رجوع إلا في شاشة
+    // مدفوعة فعلًا فوق الهيكل.
+    final showLeading = desktop ? (showBack && canPop) : true;
+    final bell = IconButton(
+      tooltip: 'التنبيهات',
+      icon: const Icon(Icons.notifications_outlined),
+      onPressed: () => showNotificationsSheet(context),
+    );
     return AppBar(
-      centerTitle: true,
+      centerTitle: !desktop,
+      toolbarHeight: kToolbarHeight,
+      titleSpacing: desktop ? 24 : NavigationToolbar.kMiddleSpacing,
       backgroundColor: AppColors.surface,
       surfaceTintColor: Colors.transparent,
       foregroundColor: AppColors.text,
@@ -710,7 +793,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: false,
       leadingWidth: 58,
       shape: const Border(bottom: BorderSide(color: AppColors.line)),
-      leading: showBack
+      leading: !showLeading
+          ? null
+          : showBack
           ? Padding(
               padding: const EdgeInsets.fromLTRB(8, 9, 0, 9),
               child: IconButton(
@@ -760,7 +845,8 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (title == 'ضرايبي') ...[
+          // الشعار مش بيتكرر على الديسكتوب — موجود في القائمة الجانبية بس.
+          if (!desktop && title == 'ضرايبي') ...[
             const HesabatakLogo(size: 26),
             const SizedBox(width: 8),
           ],
@@ -768,14 +854,65 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
             child: Text(title ?? '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 17,
+                style: TextStyle(
+                    fontSize: desktop ? 24 : 17,
                     fontWeight: FontWeight.w700,
                     color: AppColors.text)),
           ),
         ],
       ),
-      actions: actions,
+      actions: [
+        ...actions,
+        if (showBell || desktop) bell,
+        if (desktop) const _UserMenu(),
+        if (desktop) const SizedBox(width: 8),
+      ],
+    );
+  }
+}
+
+/// قائمة المستخدم في شريط الأدوات (ديسكتوب): حسابي / الإعدادات / خروج.
+class _UserMenu extends StatelessWidget {
+  const _UserMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    final name = AppSession.instance.userName ?? 'مستخدم';
+    final initial = name.characters.first.toUpperCase();
+    return PopupMenuButton<String>(
+      tooltip: 'حسابي',
+      offset: const Offset(0, 46),
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.ctl)),
+      onSelected: (value) {
+        switch (value) {
+          case 'account':
+            Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountScreen()));
+          case 'settings':
+            HomeShell.onNavigate?.call('الإعدادات');
+          case 'logout':
+            AppSession.instance.logout();
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: 'account', child: Text('حسابي')),
+        PopupMenuItem(value: 'settings', child: Text('الإعدادات')),
+        PopupMenuItem(value: 'logout', child: Text('تسجيل الخروج')),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: CircleAvatar(
+          radius: 16,
+          backgroundColor: AppColors.accentSoft,
+          child: Text(initial,
+              style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.accent)),
+        ),
+      ),
     );
   }
 }

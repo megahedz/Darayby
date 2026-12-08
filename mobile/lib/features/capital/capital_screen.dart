@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -138,7 +139,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'رأس المال والأرصدة الافتتاحية', showBack: true),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+        padding: PageContainer.paddingOf(context, top: 16, bottom: 100),
         children: [
           SectionCard(
             child: Column(

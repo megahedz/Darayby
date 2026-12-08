@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -84,7 +85,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                padding: PageContainer.paddingOf(context, top: 14, bottom: 0),
                 child: Column(
                   children: [
                     TextField(
@@ -144,7 +145,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
                 child: rows.isEmpty
                     ? _state('لا توجد حسابات مطابقة للبحث.')
                     : Container(
-                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        margin: PageContainer.paddingOf(context, top: 0, bottom: 16),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(AppRadius.card),

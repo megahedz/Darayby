@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -273,7 +274,7 @@ class _TeamScreenState extends State<TeamScreen> {
                   color: AppColors.primary,
                   onRefresh: () async => _load(),
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: PageContainer.allOf(context, width: PageWidth.form),
                     children: [
                       SectionCard(
                         child: Row(

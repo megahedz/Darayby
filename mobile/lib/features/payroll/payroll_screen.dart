@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -152,7 +153,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+                    padding: PageContainer.paddingOf(context, top: 14, bottom: 90),
                     children: [
                       if (unconfirmed)
                         const Padding(
@@ -895,7 +896,7 @@ class _PayrollRunScreenState extends State<PayrollRunScreen> {
           : run == null
               ? const Center(child: Text('تعذر تحميل الكشف.'))
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                  padding: PageContainer.paddingOf(context, top: 14, bottom: 28),
                   children: [
                     SectionCard(
                       child: Row(

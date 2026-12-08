@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/friendly_error.dart';
 import '../../core/session.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../customers/customers_screen.dart';
@@ -629,7 +630,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         ),
       ]),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: PageContainer.allOf(context, width: PageWidth.form),
         children: [
           // ===== رقم الفاتورة + التاريخ =====
           Row(
@@ -669,7 +670,16 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                         children: [
                           const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.primary),
                           const SizedBox(width: 8),
-                          Text(_dateController.text, style: const TextStyle(fontSize: 14)),
+                          // Flexible + ellipsis: التاريخ ما يفيضش في العمود
+                          // الضيق على الموبايل (كان فيه overflow 21px).
+                          Flexible(
+                            child: Text(
+                              _dateController.text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -955,38 +965,61 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           const SizedBox(height: 16),
 
           // ===== أزرار الحفظ/المشاركة/الطباعة =====
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _toast('جارٍ تجهيز مشاركة الفاتورة…'),
-                  icon: const Icon(Icons.share_outlined, size: 18),
-                  label: const Text('مشاركة', style: TextStyle(fontSize: 13.5)),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _toast('الطباعة متاحة بعد حفظ الفاتورة من التقارير'),
-                  icon: const Icon(Icons.print_outlined, size: 18),
-                  label: const Text('طباعة', style: TextStyle(fontSize: 13.5)),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: GradientButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: _saving
-                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.save_outlined, size: 18),
-                  label: const Text('حفظ', style: TextStyle(fontSize: 14)),
-                  height: 48,
-                ),
-              ),
-            ],
+          // على العروض الضيقة «مشاركة/طباعة» في صف والحفظ تحتهما بعرض
+          // كامل، بدل ما الأزرار التلاتة تتزاحم وتفيض أفقيًا.
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final sharePrint = Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _toast('جارٍ تجهيز مشاركة الفاتورة…'),
+                      icon: const Icon(Icons.share_outlined, size: 18),
+                      label: const Text('مشاركة', style: TextStyle(fontSize: 13.5)),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _toast('الطباعة متاحة بعد حفظ الفاتورة من التقارير'),
+                      icon: const Icon(Icons.print_outlined, size: 18),
+                      label: const Text('طباعة', style: TextStyle(fontSize: 13.5)),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    ),
+                  ),
+                ],
+              );
+              final save = GradientButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: _saving
+                    ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.save_outlined, size: 18),
+                label: const Text('حفظ', style: TextStyle(fontSize: 14)),
+                height: 48,
+              );
+              if (constraints.maxWidth < 420) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    sharePrint,
+                    const SizedBox(height: 10),
+                    SizedBox(width: double.infinity, child: save),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: sharePrint),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 2, child: save),
+                ],
+              );
+            },
           ),
         ],
       ),

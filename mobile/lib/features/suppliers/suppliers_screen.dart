@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
@@ -34,7 +35,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       _future = _api
           .getSuppliers(AppConfig.companyId)
           .then((list) => list.map((e) => SupplierSummary.fromJson(e as Map<String, dynamic>)).toList());
-      _balances = _api.getSupplierBalances(AppConfig.companyId);
+      // أرصدة اختيارية: فشلها ما يمنعش عرض قائمة الموردين.
+      _balances = _api
+          .getSupplierBalances(AppConfig.companyId)
+          .catchError((_) => <int, double>{});
     });
   }
 
@@ -82,7 +86,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: PageContainer.paddingOf(context, top: 10, bottom: 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -122,11 +126,67 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         ),
                       );
                     }
+                    void open(SupplierSummary s) => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => SupplierStatementScreen(
+                                supplierId: s.id, supplierName: s.name)));
+                    // ديسكتوب: جدول حقيقي (اسم / بيانات الاتصال / الرصيد).
+                    if (AppBreakpoints.isDesktop(context)) {
+                      return RefreshIndicator(
+                        onRefresh: () async => _load(),
+                        color: AppColors.primary,
+                        child: ListView(
+                          padding: PageContainer.allOf(context),
+                          children: [
+                            AppDataTable(
+                              columns: const [
+                                ('المورد', 3),
+                                ('بيانات الاتصال', 2),
+                                ('الرصيد', 2),
+                              ],
+                              onTap: (i) => open(suppliers[i]),
+                              rows: [
+                                for (final s in suppliers)
+                                  [
+                                    Text(
+                                      s.noInvoice
+                                          ? '${s.name} · بدون فاتورة'
+                                          : s.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.navy),
+                                    ),
+                                    Text(s.contactLine,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 13,
+                                            color: AppColors.textSecondary)),
+                                    Text(
+                                      AppFmt.money(balances[s.id] ?? 0.0),
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: (balances[s.id] ?? 0.0) > 0
+                                              ? AppColors.red
+                                              : AppColors.green),
+                                    ),
+                                  ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    }
                     return RefreshIndicator(
                       onRefresh: () async => _load(),
                       color: AppColors.primary,
                       child: ListView.separated(
-                        padding: const EdgeInsets.all(16),
+                        padding: PageContainer.allOf(context),
                         itemCount: suppliers.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
                         itemBuilder: (context, i) {
@@ -140,9 +200,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                               subtitle: s.contactLine,
                               trailingLabel: AppFmt.money(balance),
                               trailingColor: balance > 0 ? AppColors.red : AppColors.green,
-                              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                                  builder: (_) => SupplierStatementScreen(
-                                      supplierId: s.id, supplierName: s.name))),
+                              onTap: () => open(s),
                             ),
                           );
                         },

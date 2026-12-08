@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
+import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../admin/admin_screen.dart';
@@ -52,7 +53,7 @@ class _MoreScreenState extends State<MoreScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'المزيد'),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: PageContainer.paddingOf(context, top: 16, bottom: 24),
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(AppRadius.card),
