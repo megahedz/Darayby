@@ -27,7 +27,7 @@ pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --compress=9 
 | السر | إيه هو |
 |---|---|
 | `DATABASE_URL` | رابط Neon (يفضّل مستخدم/دور مخصص للنسخ الاحتياطي، قراءة فقط) |
-| `AGE_PUBLIC_KEY` | `age1...` — المفتاح **العام** فقط |
+| `AGE_PUBLIC_KEY` | `age1pq1...` (post-quantum) أو `age1...` — المفتاح **العام** فقط |
 | `BACKUP_S3_ENDPOINT` | مثال Cloudflare R2: `https://<account>.cloudflarestorage.com` |
 | `BACKUP_S3_BUCKET` | Bucket **خاص** (مفيش public access، مفيش custom domain) |
 | `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | مفتاح وصول محدود على الـbucket ده بس (Object Read & Write) |
@@ -38,11 +38,36 @@ pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --compress=9 
 > كلمات مرور المالك + نسخة ورقية في مكان مقفول. **ضياعه = النسخ غير قابلة
 > للاسترجاع نهائيًا** (مفيش backdoor، وده المقصود).
 
-توليد الزوج:
+### إصدار age المطلوب: **1.3.0 أو أحدث**
+
+النسخ الاحتياطية بتتشفر بمفتاح **post-quantum** (نوع `age1pq1`، هجين ML-KEM-768 + X25519).
+فك التشفير **لازم** بـage 1.3.0 أو أحدث. إصدار `age` الموجود في مستودعات
+Ubuntu/Debian (`apt install age`) أقدم من كده، وبيرفض المفتاح ده أو يفشل في
+فك النسخة. **ما تستخدمهوش في الاسترجاع.**
+
+الـworkflow بينزّل الإصدار بنفسه (حاليًا `v1.4.0`) من GitHub Releases ويتحقق من
+`sha256` قبل التسطيب — مش `apt`.
+
+* تحميل: <https://github.com/FiloSottile/age/releases>
+* تحقق من الإصدار عندك: `age --version` — لازم يطلع `v1.3.0` أو أعلى.
+* على Linux x64 (زي runner الـworkflow): نزّل `age-v1.4.0-linux-amd64.tar.gz`،
+  ثم:
+  ```bash
+  sha256sum -c <<< "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age-v1.4.0-linux-amd64.tar.gz"
+  tar -xzf age-v1.4.0-linux-amd64.tar.gz
+  sudo install -m 0755 age/age age/age-keygen /usr/local/bin/
+  age --version
+  ```
+
+> المفتاح العام من النوع ده **طويل** (حوالي 1950 حرف، سطر واحد). ده طبيعي —
+> خزّنه زي ما هو في `AGE_PUBLIC_KEY` بدون فواصل سطور أو مسافات.
+
+توليد الزوج (بـage 1.3.0+):
 
 ```bash
-age-keygen -o age-key.txt        # الملف فيه المفتاح الخاص
-age-keygen -y age-key.txt        # ده المفتاح العام → AGE_PUBLIC_KEY
+age-keygen --output age-key.txt   # افتراضيًا: مفتاح post-quantum (age1pq1)
+                                  # الملف فيه المفتاح الخاص
+age-keygen -y age-key.txt         # ده المفتاح العام → AGE_PUBLIC_KEY
 ```
 
 ## 3) تجربة الاسترجاع (Drill)
@@ -59,7 +84,7 @@ Actions → **Encrypted daily database backup** → Run workflow → فعّل
 أي اختلاف = الـjob يفشل. لازم `AGE_SECRET_KEY` يكون متسجّل، وإلا الـjob
 بيوضّح إنه ناقص ويفشل (مش بيدّي نجاح كاذب).
 
-### محليًا / على أي جهاز فيه `psql` و`age`
+### محليًا / على أي جهاز فيه `psql` و`age` 1.3.0+
 
 ```bash
 DATABASE_URL="postgresql://..." scripts/backup_restore_drill.sh
@@ -80,8 +105,9 @@ DATABASE_URL="postgresql://..." scripts/backup_restore_drill.sh
      --endpoint-url "$BACKUP_S3_ENDPOINT"
    sha256sum -c darayby-20261208T030000Z.dump.age.sha256
    ```
-3. فك التشفير (على جهازك، مش في CI):
+3. فك التشفير (على جهازك، مش في CI) — **بـage 1.3.0 أو أحدث**:
    ```bash
+   age --version   # لازم v1.3.0+، مش إصدار apt القديم
    age --decrypt --identity age-key.txt \
        --output latest.dump darayby-20261208T030000Z.dump.age
    ```
@@ -115,4 +141,5 @@ pg_restore --no-owner --data-only --table=customers --dbname "$TARGET" latest.du
 * النسخة بتشمل القاعدة فقط — **مش** ملفات المرفقات لو مخزّنة خارج Neon.
 * مفيش PITR (Neon بيدعمه في الخطط المدفوعة) — أقصى فقد ممكن = يوم واحد (RPO).
 * مفيش نسخة غير مشفّرة في أي مكان، ولا مفتاح خاص في أي سجل/CI.
+* الاسترجاع محتاج **age 1.3.0+** — أقدم من كده مش بيفك المفاتيح `age1pq1`.
 * الـworkflow بيفشل بوضوح لو أي سر ناقص — ما بينجحش بصمت.

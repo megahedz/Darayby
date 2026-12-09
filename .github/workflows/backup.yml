@@ -5,7 +5,7 @@
 #
 # السريين المطلوبة (Settings → Secrets and variables → Actions):
 #   DATABASE_URL               — رابط Neon (مستخدم قراءة/نسخ احتياطي مخصص)
-#   AGE_PUBLIC_KEY             — age1... (المفتاح العام فقط؛ الخاص ممنوع هنا)
+#   AGE_PUBLIC_KEY             — age1... أو age1pq1... (المفتاح العام فقط؛ الخاص ممنوع هنا)
 #   BACKUP_S3_ENDPOINT         — مثال: https://<account>.r2.cloudflarestorage.com
 #   BACKUP_S3_BUCKET           — bucket خاص (مش عام)
 #   BACKUP_S3_ACCESS_KEY_ID    — مفتاح وصول محدود الصلاحية على الـbucket
@@ -15,6 +15,9 @@
 #
 # ملاحظة مفتاحية: مفتاح age الخاص **مش** بيروح أي CI. لو ضاع، النسخ غير قابلة
 # للاسترجاع. احفظه في مدير كلمات مرور المالك (+ نسخة ورقية مقفولة).
+#
+# إصدار age: بننزّله من GitHub Releases (v1.4.0) ونتحقق من sha256 — مش apt، لأن
+# age في مستودعات Ubuntu أقدم من 1.3.0 ومش بيفك مفاتيح post-quantum (age1pq1).
 name: Encrypted daily database backup
 
 on:
@@ -38,6 +41,10 @@ concurrency:
 env:
   BACKUP_PREFIX: db
   RETENTION_DAYS: "14"
+  # نفس الإصدار في النسخ وتجربة الاسترجاع.
+  AGE_VERSION: "v1.4.0"
+  # sha256 لـage-v1.4.0-linux-amd64.tar.gz (runner = Linux x64).
+  AGE_LINUX_AMD64_SHA256: "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd"
   AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
   AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
   AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
@@ -59,18 +66,33 @@ jobs:
           for name in DATABASE_URL AGE_PUBLIC_KEY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT; do
             if [ -z "${!name:-}" ]; then echo "::error::$name secret is missing"; exit 2; fi
           done
+          # age1pq1 = مفتاح post-quantum هجين (ML-KEM-768 + X25519) من age 1.3.0+.
           case "$AGE_PUBLIC_KEY" in
+            age1pq1*) ;;
             age1*) ;;
-            *) echo "::error::AGE_PUBLIC_KEY must start with age1 (public key only)"; exit 2 ;;
+            *) echo "::error::AGE_PUBLIC_KEY must start with age1 or age1pq1 (public key only)"; exit 2 ;;
           esac
 
-      - name: Install PostgreSQL client and age
+      - name: Install PostgreSQL client
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client age
+          sudo apt-get install -y --no-install-recommends postgresql-client
           pg_dump --version
+
+      - name: Install age ${{ env.AGE_VERSION }} from GitHub Releases (sha256 verified)
+        run: |
+          set -euo pipefail
+          asset="age-${AGE_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL --retry 3 -o "/tmp/$asset" \
+            "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/${asset}"
+          echo "${AGE_LINUX_AMD64_SHA256}  /tmp/${asset}" | sha256sum -c -
+          tmp="$(mktemp -d)"
+          tar -xzf "/tmp/$asset" -C "$tmp"
+          sudo install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" /usr/local/bin/
+          rm -rf "$tmp" "/tmp/$asset"
           age --version
+          age-keygen --version
 
       - name: Dump and encrypt
         env:
@@ -154,12 +176,27 @@ jobs:
             exit 2
           fi
 
-      - name: Install clients and age
+      - name: Install PostgreSQL client
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client age jq
+          sudo apt-get install -y --no-install-recommends postgresql-client
           pg_restore --version
+
+      # نفس الإصدار بالظبط اللي بيتشفّر بيه — age أقدم من 1.3.0 مش بيفك age1pq1.
+      - name: Install age ${{ env.AGE_VERSION }} from GitHub Releases (sha256 verified)
+        run: |
+          set -euo pipefail
+          asset="age-${AGE_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL --retry 3 -o "/tmp/$asset" \
+            "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/${asset}"
+          echo "${AGE_LINUX_AMD64_SHA256}  /tmp/${asset}" | sha256sum -c -
+          tmp="$(mktemp -d)"
+          tar -xzf "/tmp/$asset" -C "$tmp"
+          sudo install -m 0755 "$tmp/age/age" "$tmp/age/age-keygen" /usr/local/bin/
+          rm -rf "$tmp" "/tmp/$asset"
+          age --version
+          age-keygen --version
 
       - name: Download the newest backup
         env:

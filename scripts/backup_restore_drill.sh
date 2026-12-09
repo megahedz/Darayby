@@ -6,6 +6,8 @@
 #   DATABASE_URL="postgresql://user:pass@host/db" scripts/backup_restore_drill.sh
 #   AGE_PUBLIC_KEY=age1... AGE_SECRET_KEY=AGE-SECRET-KEY-... scripts/backup_restore_drill.sh
 #
+# محتاج age 1.3.0 أو أحدث (النسخ بتتشفر بمفتاح post-quantum age1pq1).
+# نزّله من https://github.com/FiloSottile/age/releases — إصدار apt القديم مش بيفكها.
 # لو `age` أو `pg_dump`/`pg_restore` مش متسطّبين: السكربت بيقول كده ويخرج 2.
 # لو الاتنين AGE_* مش موجودين: السكربت بيولّد مفتاح مؤقت (تمرين على الدورة
 # نفسها، مش على مفتاح الإنتاج) — النتيجة PASS مع ملاحظة أن المفتاح تجريبي.
@@ -25,8 +27,17 @@ TABLES=(companies users accounts journal_entries journal_entry_lines customers
 die() { echo "✗ $*" >&2; exit "${2:-1}"; }
 
 for tool in pg_dump pg_restore psql age; do
-  command -v "$tool" >/dev/null 2>&1 || { echo "✗ أداة مفقودة: $tool — ثبّت postgresql-client وage" >&2; exit 2; }
+  command -v "$tool" >/dev/null 2>&1 || { echo "✗ أداة مفقودة: $tool — ثبّت postgresql-client وage 1.3.0+" >&2; exit 2; }
 done
+
+# age أقدم من 1.3.0 مش بيفك المفاتيح الهجينة (age1pq1) → الاسترجاع بيرجع فاضي/فشل.
+age_ver="$(age --version 2>/dev/null | sed 's/^v//')"
+if [ -z "$age_ver" ] || ! printf '1.3.0\n%s\n' "$age_ver" | sort -V -C 2>/dev/null; then
+  echo "✗ إصدار age ($age_ver) قديم — الاسترجاع محتاج 1.3.0 أو أحدث." >&2
+  echo "  نزّل الإصدار من https://github.com/FiloSottile/age/releases" >&2
+  exit 2
+fi
+echo "• age $age_ver"
 [ -n "${DATABASE_URL:-}" ] || { echo "✗ DATABASE_URL مطلوب" >&2; exit 2; }
 
 workdir="$(mktemp -d)"
