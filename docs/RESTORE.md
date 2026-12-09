@@ -32,7 +32,7 @@ pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --compress=9 
 | `BACKUP_S3_BUCKET` | Bucket **خاص** (مفيش public access، مفيش custom domain) |
 | `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | مفتاح وصول محدود على الـbucket ده بس (Object Read & Write) |
 | `BACKUP_S3_REGION` | اختياري (`auto` لـR2) |
-| `AGE_SECRET_KEY` | **اختياري** — مفتاح age الخاص لتجربة الاسترجاع الآلية بس |
+| `AGE_SECRET_KEY` | **اختياري** — مفتاح age الخاص لتجربة الاسترجاع الآلية بس. لو مش موجود، الـdrill بيتخطى |
 
 > ⚠️ **مفتاح age الخاص مش بيروح أي CI في التشغيل العادي.** يتحفظ في مدير
 > كلمات مرور المالك + نسخة ورقية في مكان مقفول. **ضياعه = النسخ غير قابلة
@@ -72,7 +72,12 @@ age-keygen -y age-key.txt         # ده المفتاح العام → AGE_PUBLI
 
 ## 3) تجربة الاسترجاع (Drill)
 
-### آليًا من GitHub Actions
+> **الاسترجاع الحقيقي بيتجرّب يدويًا على جهاز المالك بالمفتاح الخاص — مش في CI.**
+> المفتاح الخاص مش مطلوب يكون في GitHub، ومش المفروض يتنسخ هناك. الـCI
+> بيجرّب دورة النسخ/الفك/الاسترجاع بس لو المالك سجّل المفتاح بنفسه (اختياري)،
+> وكمان `scripts/backup_restore_drill.sh` بيشغّله المالك على جهازه.
+
+### آليًا من GitHub Actions (اختياري)
 
 Actions → **Encrypted daily database backup** → Run workflow → فعّل
 `restore_drill`. الـjob التاني بينزّل **أحدث** نسخة، يفكّها بـ`AGE_SECRET_KEY`،
@@ -81,10 +86,13 @@ Actions → **Encrypted daily database backup** → Run workflow → فعّل
 * أعداد الصفوف في الجداول الأساسية،
 * توازن القيد المزدوج (`sum(debit) - sum(credit) = 0`).
 
-أي اختلاف = الـjob يفشل. لازم `AGE_SECRET_KEY` يكون متسجّل، وإلا الـjob
-بيوضّح إنه ناقص ويفشل (مش بيدّي نجاح كاذب).
+أي اختلاف في الأعداد أو في التوازن = الـjob يفشل (مفيش نجاح كاذب).
 
-### محليًا / على أي جهاز فيه `psql` و`age` 1.3.0+
+**لو `AGE_SECRET_KEY` مش متسجّل:** الـdrill بيتخطى بسلام (`skipped`، مش
+`failed`) والنسخة اليومية بتنجح عادي. السبب إن الاسترجاع الحقيقي مسؤولية
+المالك على جهازه، والـCI مش مكان للمفتاح الخاص.
+
+### على جهاز المالك (ده الاختبار الأساسي) — يحتاج `psql` و`age` 1.3.0+
 
 ```bash
 DATABASE_URL="postgresql://..." scripts/backup_restore_drill.sh
@@ -142,4 +150,6 @@ pg_restore --no-owner --data-only --table=customers --dbname "$TARGET" latest.du
 * مفيش PITR (Neon بيدعمه في الخطط المدفوعة) — أقصى فقد ممكن = يوم واحد (RPO).
 * مفيش نسخة غير مشفّرة في أي مكان، ولا مفتاح خاص في أي سجل/CI.
 * الاسترجاع محتاج **age 1.3.0+** — أقدم من كده مش بيفك المفاتيح `age1pq1`.
+* الاسترجاع الحقيقي بيتجرّب يدويًا على جهاز المالك بالمفتاح الخاص، مش في CI.
+  الـdrill في CI اختياري وبيتخطى لو المفتاح الخاص مش متسجّل.
 * الـworkflow بيفشل بوضوح لو أي سر ناقص — ما بينجحش بصمت.

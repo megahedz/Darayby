@@ -11,7 +11,8 @@
 #   BACKUP_S3_ACCESS_KEY_ID    — مفتاح وصول محدود الصلاحية على الـbucket
 #   BACKUP_S3_SECRET_ACCESS_KEY
 #   BACKUP_S3_REGION           — اختياري (افتراضي: auto)
-#   AGE_SECRET_KEY             — اختياري: مفتاح age الخاص لتجربة الاسترجاع الآلية
+#   AGE_SECRET_KEY             — اختياري: مفتاح age الخاص لتجربة الاسترجاع الآلية.
+#                                لو مش متسجّل، الـdrill بيتخطى (skipped) مش بيفشل.
 #
 # ملاحظة مفتاحية: مفتاح age الخاص **مش** بيروح أي CI. لو ضاع، النسخ غير قابلة
 # للاسترجاع. احفظه في مدير كلمات مرور المالك (+ نسخة ورقية مقفولة).
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       restore_drill:
-        description: "بعد النسخ: جرّب استرجاع آخر نسخة (محتاج AGE_SECRET_KEY)"
+        description: "بعد النسخ: جرّب استرجاع آخر نسخة (يتخطى لو AGE_SECRET_KEY مش متسجّل)"
         type: boolean
         default: false
 
@@ -149,10 +150,34 @@ jobs:
           fi
           rm -f objects.json stale.txt
 
+  # فحص وجود المفتاح الخاص قبل الـdrill. `secrets` مش متاح في `jobs.<id>.if`،
+  # فالحل job صغير بيحوّله لـoutput، والـdrill بعد كده بيتخطى بسلام.
+  # الاسترجاع الحقيقي بيتجرّب يدويًا على جهاز المالك بالمفتاح الخاص، مش في CI.
+  drill_gate:
+    name: Check the private key
+    if: ${{ inputs.restore_drill == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      have_key: ${{ steps.check.outputs.have_key }}
+    steps:
+      - id: check
+        env:
+          AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${AGE_SECRET_KEY:-}" ]; then
+            echo "have_key=true" >> "$GITHUB_OUTPUT"
+            echo "AGE_SECRET_KEY is set — the drill will run."
+          else
+            echo "have_key=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::AGE_SECRET_KEY is not set — restore drill skipped."
+          fi
+
   restore-drill:
     name: Restore drill (last backup)
-    needs: backup
-    if: ${{ inputs.restore_drill == true }}
+    needs: [backup, drill_gate]
+    if: ${{ inputs.restore_drill == true && needs.drill_gate.outputs.have_key == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -166,16 +191,6 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s
           --health-timeout 5s --health-retries 20
     steps:
-      - name: Check the private key is available
-        env:
-          AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "${AGE_SECRET_KEY:-}" ]; then
-            echo "::error::AGE_SECRET_KEY is missing — the drill cannot decrypt. Add it under Settings → Secrets."
-            exit 2
-          fi
-
       - name: Install PostgreSQL client
         run: |
           set -euo pipefail
