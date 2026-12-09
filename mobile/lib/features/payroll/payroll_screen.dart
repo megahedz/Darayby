@@ -300,23 +300,25 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   fontSize: 22, color: Colors.white, fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
           if (run == null)
-            OutlinedButton.icon(
+            FilledButton.icon(
               onPressed: _createRun,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('إنشاء كشف الشهر'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white70),
+              label: const Text('إنشاء كشف المرتبات'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: AppColors.accent,
+                minimumSize: const Size(0, 44),
               ),
             )
           else
-            OutlinedButton.icon(
+            FilledButton.icon(
               onPressed: () => _openRun(run),
               icon: const Icon(Icons.arrow_forward_rounded, size: 18),
               label: const Text('فتح الكشف'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white70),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: AppColors.accent,
+                minimumSize: const Size(0, 44),
               ),
             ),
         ],

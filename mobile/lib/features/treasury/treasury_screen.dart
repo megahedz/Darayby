@@ -125,6 +125,11 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              const Text(
+                'التحويل مسموح بين الخزينة والبنك فقط. الأصل الثابت أو المصروف لا يصلح كوجهة.',
+                style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: amountController,
@@ -146,6 +151,12 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                         if (from == to) {
                           ScaffoldMessenger.of(context)
                               .showSnackBar(const SnackBar(content: Text('اختر حسابين مختلفين')));
+                          return;
+                        }
+                        if (!accounts.containsKey(from) || !accounts.containsKey(to)) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'التحويل مسموح بين الخزينة والبنك فقط — الأصل الثابت والمصروف لا يصلحان كوجهة.')));
                           return;
                         }
                         setSheetState(() => saving = true);

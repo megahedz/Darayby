@@ -848,6 +848,11 @@ class _TransferFormState extends State<_TransferForm> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر حسابين مختلفين')));
       return;
     }
+    if (!_accounts.containsKey(_fromCode) || !_accounts.containsKey(_toCode)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('التحويل مسموح بين الخزينة والبنك فقط — الأصل الثابت والمصروف لا يصلحان كوجهة.')));
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _api.postTransfer(companyId: AppConfig.companyId, amount: amount, fromCode: _fromCode, toCode: _toCode);
@@ -886,6 +891,11 @@ class _TransferFormState extends State<_TransferForm> {
             decoration: const InputDecoration(labelText: 'إلى', border: OutlineInputBorder()),
             items: _accounts.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
             onChanged: (v) => setState(() => _toCode = v!),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'التحويل مسموح بين الخزينة والبنك فقط. الأصل الثابت أو المصروف لا يصلح كوجهة.',
+            style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
           TextField(

@@ -338,7 +338,11 @@ class _KpiGrid extends StatelessWidget {
         label: 'الخزينة والبنوك',
         value: AppFmt.num(data.liquidity),
         icon: Icons.account_balance_wallet_outlined,
-        hint: 'الخزينة + البنك',
+        valueColor: data.liquidity < 0 ? AppColors.danger : null,
+        hint: data.liquidity < 0
+            ? 'الرصيد سالب — راجع الأرصدة الافتتاحية'
+            : 'الخزينة + البنك',
+        hintColor: data.liquidity < 0 ? AppColors.danger : null,
       ),
       KpiTile(
         label: 'مستحق عند العملاء',

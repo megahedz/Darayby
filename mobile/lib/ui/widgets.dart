@@ -1181,6 +1181,8 @@ class KpiTile extends StatelessWidget {
     this.icon,
     this.hint,
     this.onTap,
+    this.valueColor,
+    this.hintColor,
   });
 
   final String label;
@@ -1188,6 +1190,8 @@ class KpiTile extends StatelessWidget {
   final IconData? icon;
   final String? hint;
   final VoidCallback? onTap;
+  final Color? valueColor;
+  final Color? hintColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1228,21 +1232,22 @@ class KpiTile extends StatelessWidget {
               child: Text(
                 value,
                 textDirection: TextDirection.ltr,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.3,
-                  color: AppColors.text,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: valueColor ?? AppColors.text,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
             if (hint != null) ...[
               const SizedBox(height: 3),
               Text(hint!,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.muted)),
+                  style: TextStyle(
+                      fontSize: 10.5, color: hintColor ?? AppColors.muted)),
             ],
           ],
         ),

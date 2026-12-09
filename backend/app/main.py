@@ -2443,6 +2443,13 @@ def op_transfer(
     company_id: int, amount: Decimal, from_code: str, to_code: str,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
+    allowed = {SystemAccountCode.CASH.value, SystemAccountCode.BANK.value}
+    if from_code not in allowed or to_code not in allowed:
+        raise HTTPException(
+            400,
+            "التحويل مسموح بين الخزينة (1100) والبنك (1200) فقط — "
+            "لا يمكن اختيار أصل ثابت أو مصروف كوجهة.",
+        )
     try:
         entry = AccountingService.create_transfer(db, company_id=company_id, entry_date=date.today(),
                                                     amount=amount, from_code=from_code, to_code=to_code)
