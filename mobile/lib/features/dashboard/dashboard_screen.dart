@@ -61,7 +61,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ListTile(
                 title: Text(label, textAlign: TextAlign.center),
                 trailing:
-                    label == _periodLabel ? const Icon(Icons.check, color: AppColors.accent) : null,
+                    label == _periodLabel ? Icon(Icons.check, color: AppColors.accent) : null,
                 onTap: () => Navigator.of(ctx).pop(label),
               ),
           ],
@@ -104,7 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('تعذر تحميل البيانات. تأكد من الاتصال وحاول مرة أخرى.',
+                  Text('تعذر تحميل البيانات. تأكد من الاتصال وحاول مرة أخرى.',
                       style: TextStyle(color: AppColors.muted)),
                   const SizedBox(height: 12),
                   FilledButton(onPressed: _reload, child: const Text('إعادة المحاولة')),
@@ -121,7 +121,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 Text(
                   userName.isEmpty ? 'أهلاً بك' : 'أهلاً يا ${userName.split(' ').first}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: AppColors.text),
@@ -129,7 +129,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 2),
                 Text(
                   AppSession.instance.companyName ?? '',
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                  style: TextStyle(fontSize: 12.5, color: AppColors.muted),
                 ),
                 const SizedBox(height: 16),
                 _ProfitHero(
@@ -192,7 +192,7 @@ class _RecentOperations extends StatelessWidget {
         children: [
           const SectionHeader('آخر العمليات'),
           if (data.recentOperations.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: Text('لا توجد عمليات بعد — ابدأ من زر +',
@@ -201,7 +201,7 @@ class _RecentOperations extends StatelessWidget {
             )
           else
             for (var i = 0; i < data.recentOperations.length; i++) ...[
-              if (i > 0) const Divider(height: 18, color: AppColors.lineSoft),
+              if (i > 0) Divider(height: 18, color: AppColors.lineSoft),
               _OperationRow(operation: data.recentOperations[i]),
             ],
         ],
@@ -226,7 +226,8 @@ class _ProfitHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(
-        color: AppColors.accent,
+        // الخلفية الخضراء في الوضعين غامقة كفاية للنص الأبيض فوقها.
+        color: AppColors.accentFill,
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
@@ -401,7 +402,7 @@ class _TaxReminder extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.event_note_rounded, size: 20, color: AppColors.warnFg),
+          Icon(Icons.event_note_rounded, size: 20, color: AppColors.warnFg),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -409,17 +410,17 @@ class _TaxReminder extends StatelessWidget {
               children: [
                 Text(
                   'إقرار القيمة المضافة عن ${_months[prevMonth.month - 1]}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.warnFg),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   'المستحق ${AppFmt.money(vatDue)} — آخر موعد $dueLabel. راجع الفواتير قبل التقديم.',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11.5, height: 1.5, color: AppColors.warnFg),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'المواعيد الفعلية تُضبط من إعدادات الشركة.',
                   style: TextStyle(fontSize: 10.5, color: AppColors.warnFg),
                 ),
@@ -447,7 +448,7 @@ class _OperationRow extends StatelessWidget {
             color: AppColors.accentSoft,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: const Icon(Icons.receipt_long_rounded, size: 17, color: AppColors.accent),
+          child: Icon(Icons.receipt_long_rounded, size: 17, color: AppColors.accent),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -463,7 +464,7 @@ class _OperationRow extends StatelessWidget {
                 children: [
                   Text(operation.date,
                       textDirection: TextDirection.ltr,
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.muted)),
+                      style: TextStyle(fontSize: 10.5, color: AppColors.muted)),
                   const SizedBox(width: 6),
                   StatusPill(operation.kindLabel),
                 ],
@@ -475,7 +476,7 @@ class _OperationRow extends StatelessWidget {
         Text(
           AppFmt.num(operation.amount),
           textDirection: TextDirection.ltr,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
               color: AppColors.text,
@@ -507,7 +508,7 @@ Future<void> showBackupSheet(BuildContext context) async {
             const Text('النسخ الاحتياطي والاستعادة',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            const Text(
+            Text(
                 'خذ نسخة كاملة من بيانات مشروعك، أو استعد نسخة سابقة. الاستعادة تستبدل كل البيانات الحالية.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.5)),
             const SizedBox(height: 16),

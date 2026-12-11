@@ -224,7 +224,7 @@ class SideNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = AppColors.accent;
+    final accent = AppColors.accent;
     final row = Container(
       height: 44,
       padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 10),

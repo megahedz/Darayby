@@ -131,7 +131,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
                         color: AppColors.accentSoft,
                         borderRadius: BorderRadius.circular(AppRadius.ctl),
                       ),
-                      child: const Text(
+                      child: Text(
                         'الحسابات الرئيسية لا تقبل الترحيل، وحسابات الرقابة تتحدّث من العملاء والموردين فقط.',
                         style: TextStyle(
                             fontSize: 12.5, height: 1.5, color: AppColors.okFg),
@@ -155,7 +155,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
                         child: ListView.separated(
                           itemCount: rows.length,
                           separatorBuilder: (_, __) =>
-                              const Divider(height: 1, color: AppColors.lineSoft),
+                              Divider(height: 1, color: AppColors.lineSoft),
                           itemBuilder: (context, i) =>
                               _AccountRow(account: rows[i], wide: wide),
                         ),
@@ -177,7 +177,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
           children: [
             Text(message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted, height: 1.6)),
+                style: TextStyle(color: AppColors.muted, height: 1.6)),
             if (retry) ...[
               const SizedBox(height: 14),
               FilledButton(
@@ -219,7 +219,7 @@ class _AccountRow extends StatelessWidget {
       child: Row(
         children: [
           if (level > 1) ...[
-            const Icon(Icons.subdirectory_arrow_right_rounded,
+            Icon(Icons.subdirectory_arrow_right_rounded,
                 size: 14, color: AppColors.inputBorder),
             const SizedBox(width: 6),
           ],
@@ -257,7 +257,7 @@ class _AccountRow extends StatelessWidget {
                     '${role != null ? ' · $role' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                    style: TextStyle(fontSize: 11, color: AppColors.muted),
                   ),
               ],
             ),

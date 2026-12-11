@@ -122,7 +122,7 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
         children: [
           Text(
             widget.isSale ? 'إلغاء فاتورة مبيعات' : 'إلغاء فاتورة مشتريات',
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
           ),
           const SizedBox(height: 8),
@@ -135,7 +135,7 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
                 borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(color: AppColors.amber),
               ),
-              child: const Text(
+              child: Text(
                 'الفاتورة المُرحَّلة لا تُعدَّل ولا تُحذف. الإلغاء ينشئ '
                 'إشعارًا جديدًا وقيدًا عكسيًا، والأصل يُعلَّم «ملغاة».',
                 style: TextStyle(fontSize: 12, color: AppColors.amber, height: 1.5),
@@ -183,13 +183,13 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.check_circle_rounded,
+                  Icon(Icons.check_circle_rounded,
                       color: AppColors.okFg, size: 22),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'تم إنشاء $noticeWord رقم $_doneNumber — والأصل اتعلم «ملغاة».',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12.5, color: AppColors.okFg, height: 1.5),
                     ),
                   ),

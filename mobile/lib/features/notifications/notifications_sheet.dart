@@ -27,20 +27,20 @@ Future<void> showNotificationsSheet(BuildContext context) async {
           children: [
             Row(
               children: [
-                const IconTile(
+                IconTile(
                   icon: Icons.notifications_rounded,
                   background: AppColors.blueTint,
                   color: AppColors.primary,
                   size: 40,
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text('التنبيهات',
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                  icon: Icon(Icons.close, color: AppColors.textSecondary),
                   onPressed: () => Navigator.of(sheetCtx).pop(),
                 ),
               ],
@@ -54,7 +54,7 @@ Future<void> showNotificationsSheet(BuildContext context) async {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (snapshot.hasError) {
-                    return const Center(
+                    return Center(
                       child: Text('تعذر تحميل التنبيهات — تأكد من الاتصال.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: AppColors.textSecondary)),
@@ -67,14 +67,14 @@ Future<void> showNotificationsSheet(BuildContext context) async {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const SizedBox(height: 24),
-                        const IconTile(
+                        IconTile(
                           icon: Icons.check_circle_rounded,
                           background: AppColors.greenTint,
                           color: AppColors.greenDark,
                           size: 56,
                         ),
                         const SizedBox(height: 12),
-                        const Text('كل شيء تحت السيطرة — لا توجد تنبيهات',
+                        Text('كل شيء تحت السيطرة — لا توجد تنبيهات',
                             style: TextStyle(color: AppColors.textSecondary)),
                         const SizedBox(height: 24),
                       ],
@@ -137,11 +137,11 @@ class _AlertCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy)),
                 const SizedBox(height: 2),
                 Text(body,
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
               ],
             ),
           ),

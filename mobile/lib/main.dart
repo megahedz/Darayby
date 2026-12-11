@@ -8,8 +8,10 @@ import 'core/app_config.dart';
 import 'core/local_store.dart';
 import 'core/session.dart';
 import 'core/sync_manager.dart';
+import 'core/theme_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/home/home_shell.dart';
+import 'ui/app_theme_scope.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
@@ -19,6 +21,9 @@ Future<void> main() async {
   // رقم الإصدار يُقرأ من الحزمة نفسها (pubspec → version.json/بيانات
   // الحزمة) قبل أول إطار، فلا يحتاج أي تحديث يدوي بعد كل بناء.
   await AppConfig.loadVersion();
+  // الوضع المحفوظ (تلقائي/فاتح/داكن) يتحمّل قبل أول إطار: من غيره التطبيق
+  // يفتح فاتح ويتحوّل للداكن بعد لحظة.
+  await ThemeController.instance.load();
   await AppSession.instance.restore();
   // خرج اتعمل أوفلاين قبل كده وطلب الإلغاء لسه معلّق: نحاول نبعته من غير
   // ما نستنى الشبكة (best-effort — ما بيعطّلش فتح التطبيق).
@@ -46,9 +51,26 @@ class HesabatakApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ThemeController.instance,
+      builder: (context, _) => _app(),
+    );
+  }
+
+  Widget _app() {
     return MaterialApp(
+      // مفتاح بيتغيّر مع الوضع: الشجرة كلها تتبني من جديد فتاخد الألوان
+      // الجديدة بدل ما تفضل مرسومة بالوضع القديم.
+      key: ValueKey(ThemeController.instance.mode),
+      builder: (context, child) =>
+          AppThemeScope(child: child ?? const SizedBox.shrink()),
       title: 'ضرايبي',
       debugShowCheckedModeBanner: false,
+      // الوضع الداكن/الفاتح/التلقائي؛ والـpalette العامة تتحدّث قبل بناء
+      // الشجرة فيبقى كل لون في الشاشات مطابق للـtheme.
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeController.instance.mode,
       locale: const Locale('ar', 'EG'),
       supportedLocales: const [Locale('ar', 'EG'), Locale('en', 'US')],
       localizationsDelegates: const [
@@ -56,7 +78,6 @@ class HesabatakApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: AppTheme.light,
       home: const Directionality(
         textDirection: TextDirection.rtl,
         child: _AuthGate(),

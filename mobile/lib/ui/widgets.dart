@@ -266,7 +266,7 @@ class _LogoPainter extends CustomPainter {
       Radius.circular(radius),
     );
 
-    canvas.drawRRect(rrect, Paint()..color = const Color(0xFF162C4A));
+    canvas.drawRRect(rrect, Paint()..color = AppColors.logoInk);
     canvas.save();
     canvas.clipRRect(rrect);
 
@@ -282,19 +282,19 @@ class _LogoPainter extends CustomPainter {
       ..moveTo(286 * s, 500 * s)
       ..lineTo(386 * s, 604 * s)
       ..lineTo(536 * s, 404 * s);
-    canvas.drawPath(check, stroke(const Color(0xFFC9A227), 78));
+    canvas.drawPath(check, stroke(AppColors.logoGold, 78));
 
     // الشرطة البيضاء المائلة
     canvas.drawLine(
       Offset(432 * s, 812 * s),
       Offset(704 * s, 300 * s),
-      stroke(Colors.white, 86),
+      stroke(AppColors.logoLight, 86),
     );
 
     // حلقة النسبة المئوية
     final center = Offset(706 * s, 700 * s);
-    canvas.drawCircle(center, 150 * s, Paint()..color = Colors.white);
-    canvas.drawCircle(center, 58 * s, Paint()..color = const Color(0xFF162C4A));
+    canvas.drawCircle(center, 150 * s, Paint()..color = AppColors.logoLight);
+    canvas.drawCircle(center, 58 * s, Paint()..color = AppColors.logoInk);
 
     canvas.restore();
   }
@@ -374,7 +374,7 @@ class StatCard extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     height: 1.3,
                     fontWeight: FontWeight.w600,
@@ -392,7 +392,7 @@ class StatCard extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 21,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,
@@ -525,10 +525,10 @@ class _InstallTopBannerState extends State<InstallTopBanner> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.install_mobile_rounded,
+          Icon(Icons.install_mobile_rounded,
               size: 20, color: AppColors.primary),
-          const SizedBox(width: 8),
-          const Expanded(
+          SizedBox(width: 8),
+          Expanded(
             child: Text(
               'ثبّت «ضرايبي» على جهازك — يفتح من أيقونة ويعمل من غير إنترنت.',
               style: TextStyle(fontSize: 12, height: 1.4, color: AppColors.text),
@@ -536,7 +536,7 @@ class _InstallTopBannerState extends State<InstallTopBanner> {
           ),
           TextButton(
             onPressed: () => _install(context),
-            child: const Text('تثبيت'),
+            child: Text('تثبيت'),
           ),
           TextButton(
             onPressed: _notNow,
@@ -544,7 +544,7 @@ class _InstallTopBannerState extends State<InstallTopBanner> {
               foregroundColor: AppColors.muted,
               visualDensity: VisualDensity.compact,
             ),
-            child: const Text('مش دلوقتي', style: TextStyle(fontSize: 12)),
+            child: Text('مش دلوقتي', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -562,11 +562,11 @@ Future<void> _showIosSheet(BuildContext context) {
       textDirection: TextDirection.rtl,
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: const [
+            children: [
               Text('إضافة «ضرايبي» للشاشة الرئيسية',
                   style: TextStyle(
                       fontSize: 16,
@@ -599,7 +599,7 @@ Future<void> _showIosSheet(BuildContext context) {
 }
 
 class _IosStep extends StatelessWidget {
-  const _IosStep({required this.number, required this.icon, required this.text});
+  _IosStep({required this.number, required this.icon, required this.text});
 
   final String number;
   final IconData icon;
@@ -619,10 +619,10 @@ class _IosStep extends StatelessWidget {
           ),
           child: Icon(icon, size: 18, color: AppColors.accent),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: 12),
         Expanded(
           child: Text(text,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13, height: 1.6, color: AppColors.text2)),
         ),
       ],
@@ -637,12 +637,12 @@ Future<void> _showManualDialog(BuildContext context) {
     builder: (ctx) => Directionality(
       textDirection: TextDirection.rtl,
       child: AlertDialog(
-        title: const Text('تثبيت التطبيق من المتصفح'),
-        content: const Text(
+        title: Text('تثبيت التطبيق من المتصفح'),
+        content: Text(
             'افتح قائمة المتصفح (⋮) واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('حسنًا')),
+              onPressed: () => Navigator.pop(ctx), child: Text('حسنًا')),
         ],
       ),
     ),
@@ -655,14 +655,14 @@ Future<void> _showManualDialog(BuildContext context) {
 /// ولو المتصفح مش عارض التثبيت (سفاري على الآيفون مثلًا) تعرض خطوات الإضافة
 /// من قائمة المتصفح بدل ما تسيب المستخدم حاير.
 class InstallAppCard extends StatelessWidget {
-  const InstallAppCard({super.key});
+  InstallAppCard({super.key});
 
   @override
   Widget build(BuildContext context) {
     // داخل APK/EXE التطبيق مثبّت أصلًا — البطاقة مالهاش معنى هناك.
-    if (!kIsWeb) return const SizedBox.shrink();
+    if (!kIsWeb) return SizedBox.shrink();
     if (AppInstaller.isInstalled) {
-      return const SectionCard(
+      return SectionCard(
         child: Row(
           children: [
             IconTile(
@@ -687,7 +687,7 @@ class InstallAppCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
               IconTile(
                 icon: Icons.install_mobile_rounded,
@@ -703,17 +703,17 @@ class InstallAppCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          const Text(
+          SizedBox(height: 8),
+          Text(
             'ثبّت «ضرايبي» كتطبيق على الموبايل أو الكمبيوتر: يفتح من أيقونة زي أي برنامج '
             'ويعمل من غير إنترنت — وأي عملية تعملها بدون نت تتزامن لوحدها أول ما النت يرجع.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.5),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           GradientButton.icon(
             onPressed: () => _install(context),
-            icon: const Icon(Icons.download_rounded, size: 20),
-            label: const Text('تثبيت الآن'),
+            icon: Icon(Icons.download_rounded, size: 20),
+            label: Text('تثبيت الآن'),
           ),
         ],
       ),
@@ -731,8 +731,8 @@ class InstallAppCard extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('تثبيت التطبيق من المتصفح'),
-          content: const Column(
+          title: Text('تثبيت التطبيق من المتصفح'),
+          content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -747,7 +747,7 @@ class InstallAppCard extends StatelessWidget {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('تمام')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('تمام')),
           ],
         ),
       ),
@@ -758,7 +758,7 @@ class InstallAppCard extends StatelessWidget {
 /// رسم بياني أعمدة بسيط للمبيعات (بدون حزم خارجية) — كالمرجع تمامًا:
 /// أعمدة زرقاء فوق خط شبكة أفقي مع قيم على المحور.
 class SalesBarChart extends StatelessWidget {
-  const SalesBarChart({super.key, required this.data});
+  SalesBarChart({super.key, required this.data});
   /// [(تسمية الشهر، القيمة)]
   final List<(String, double)> data;
 
@@ -791,7 +791,7 @@ class SalesBarChart extends StatelessWidget {
                               child: Text(
                                 AppFmt.num(s),
                                 textAlign: TextAlign.left,
-                                style: const TextStyle(fontSize: 9, color: AppColors.textSecondary),
+                                style: TextStyle(fontSize: 9, color: AppColors.textSecondary),
                               ),
                             ),
                             Expanded(child: Container(height: 1, color: AppColors.border)),
@@ -811,19 +811,19 @@ class SalesBarChart extends StatelessWidget {
                     final ratio = top == 0 ? 0.0 : (d.$2 / top).clamp(0.02, 1.0);
                     return Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        padding: EdgeInsets.symmetric(horizontal: 5),
                         child: Align(
                           alignment: Alignment.bottomCenter,
                           child: FractionallySizedBox(
                             heightFactor: ratio,
                             child: Container(
                               decoration: BoxDecoration(
-                                gradient: const LinearGradient(
+                                gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [Color(0xFF5B9BEA), Color(0xFF1565C0)],
                                 ),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
                               ),
                             ),
                           ),
@@ -836,10 +836,10 @@ class SalesBarChart extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Row(
           children: [
-            const SizedBox(width: 52),
+            SizedBox(width: 52),
             Expanded(
               child: Row(
                 children: data
@@ -847,7 +847,7 @@ class SalesBarChart extends StatelessWidget {
                           child: Text(
                             d.$1,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                            style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
                           ),
                         ))
                     .toList(),
@@ -872,7 +872,7 @@ class SalesBarChart extends StatelessWidget {
 /// جدول بسيط للديسكتوب: رؤوس أعمدة واضحة، صفوف بارتفاع ثابت، خط فاصل
 /// وتأثير مرور — بدل بطاقات ممتدة بعرض النافذة.
 class AppDataTable extends StatelessWidget {
-  const AppDataTable({
+  AppDataTable({
     super.key,
     required this.columns,
     required this.rows,
@@ -896,7 +896,7 @@ class AppDataTable extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             color: AppColors.lineSoft,
             child: Row(
               children: [
@@ -905,7 +905,7 @@ class AppDataTable extends StatelessWidget {
                     flex: flex,
                     child: Text(
                       label,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.text2),
@@ -915,15 +915,15 @@ class AppDataTable extends StatelessWidget {
             ),
           ),
           for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: AppColors.lineSoft),
+            if (i > 0) Divider(height: 1, color: AppColors.lineSoft),
             Material(
               color: AppColors.surface,
               child: InkWell(
                 hoverColor: AppColors.background,
                 onTap: onTap == null ? null : () => onTap!(i),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 54),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  constraints: BoxConstraints(minHeight: 54),
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Row(
                     children: [
                       for (var c = 0; c < columns.length; c++)
@@ -934,7 +934,7 @@ class AppDataTable extends StatelessWidget {
                                   alignment: AlignmentDirectional.centerStart,
                                   child: rows[i][c],
                                 )
-                              : const SizedBox.shrink(),
+                              : SizedBox.shrink(),
                         ),
                     ],
                   ),
@@ -950,15 +950,15 @@ class AppDataTable extends StatelessWidget {
 
 /// صف قائمة قياسي (أيقونة + عنوان + سطر فرعي + رصيد + سهم).
 class AppListTile extends StatelessWidget {
-  const AppListTile({
+  AppListTile({
     super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     this.trailingLabel,
     this.trailingColor,
-    this.iconColor = AppColors.primary,
-    this.iconBackground = AppColors.greenTint,
+    this.iconColor,
+    this.iconBackground,
     this.onTap,
     this.trailingChevron = true,
   });
@@ -968,8 +968,8 @@ class AppListTile extends StatelessWidget {
   final String subtitle;
   final String? trailingLabel;
   final Color? trailingColor;
-  final Color iconColor;
-  final Color iconBackground;
+  final Color? iconColor;
+  final Color? iconBackground;
   final VoidCallback? onTap;
   final bool trailingChevron;
 
@@ -983,7 +983,13 @@ class AppListTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
           children: [
-            IconTile(icon: icon, background: iconBackground, color: iconColor, size: 44, radius: 14),
+            IconTile(
+              icon: icon,
+              background: iconBackground ?? AppColors.greenTint,
+              color: iconColor ?? AppColors.primary,
+              size: 44,
+              radius: 14,
+            ),
             const SizedBox(width: 13),
             Expanded(
               child: Column(
@@ -992,7 +998,7 @@ class AppListTile extends StatelessWidget {
                   Text(title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.2,
@@ -1001,7 +1007,7 @@ class AppListTile extends StatelessWidget {
                   Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                 ],
               ),
             ),
@@ -1019,7 +1025,7 @@ class AppListTile extends StatelessWidget {
             ],
             if (trailingChevron) ...[
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_left_rounded, size: 20, color: AppColors.textSecondary),
+              Icon(Icons.chevron_left_rounded, size: 20, color: AppColors.textSecondary),
             ],
           ],
         ),
@@ -1097,7 +1103,7 @@ class ItemRow extends StatelessWidget {
           // في RTL تظهر أيقونة الحذف في بداية الصف (يمين) كالمرجع.
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.delete_outline, color: AppColors.red, size: 20),
+            icon: Icon(Icons.delete_outline, color: AppColors.red, size: 20),
             onPressed: onDelete,
           ),
           Expanded(child: child),
@@ -1124,8 +1130,8 @@ class SummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = emphasized
-        ? const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)
-        : const TextStyle(fontSize: 13.5, color: AppColors.textSecondary);
+        ? TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)
+        : TextStyle(fontSize: 13.5, color: AppColors.textSecondary);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -1215,7 +1221,7 @@ class KpiTile extends StatelessWidget {
                     label,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12, height: 1.35, color: AppColors.muted),
                   ),
                 ),
@@ -1378,7 +1384,7 @@ class AppDrawer extends StatelessWidget {
                       padding: EdgeInsets.fromLTRB(10, g == 0 ? 2 : 10, 10, 4),
                       child: Text(
                         groups[g].title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.3,
@@ -1412,7 +1418,7 @@ class AppDrawer extends StatelessWidget {
                 child: ListTile(
                   dense: true,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-                  leading: const CircleAvatar(
+                  leading: CircleAvatar(
                     radius: 17,
                     backgroundColor: AppColors.greenTint,
                     child: Icon(Icons.person_outline_rounded, size: 19, color: AppColors.primary),
@@ -1424,7 +1430,7 @@ class AppDrawer extends StatelessWidget {
                   subtitle: const Text('تسجيل الخروج من الحساب', style: TextStyle(fontSize: 11)),
                   trailing: IconButton(
                     tooltip: 'تسجيل الخروج',
-                    icon: const Icon(Icons.logout_rounded, size: 19, color: AppColors.red),
+                    icon: Icon(Icons.logout_rounded, size: 19, color: AppColors.red),
                     onPressed: onLogout,
                   ),
                   onTap: onLogout,
@@ -1459,12 +1465,12 @@ class _DrawerItem extends StatelessWidget {
       curve: Curves.easeOut,
       margin: const EdgeInsets.symmetric(vertical: 1),
       decoration: BoxDecoration(
-        color: active ? AppColors.primary : Colors.transparent,
+        color: active ? AppColors.accentFill : Colors.transparent,
         borderRadius: BorderRadius.circular(AppRadius.md),
         boxShadow: active
             ? [
                 BoxShadow(
-                  color: AppColors.primary.withOpacity(0.22),
+                  color: AppColors.accentFill.withOpacity(0.22),
                   blurRadius: 16,
                   offset: const Offset(0, 6),
                 ),
@@ -1486,7 +1492,7 @@ class _DrawerItem extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                    color: active ? Colors.white : AppColors.navy,
+                    color: active ? AppColors.onAccent : AppColors.navy,
                   ),
                   child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),

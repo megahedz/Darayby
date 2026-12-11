@@ -274,13 +274,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         builder: (ctx, setLocal) => AlertDialog(
           backgroundColor: AppColors.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('الدفع بالبنك',
+          title: Text('الدفع بالبنك',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('طريقة السداد',
+              Text('طريقة السداد',
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               const SizedBox(height: 8),
               Row(
@@ -506,7 +506,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('بيانات الإقرار الضريبي',
+          Text('بيانات الإقرار الضريبي',
               style: TextStyle(
                   fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text)),
           const SizedBox(height: 10),
@@ -625,7 +625,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       appBar: AppHeader(title: 'فاتورة مبيعات', showBack: true, actions: [
         IconButton(
           tooltip: 'إلغاء فاتورة',
-          icon: const Icon(Icons.cancel_outlined, color: AppColors.danger),
+          icon: Icon(Icons.cancel_outlined, color: AppColors.danger),
           onPressed: () => showCancelInvoiceSheet(context, isSale: true),
         ),
       ]),
@@ -647,7 +647,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.border),
                     ),
-                    child: Text(_invoiceNumber, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+                    child: Text(_invoiceNumber, style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
                   ),
                 ),
               ),
@@ -662,13 +662,13 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       height: 48,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.surface,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.primary),
+                          Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.primary),
                           const SizedBox(width: 8),
                           // Flexible + ellipsis: التاريخ ما يفيضش في العمود
                           // الضيق على الموبايل (كان فيه overflow 21px).
@@ -677,7 +677,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                               _dateController.text,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14),
+                              style: TextStyle(
+                                  fontSize: 14, color: AppColors.text),
                             ),
                           ),
                         ],
@@ -719,7 +720,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 IconButton(
                   onPressed: _addCustomer,
                   tooltip: 'عميل جديد',
-                  icon: const Icon(Icons.person_add_alt_1, color: AppColors.primary),
+                  icon: Icon(Icons.person_add_alt_1, color: AppColors.primary),
                 ),
               ],
             ),
@@ -736,7 +737,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 children: [
                   Expanded(
                     child: Text(_customersError!,
-                        style: const TextStyle(fontSize: 12, color: AppColors.danger)),
+                        style: TextStyle(fontSize: 12, color: AppColors.danger)),
                   ),
                   TextButton(
                     onPressed: _customersLoading ? null : _refreshCustomers,
@@ -833,7 +834,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('البنود',
+                    Text('البنود',
                         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
                     GradientButton.icon(
                       onPressed: () => setState(() => _items.add(_InvoiceItem())),
@@ -852,7 +853,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                     color: AppColors.greyTint,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       SizedBox(width: 36, child: Text('', style: TextStyle(fontSize: 11))),
                       Expanded(flex: 4, child: Text('الصنف / الخدمة', style: _headerStyle)),
@@ -892,9 +893,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.account_balance_outlined, size: 18, color: AppColors.primary),
+                            Icon(Icons.account_balance_outlined, size: 18, color: AppColors.primary),
                             const SizedBox(width: 8),
-                            const Text('ضريبة الخصم (قانون 91 لسنة 2005)',
+                            Text('ضريبة الخصم (قانون 91 لسنة 2005)',
                                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
                             const Spacer(),
                             DropdownButton<String>(
@@ -952,7 +953,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                           ),
                           child: Text(
                             AppFmt.money(_remaining),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy),
                           ),
                         ),
                       ),
@@ -1040,7 +1041,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 child: IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.delete_outline, color: AppColors.red, size: 20),
+                  icon: Icon(Icons.delete_outline, color: AppColors.red, size: 20),
                   onPressed: _items.length > 1
                       ? () => setState(() {
                             _items.removeAt(index).dispose();
@@ -1068,7 +1069,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 child: Text(
                   AppFmt.num(item.lineTotal),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy),
                 ),
               ),
             ],
@@ -1100,7 +1101,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       isDense: true,
                       // الوصف اختياري دائمًا — اسم الصنف وحده يكفي.
                       hintText: 'وصف إضافي (اختياري) — مثال: إعداد عقد إيجار',
-                      hintStyle: const TextStyle(
+                      hintStyle: TextStyle(
                           fontSize: 11.5, color: AppColors.textSecondary),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1108,18 +1109,18 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                     onChanged: (v) => item.description = v,
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 SizedBox(
                   width: 96,
                   child: TextField(
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: TextInputType.numberWithOptions(decimal: true),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12.5),
+                    style: TextStyle(fontSize: 12.5),
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: 'خصم',
                       hintStyle: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     onChanged: (v) => setState(() => item.discount = double.tryParse(v) ?? 0),
@@ -1149,8 +1150,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           controller: controller,
           focusNode: focusNode,
           textInputAction: TextInputAction.next,
-          style: const TextStyle(fontSize: 12.5),
-          decoration: const InputDecoration(
+          style: TextStyle(fontSize: 12.5),
+          decoration: InputDecoration(
             isDense: true,
             hintText: 'اكتب اسم الصنف…',
             hintStyle: TextStyle(fontSize: 12),
@@ -1167,7 +1168,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(10),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 240, maxWidth: 360),
+              constraints: BoxConstraints(maxHeight: 240, maxWidth: 360),
               child: ListView.builder(
                 padding: EdgeInsets.zero,
                 shrinkWrap: true,
@@ -1176,7 +1177,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                   final option = options.elementAt(index);
                   return ListTile(
                     dense: true,
-                    title: Text(option, style: const TextStyle(fontSize: 12.5)),
+                    title: Text(option, style: TextStyle(fontSize: 12.5)),
                     onTap: () => onSelected(option),
                   );
                 },
@@ -1192,10 +1193,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   Widget _priceField(TextEditingController controller, ValueChanged<double> onChanged) {
     return TextField(
       controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 13),
-      decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+      style: TextStyle(fontSize: 13),
+      decoration: InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
       onChanged: (v) => setState(() => onChanged(double.tryParse(v) ?? 0)),
     );
   }
@@ -1203,10 +1204,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   Widget _numField(double initial, ValueChanged<double> onChanged) {
     return TextFormField(
       initialValue: initial == 0 ? '' : AppFmt.num(initial),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 13),
-      decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+      style: TextStyle(fontSize: 13),
+      decoration: InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
       onChanged: (v) {
         setState(() => onChanged(double.tryParse(v) ?? 0));
       },
@@ -1214,7 +1215,8 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   }
 }
 
-const _headerStyle = TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary);
+TextStyle get _headerStyle =>
+    TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary);
 
 class _LabeledField extends StatelessWidget {
   const _LabeledField({required this.label, required this.child});
@@ -1226,7 +1228,7 @@ class _LabeledField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        Text(label, style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
         const SizedBox(height: 6),
         child,
       ],
@@ -1248,7 +1250,7 @@ class _PaymentClearedHint extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.border),
       ),
-      child: const Text(
+      child: Text(
         'آجل — بدون طريقة دفع',
         style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
       ),
@@ -1271,16 +1273,16 @@ class _SegmentChip extends StatelessWidget {
         height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : Colors.white,
+          color: selected ? AppColors.accentFill : AppColors.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? AppColors.primary : AppColors.border),
+          border: Border.all(color: selected ? AppColors.accentFill : AppColors.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? AppColors.onAccent : AppColors.textSecondary,
           ),
         ),
       ),

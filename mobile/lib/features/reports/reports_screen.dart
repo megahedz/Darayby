@@ -43,7 +43,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
         actions: [
           IconButton(
             tooltip: 'تصدير PDF/Excel',
-            icon: const Icon(Icons.ios_share, color: AppColors.navy, size: 20),
+            icon: Icon(Icons.ios_share, color: AppColors.navy, size: 20),
             onPressed: () => shareReportExport(context, 'sales'),
           ),
         ],
@@ -328,7 +328,7 @@ class _DetailedReportListState extends State<_DetailedReportList> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Column(children: [
-                  const Text('تعذر تحميل التقرير — تأكد من الاتصال وحاول مرة أخرى.',
+                  Text('تعذر تحميل التقرير — تأكد من الاتصال وحاول مرة أخرى.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.textSecondary)),
                   const SizedBox(height: 10),
@@ -355,7 +355,7 @@ class _DetailedReportListState extends State<_DetailedReportList> {
                 children: [
                   Expanded(
                     child: Text('$totalLabel: ${AppFmt.money(double.parse(totalValue as String))}',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
                   ),
                   OutlinedButton.icon(
@@ -376,7 +376,7 @@ class _DetailedReportListState extends State<_DetailedReportList> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(widget.emptyText, textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.textSecondary)),
+                      style: TextStyle(color: AppColors.textSecondary)),
                 ),
               )
             else
@@ -422,13 +422,13 @@ class _ReportTile extends StatelessWidget {
                 Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy)),
                 const SizedBox(height: 2),
                 Text(subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ],
             ),
           ),
@@ -513,16 +513,16 @@ class _TrialBalanceTab extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(r['name_ar'] as String,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.navy)),
                                 Text(r['code'] as String,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11, color: AppColors.textSecondary)),
                               ],
                             ),
                           ),
                           Text('${fmt.format(double.parse(r['balance'] as String))} ج.م',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
                         ],
                       ),

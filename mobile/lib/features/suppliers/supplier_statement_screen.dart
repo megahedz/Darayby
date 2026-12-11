@@ -82,12 +82,12 @@ class _SupplierStatementScreenState extends State<SupplierStatementScreen> {
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(line.description,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                       fontSize: 13.5,
                                                       fontWeight: FontWeight.w600,
                                                       color: AppColors.navy)),
                                               Text(line.date,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                       fontSize: 11.5, color: AppColors.textSecondary)),
                                             ],
                                           ),
@@ -107,7 +107,7 @@ class _SupplierStatementScreenState extends State<SupplierStatementScreen> {
                                               ),
                                             ),
                                             Text('الرصيد: ${AppFmt.num(line.runningBalance)}',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                     fontSize: 11, color: AppColors.textSecondary)),
                                           ],
                                         ),
@@ -139,7 +139,7 @@ class _SummaryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        Text(label, style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
         const SizedBox(height: 4),
         Text(value,
             style: TextStyle(

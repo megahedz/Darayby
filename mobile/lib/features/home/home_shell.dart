@@ -225,7 +225,7 @@ class _HomeShellState extends State<HomeShell> {
       case 'المشتريات':
         return const PurchaseInvoiceScreen();
       case 'المصروفات':
-        return const ExpensesScreen();
+        return ExpensesScreen();
       case 'العملاء':
         return const CustomersScreen();
       case 'الموردون':
@@ -235,7 +235,7 @@ class _HomeShellState extends State<HomeShell> {
       case 'الأصناف':
         return const InventoryScreen();
       case 'الخزنة والبنك':
-        return const TreasuryScreen();
+        return TreasuryScreen();
       case 'الأصول الثابتة':
         return const FixedAssetsScreen();
       case 'رأس المال والأرصدة الافتتاحية':
@@ -283,7 +283,7 @@ class _BottomBar extends StatelessWidget {
         children: [
           Positioned.fill(
             child: DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.surface,
                 border: Border(top: BorderSide(color: AppColors.line)),
               ),
@@ -420,7 +420,7 @@ class _NewOperationButtonState extends State<_NewOperationButton>
                         child: Container(
                           width: 64,
                           height: 64,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: AppColors.accent,
                             shape: BoxShape.circle,
                           ),
@@ -491,7 +491,7 @@ class SideBar extends StatelessWidget {
     return Container(
       key: const Key('app-sidebar'),
       width: 264,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(left: BorderSide(color: AppColors.line)),
       ),
@@ -509,7 +509,7 @@ class SideBar extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('ضرايبي',
+                        Text('ضرايبي',
                             style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
@@ -519,7 +519,7 @@ class SideBar extends StatelessWidget {
                           companyName.isEmpty ? 'حسابات مشروعك' : companyName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                               color: AppColors.text2),
@@ -553,7 +553,7 @@ class SideBar extends StatelessWidget {
                         padding: EdgeInsets.fromLTRB(10, g == 0 ? 2 : 16, 10, 6),
                         child: Text(
                           HomeShell.groups[g].title,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
@@ -586,7 +586,7 @@ class SideBar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
               child: Row(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 16,
                     backgroundColor: AppColors.accentSoft,
                     child: Icon(Icons.person_outline_rounded,
@@ -600,7 +600,7 @@ class SideBar extends StatelessWidget {
                         Text(userName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.text)),
@@ -608,7 +608,7 @@ class SideBar extends StatelessWidget {
                           AppSession.instance.userEmail ?? '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 12, color: AppColors.muted),
                         ),
                       ],
@@ -617,7 +617,7 @@ class SideBar extends StatelessWidget {
                   IconButton(
                     tooltip: 'تسجيل الخروج',
                     onPressed: () => AppSession.instance.logout(),
-                    icon: const Icon(Icons.logout_rounded,
+                    icon: Icon(Icons.logout_rounded,
                         size: 20, color: AppColors.text2),
                   ),
                 ],
@@ -648,7 +648,7 @@ class _IconRail extends StatelessWidget {
     return Container(
       key: const Key('app-rail'),
       width: AppBreakpoints.railWidth,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(left: BorderSide(color: AppColors.line)),
       ),
@@ -792,7 +792,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       automaticallyImplyLeading: false,
       leadingWidth: 58,
-      shape: const Border(bottom: BorderSide(color: AppColors.line)),
+      shape: Border(bottom: BorderSide(color: AppColors.line)),
       leading: !showLeading
           ? null
           : showBack
@@ -805,7 +805,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.ctl)),
                 ),
-                icon: const Icon(Icons.arrow_forward_rounded,
+                icon: Icon(Icons.arrow_forward_rounded,
                     size: 20, color: AppColors.text),
                 onPressed: () {
                   final nav = Navigator.of(context);
@@ -827,7 +827,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.ctl)),
                     ),
-                    icon: const Icon(Icons.menu_rounded,
+                    icon: Icon(Icons.menu_rounded,
                         size: 20, color: AppColors.text),
                     onPressed: () {
                       final root = HomeShell.scaffoldKey.currentState;
@@ -907,7 +907,7 @@ class _UserMenu extends StatelessWidget {
           radius: 16,
           backgroundColor: AppColors.accentSoft,
           child: Text(initial,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: AppColors.accent)),

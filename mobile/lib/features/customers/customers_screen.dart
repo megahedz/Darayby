@@ -60,7 +60,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       appBar: AppHeader(title: 'العملاء', showBack: true, actions: [
         IconButton(
           tooltip: 'بحث',
-          icon: const Icon(Icons.search, color: AppColors.navy),
+          icon: Icon(Icons.search, color: AppColors.navy),
           onPressed: () {},
         ),
       ]),
@@ -75,7 +75,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('تعذر تحميل قائمة العملاء.',
+                  Text('تعذر تحميل قائمة العملاء.',
                       style: TextStyle(color: AppColors.textSecondary)),
                   const SizedBox(height: 8),
                   GradientButton(onPressed: _load, child: const Text('إعادة المحاولة')),
@@ -101,7 +101,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       onChanged: (v) => setState(() => _query = v),
                       decoration: InputDecoration(
                         hintText: 'البحث عن عميل...',
-                        prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+                        prefixIcon: Icon(Icons.search, color: AppColors.textSecondary),
                         contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -116,7 +116,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     final customers =
                         all.where((c) => _query.isEmpty || c.name.contains(_query)).toList();
                     if (customers.isEmpty) {
-                      return const Center(
+                      return Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
                           child: Text(
@@ -152,14 +152,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                     Text(c.name,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
                                             color: AppColors.navy)),
                                     Text(c.contactLine,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 13,
                                             color: AppColors.textSecondary)),
                                     Text(
@@ -299,7 +299,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('تم حفظ العميل ✓',
+            Text('تم حفظ العميل ✓',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.greenDark)),
             const SizedBox(height: 12),
             AttachmentField(ownerKind: 'customer', ownerId: _createdId!),
@@ -320,7 +320,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('عميل جديد',
+            Text('عميل جديد',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
             const SizedBox(height: 16),
             TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'اسم العميل')),
@@ -331,7 +331,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
               decoration: const InputDecoration(labelText: 'رقم الهاتف (اختياري)'),
             ),
             const SizedBox(height: 20),
-            const Text('بيانات إضافية (اختياري)',
+            Text('بيانات إضافية (اختياري)',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
             const SizedBox(height: 10),
             TextField(

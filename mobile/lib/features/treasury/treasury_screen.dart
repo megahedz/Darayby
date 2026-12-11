@@ -10,7 +10,7 @@ import '../home/home_shell.dart';
 /// الخزنة والبنك — رصيد كل حساب (من القيود) + سجل حركاته (دفتر الأستاذ)
 /// + تحويل بين الخزينة والبنك، بتصميم النظام الموحد.
 class TreasuryScreen extends StatefulWidget {
-  const TreasuryScreen({super.key});
+  TreasuryScreen({super.key});
 
   @override
   State<TreasuryScreen> createState() => _TreasuryScreenState();
@@ -25,8 +25,10 @@ class _LedgerSummary {
 class _TreasuryScreenState extends State<TreasuryScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
 
-  static const _cash = ('1100', 'الخزينة', Icons.savings_rounded, AppColors.purple, AppColors.purpleTint);
-  static const _bank = ('1200', 'البنك', Icons.account_balance_rounded, AppColors.primary, AppColors.blueTint);
+  static (String, String, IconData, Color, Color) get _cash =>
+      ('1100', 'الخزينة', Icons.savings_rounded, AppColors.purple, AppColors.purpleTint);
+  static (String, String, IconData, Color, Color) get _bank =>
+      ('1200', 'البنك', Icons.account_balance_rounded, AppColors.primary, AppColors.blueTint);
 
   _LedgerSummary? _cashData;
   _LedgerSummary? _bankData;
@@ -94,7 +96,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('تحويل بين الحسابات',
+              Text('تحويل بين الحسابات',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(height: 14),
               Row(
@@ -109,7 +111,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       onChanged: (v) => setSheetState(() => from = v!),
                     ),
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 8),
                     child: Icon(Icons.swap_horiz_rounded, color: AppColors.primary),
                   ),
@@ -126,7 +128,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'التحويل مسموح بين الخزينة والبنك فقط. الأصل الثابت أو المصروف لا يصلح كوجهة.',
                 style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
               ),
@@ -238,13 +240,13 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
         children: [
           IconTile(icon: icon, background: bg, color: fg, size: 44),
           const SizedBox(height: 10),
-          Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               AppFmt.money(data?.closingBalance ?? 0),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
             ),
           ),
         ],
@@ -266,7 +268,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
             child: SectionHeader('حركات $label'),
           ),
           if (lines.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 18),
               child: Text('لا توجد حركات بعد',
                   textAlign: TextAlign.center,
@@ -285,10 +287,10 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                           Text(line['description'] as String? ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
                           Text(line['date'] as String? ?? '',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 11, color: AppColors.textSecondary)),
                         ],
                       ),
@@ -310,7 +312,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                           ),
                         ),
                         Text('رصيد ${fmt.format(double.tryParse(line['balance'] as String? ?? '') ?? 0)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11, color: AppColors.textSecondary)),
                       ],
                     ),
@@ -333,7 +335,7 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('تعذر تحميل الأرصدة. تأكد من الاتصال وحاول مرة أخرى.',
+          Text('تعذر تحميل الأرصدة. تأكد من الاتصال وحاول مرة أخرى.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary)),
           const SizedBox(height: 12),

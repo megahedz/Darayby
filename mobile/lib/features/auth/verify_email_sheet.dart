@@ -53,7 +53,7 @@ Future<bool> showVerifyEmailDialog(BuildContext context,
               ),
               if (hint != null)
                 Text(hint!,
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: AppColors.muted, fontSize: 12)),
             ],
           ),

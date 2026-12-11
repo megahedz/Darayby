@@ -19,7 +19,12 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="ضرايبي — حسابات مشروعك ببساطة: مبيعات، مشتريات، مصروفات وضرائب وتقارير، تعمل على المتصفح وعلى الجهاز بدون إنترنت.">
-  <meta name="theme-color" content="#0E7C6B">
+  <!-- لون شريط المتصفح يتبع وضع العرض (فاتح/داكن) — وفي اختيار «تلقائي»
+       يتبع إعداد الجهاز. السكربت تحت بيغيّر اللون لو المستخدم اختار وضعًا
+       صريحًا من داخل التطبيق. -->
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F7F9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1316">
+  <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
 
   <!-- PWA: يفتح كتطبيق مستقل (بدون شريط المتصفح) بعد التثبيت -->
@@ -40,7 +45,12 @@
       margin: 0;
       padding: 0;
       height: 100%;
-      background: #F4F7F9;
+      background: #F6F7F9;
+    }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #0E1316; }
+      #splash { background: linear-gradient(135deg, #0E1316 0%, #0B3A31 100%); }
+      #splash .card { background: rgba(22, 30, 35, 0.72); }
     }
     /* شاشة تحميل بنفس هوية التطبيق — تختفي عند أول إطار. */
     #splash {
@@ -106,6 +116,25 @@
     (mobile/lib/core/app_installer_web.dart).
   -->
   <script>
+    // وضع العرض المحفوظ في التطبيق (نفس مفتاح LocalStore). الاختيار الصريح
+    // فاتح/داكن بيغلب إعداد الجهاز، و«تلقائي» بيسيب الـmedia queries.
+    (function () {
+      var mode = 'system';
+      try { mode = localStorage.getItem('darayby.meta.theme_mode') || 'system'; } catch (e) {}
+      var dark = mode === 'dark' || (mode !== 'light' &&
+        window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var color = dark ? '#0E1316' : '#F6F7F9';
+      if (mode === 'dark' || mode === 'light') {
+        var metas = document.querySelectorAll('meta[name="theme-color"]');
+        for (var i = 0; i < metas.length; i++) {
+          metas[i].setAttribute('content', color);
+          metas[i].removeAttribute('media');
+        }
+      }
+      var link = document.querySelector('link[rel="manifest"]');
+      if (link && dark) link.setAttribute('href', 'manifest-dark.json');
+    })();
+
     window.daraybyInstallPrompt = null;
     window.addEventListener('beforeinstallprompt', function (event) {
       event.preventDefault();

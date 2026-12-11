@@ -171,7 +171,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               if (error != null) ...[
                 const SizedBox(height: 10),
-                Text(error!, style: const TextStyle(color: AppColors.red, fontSize: 12)),
+                Text(error!, style: TextStyle(color: AppColors.red, fontSize: 12)),
               ],
             ],
           ),
@@ -439,10 +439,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         hintText: 'محل / ورشة / مقاولات…'),
                   ),
                   const SizedBox(height: 16),
-                  const Text('إعدادات الضريبة',
+                  Text('إعدادات الضريبة',
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'الإجابات دي بتضبط حساب الضريبة من أول يوم — وتقدر تعدّلها بعدين من «الإعدادات».',
                     style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                   ),
@@ -452,7 +452,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('الشركة مسجلة في القيمة المضافة',
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('لو مش مسجلة: التطبيق هيخفي حقول الضريبة',
+                    subtitle: Text('لو مش مسجلة: التطبيق هيخفي حقول الضريبة',
                         style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
                   ),
                   if (vatRegistered) ...[
@@ -472,10 +472,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text('رأس المال (اختياري)',
+                  Text('رأس المال (اختياري)',
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'اكتب مقدار رأس المال وتوزيعه: النقدي في الخزينة، وقيمة الأصول التي صرفتها على الشركة (معدات/أثاث/بضاعة).',
                     style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                   ),
@@ -542,11 +542,11 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('الشركة: $companyName',
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
+                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
               const SizedBox(height: 12),
               if (total > 0) ...[
                 Text('مقدار رأس المال: ${AppFmt.money(total)}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
                 const SizedBox(height: 8),
                 _capitalLine('نقدية في الخزينة', setup.cash),
                 const SizedBox(height: 4),
@@ -561,7 +561,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: capitalPosted ? AppColors.greenDark : AppColors.red),
                 ),
               ] else
-                const Text('لم تُدخل رأس مالًا الآن — يمكنك إضافته لاحقًا من «إيداع رأس مال».',
+                Text('لم تُدخل رأس مالًا الآن — يمكنك إضافته لاحقًا من «إيداع رأس مال».',
                     style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
             ],
           ),
@@ -580,11 +580,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _capitalLine(String label, double value) => Row(
         children: [
-          const Icon(Icons.circle, size: 8, color: AppColors.primary),
+          Icon(Icons.circle, size: 8, color: AppColors.primary),
           const SizedBox(width: 8),
           Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
           Text(AppFmt.money(value),
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
         ],
       );
@@ -635,11 +635,12 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        // نفس تدرّج الصفحة في الوضعين: لمحة أخضر أعلى ثم خلفية التطبيق.
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFE7F3EF), Color(0xFFF4F7F9), Color(0xFFF7FAFB)],
+            colors: [AppColors.accentSoft, AppColors.bg, AppColors.bg],
           ),
         ),
         child: SafeArea(
@@ -662,7 +663,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(9),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surface,
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: AppShadows.card,
                         ),
@@ -673,7 +674,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       _isRegisterMode ? 'أنشئ حسابك' : 'أهلاً بعودتك',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 25,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.6,
@@ -685,7 +686,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? 'دقيقة واحدة وتبدأ في تسجيل حسابات مشروعك'
                           : 'سجّل الدخول لمتابعة حساباتك ومبيعاتك',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13.5, height: 1.5, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 13.5, height: 1.5, color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 10),
                     // طمأنة صريحة: كلمة المرور مشفرة دائمًا على السيرفر.
@@ -696,7 +697,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: AppColors.greenTint,
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.greenDark),
@@ -810,7 +811,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           if (_error != null) ...[
                             const SizedBox(height: 12),
                             SelectableText(_error!,
-                                style: const TextStyle(color: AppColors.red, fontSize: 13),
+                                style: TextStyle(color: AppColors.red, fontSize: 13),
                                 textAlign: TextAlign.center),
                           ],
                           const SizedBox(height: 8),
@@ -830,7 +831,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  const Text('تذكّني', style: TextStyle(fontSize: 13.5, color: AppColors.navy)),
+                                  Text('تذكّني', style: TextStyle(fontSize: 13.5, color: AppColors.navy)),
                                 ],
                               ),
                               TextButton(
@@ -845,7 +846,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       },
                                 child: Text(
                                   _isRegisterMode ? 'لديك حساب؟ سجّل الدخول' : 'نسيت كلمة المرور؟',
-                                  style: const TextStyle(fontSize: 13, color: AppColors.primary),
+                                  style: TextStyle(fontSize: 13, color: AppColors.primary),
                                 ),
                               ),
                             ],
@@ -943,7 +944,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 4),
                             TextButton(
                               onPressed: _loading ? null : () => setState(() => _isRegisterMode = true),
-                              child: const Text('حساب جديد؟ أنشئ حسابًا',
+                              child: Text('حساب جديد؟ أنشئ حسابًا',
                                   style: TextStyle(color: AppColors.textSecondary)),
                             ),
                           ],
@@ -969,7 +970,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             label: const Text('المتابعة بحساب Google'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.navy,
-                              side: const BorderSide(color: AppColors.greyTint),
+                              side: BorderSide(color: AppColors.greyTint),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
                           ),
@@ -984,7 +985,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? 'ضرايبي'
                           : 'ضرايبي • إصدار ${AppConfig.appVersion}',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                     ),
                   ],
                 ),

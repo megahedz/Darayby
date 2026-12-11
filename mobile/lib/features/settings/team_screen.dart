@@ -89,10 +89,10 @@ class _TeamScreenState extends State<TeamScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إضافة عضو',
+              Text('إضافة عضو',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'يجب أن يكون المستخدم قد أنشأ حسابًا في ضرايبي أولًا (برقم هاتفه).',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
@@ -105,7 +105,7 @@ class _TeamScreenState extends State<TeamScreen> {
                     labelText: 'رقم الهاتف', prefixIcon: Icon(Icons.phone_outlined, size: 20)),
               ),
               const SizedBox(height: 12),
-              const Text('الدور', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              Text('الدور', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               const SizedBox(height: 6),
               SegmentedButton<String>(
                 segments: const [
@@ -123,7 +123,7 @@ class _TeamScreenState extends State<TeamScreen> {
                     : role == 'data_entry'
                         ? 'مسجل البيانات: يسجّل البيع والشراء والمصروفات فقط — لا يرى التقارير المالية ولا يصدّر.'
                         : 'الموظف: عرض البيانات فقط بدون تسجيل.',
-                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 14),
               GradientButton(
@@ -182,7 +182,7 @@ class _TeamScreenState extends State<TeamScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(12),
               child: Text('تغيير الدور',
                   style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
@@ -195,7 +195,7 @@ class _TeamScreenState extends State<TeamScreen> {
             ])
               ListTile(
                 title: Text(label),
-                trailing: current == value ? const Icon(Icons.check, color: AppColors.primary) : null,
+                trailing: current == value ? Icon(Icons.check, color: AppColors.primary) : null,
                 onTap: () => Navigator.of(sheetCtx).pop(value),
               ),
           ],
@@ -263,7 +263,7 @@ class _TeamScreenState extends State<TeamScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('تعذر تحميل الفريق. تأكد من الاتصال.',
+                      Text('تعذر تحميل الفريق. تأكد من الاتصال.',
                           style: TextStyle(color: AppColors.textSecondary)),
                       const SizedBox(height: 12),
                       GradientButton(onPressed: _load, child: const Text('إعادة المحاولة')),
@@ -279,7 +279,7 @@ class _TeamScreenState extends State<TeamScreen> {
                       SectionCard(
                         child: Row(
                           children: [
-                            const IconTile(
+                            IconTile(
                               icon: Icons.badge_rounded,
                               background: AppColors.blueTint,
                               color: AppColors.primary,
@@ -291,10 +291,10 @@ class _TeamScreenState extends State<TeamScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text('${_team.length} أعضاء',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
                                   Text('دورك: $_roleLabel',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 12, color: AppColors.textSecondary)),
                                 ],
                               ),
@@ -323,7 +323,7 @@ class _TeamScreenState extends State<TeamScreen> {
                                 onTap: _isOwner ? () => _memberActions(member) : null,
                               ),
                             if (_team.isEmpty)
-                              const Padding(
+                              Padding(
                                 padding: EdgeInsets.symmetric(vertical: 18),
                                 child: Text('لا يوجد أعضاء بعد',
                                     style: TextStyle(color: AppColors.textSecondary)),
@@ -359,15 +359,15 @@ class _TeamScreenState extends State<TeamScreen> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: Text(member['full_name'] as String? ?? '',
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
             ),
             ListTile(
-              leading: const Icon(Icons.manage_accounts_rounded, color: AppColors.primary),
+              leading: Icon(Icons.manage_accounts_rounded, color: AppColors.primary),
               title: const Text('تغيير الدور'),
               onTap: () => Navigator.of(sheetCtx).pop('role'),
             ),
             ListTile(
-              leading: const Icon(Icons.person_remove_rounded, color: AppColors.red),
+              leading: Icon(Icons.person_remove_rounded, color: AppColors.red),
               title: const Text('إزالة من الشركة'),
               onTap: () => Navigator.of(sheetCtx).pop('remove'),
             ),

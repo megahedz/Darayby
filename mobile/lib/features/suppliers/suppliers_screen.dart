@@ -59,7 +59,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       appBar: AppHeader(title: 'الموردون', showBack: true, actions: [
         IconButton(
           tooltip: 'بحث',
-          icon: const Icon(Icons.search, color: AppColors.navy),
+          icon: Icon(Icons.search, color: AppColors.navy),
           onPressed: () {},
         ),
       ]),
@@ -74,7 +74,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('تعذر تحميل قائمة الموردين.',
+                  Text('تعذر تحميل قائمة الموردين.',
                       style: TextStyle(color: AppColors.textSecondary)),
                   const SizedBox(height: 8),
                   GradientButton(onPressed: _load, child: const Text('إعادة المحاولة')),
@@ -100,7 +100,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                       onChanged: (v) => setState(() => _query = v),
                       decoration: InputDecoration(
                         hintText: 'البحث عن مورد...',
-                        prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
+                        prefixIcon: Icon(Icons.search, color: AppColors.textSecondary),
                         contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -115,7 +115,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     final suppliers =
                         all.where((s) => _query.isEmpty || s.name.contains(_query)).toList();
                     if (suppliers.isEmpty) {
-                      return const Center(
+                      return Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
                           child: Text(
@@ -154,7 +154,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                           : s.name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
                                           color: AppColors.navy),
@@ -162,7 +162,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                     Text(s.contactLine,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 13,
                                             color: AppColors.textSecondary)),
                                     Text(
@@ -303,7 +303,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('تم حفظ المورد ✓',
+            Text('تم حفظ المورد ✓',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.greenDark)),
             const SizedBox(height: 12),
             AttachmentField(ownerKind: 'supplier', ownerId: _createdId!),
@@ -324,10 +324,10 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('مورد جديد',
+            Text('مورد جديد',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
             const SizedBox(height: 14),
-            const Text('نوع المورد',
+            Text('نوع المورد',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
             const SizedBox(height: 8),
             Row(
@@ -350,7 +350,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
               ],
             ),
             if (_kind == 'no_invoice')
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
                   'المشتريات من المورد ده بتتسجل مصروف غير مؤيد بمستندات '
@@ -367,7 +367,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
               decoration: const InputDecoration(labelText: 'رقم الهاتف (اختياري)'),
             ),
             const SizedBox(height: 20),
-            const Text('بيانات إضافية (اختياري)',
+            Text('بيانات إضافية (اختياري)',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
             const SizedBox(height: 10),
             TextField(

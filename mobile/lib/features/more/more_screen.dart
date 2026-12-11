@@ -68,7 +68,7 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
             child: Row(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 22,
                   backgroundColor: AppColors.accentSoft,
                   child: Icon(Icons.person_outline_rounded, color: AppColors.accent),
@@ -81,7 +81,7 @@ class _MoreScreenState extends State<MoreScreen> {
                       Text(session.userName ?? 'مستخدم',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: AppColors.text)),
@@ -89,7 +89,7 @@ class _MoreScreenState extends State<MoreScreen> {
                       Text(session.companyName ?? '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                          style: TextStyle(fontSize: 12, color: AppColors.muted)),
                     ],
                   ),
                 ),
@@ -156,7 +156,7 @@ class _MoreScreenState extends State<MoreScreen> {
             label: const Text('تسجيل الخروج'),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.danger,
-              side: const BorderSide(color: AppColors.line),
+              side: BorderSide(color: AppColors.line),
             ),
           ),
         ],
@@ -192,7 +192,7 @@ class _MoreScreenState extends State<MoreScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 8, right: 4),
           child: Text(title,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: AppColors.muted)),
@@ -208,7 +208,7 @@ class _MoreScreenState extends State<MoreScreen> {
             children: [
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0)
-                  const Divider(height: 1, indent: 56, color: AppColors.lineSoft),
+                  Divider(height: 1, indent: 56, color: AppColors.lineSoft),
                 InkWell(
                   onTap: items[i].onTap ??
                       (items[i].section == null
@@ -249,7 +249,7 @@ class _MoreScreenState extends State<MoreScreen> {
                         if (!items[i].enabled)
                           const StatusPill('شاشة لاحقة')
                         else
-                          const Icon(Icons.chevron_left_rounded,
+                          Icon(Icons.chevron_left_rounded,
                               size: 20, color: AppColors.muted),
                       ],
                     ),

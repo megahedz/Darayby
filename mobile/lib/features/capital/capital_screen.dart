@@ -267,7 +267,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
                 : const Text('اعتماد الأرصدة الافتتاحية'),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'يُسجَّل قيد واحد فقط للأرصدة الافتتاحية. أي تعديل بعد الاعتماد يكون بقيد عكس، لا بالحذف.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11.5, height: 1.6, color: AppColors.muted),
@@ -291,11 +291,11 @@ class _CapitalScreenState extends State<CapitalScreen> {
       children: [
         Expanded(
           child: Text(label,
-              style: const TextStyle(fontSize: 13, color: AppColors.text2)),
+              style: TextStyle(fontSize: 13, color: AppColors.text2)),
         ),
         Text(_fmt(value),
             textDirection: TextDirection.ltr,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.text,
                 fontFeatures: [FontFeature.tabularFigures()])),
       ],

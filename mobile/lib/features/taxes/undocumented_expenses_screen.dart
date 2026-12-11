@@ -86,7 +86,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
           IconButton(
             tooltip: 'تصدير Excel',
             onPressed: _data == null ? null : _export,
-            icon: const Icon(Icons.file_download_outlined, color: AppColors.navy),
+            icon: Icon(Icons.file_download_outlined, color: AppColors.navy),
           ),
         ],
       ),
@@ -113,7 +113,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
                     child: Text(
                       DateFormat('MM / yyyy').format(_month),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
                     ),
                   ),
@@ -132,21 +132,21 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (_error != null)
-              SectionCard(child: Text(_error!, style: const TextStyle(color: AppColors.red))),
+              SectionCard(child: Text(_error!, style: TextStyle(color: AppColors.red))),
             if (!_loading && _error == null) ...[
               SectionCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('إجمالي المصروفات غير القابلة للخصم',
+                    Text('إجمالي المصروفات غير القابلة للخصم',
                         style: TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted)),
                     const SizedBox(height: 6),
                     Text(AppFmt.money(double.tryParse(total) ?? 0),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.red)),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'تُضاف لصافي الربح عند حساب ضريبة الدخل — الحساب 625030.',
                       style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                     ),
@@ -155,7 +155,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
               ),
               const SizedBox(height: 12),
               if (rows.isEmpty)
-                const SectionCard(
+                SectionCard(
                   child: Text('مفيش مصروفات غير مؤيدة في الشهر ده.',
                       style: TextStyle(color: AppColors.textSecondary)),
                 )
@@ -181,7 +181,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text('الإجمالي حسب المورد',
+                        Text('الإجمالي حسب المورد',
                             style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,

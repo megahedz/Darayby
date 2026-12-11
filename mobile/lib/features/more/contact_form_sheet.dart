@@ -329,7 +329,7 @@ class _ContactFormSheetState extends State<ContactFormSheet> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(_error!,
-                      style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+                      style: TextStyle(color: AppColors.danger, fontSize: 12)),
                 ),
               const SizedBox(height: 12),
               SizedBox(

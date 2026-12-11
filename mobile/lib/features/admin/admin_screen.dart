@@ -382,7 +382,7 @@ class _AdminScreenState extends State<AdminScreen>
                 'تاريخ التسجيل: ${user['registered_at'] ?? '—'} · '
                 'آخر ظهور: ${user['last_seen'] ?? '—'} · '
                 'المستخدمون: ${user['user_count'] ?? 0}',
-                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
               ),
               const SizedBox(height: 8),
               Row(
@@ -482,7 +482,7 @@ class _AdminScreenState extends State<AdminScreen>
               Text(
                 'من: ${row['user_name'] ?? 'مستخدم'} · الرد عبر: '
                 '${channel == 'email' ? 'إيميل' : 'واتساب'} — $email',
-                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -632,7 +632,7 @@ class _AdminScreenState extends State<AdminScreen>
           ),
         ],
         if (!AppSession.instance.isPlatformAdmin)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 12),
             child: Text('صلاحية الأدمن اتغيرت — سجّل الدخول من جديد.',
                 style: TextStyle(fontSize: 12, color: AppColors.muted)),

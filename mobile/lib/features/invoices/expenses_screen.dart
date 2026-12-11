@@ -9,7 +9,7 @@ import '../home/home_shell.dart';
 /// المصروفات — ملخص إجمالي المصروفات + إضافة مصروف، ثم تقرير المصروفات
 /// مجمّع على حساباته (من القيود مباشرة) في بطاقات النظام الموحد.
 class ExpensesScreen extends StatefulWidget {
-  const ExpensesScreen({super.key});
+  ExpensesScreen({super.key});
 
   @override
   State<ExpensesScreen> createState() => _ExpensesScreenState();
@@ -17,7 +17,7 @@ class ExpensesScreen extends StatefulWidget {
 
 /// حسابات المصروفات الجاهزة في دليل الحسابات (6900 = أخرى بدون تصنيف).
 class _ExpenseAccount {
-  const _ExpenseAccount(this.code, this.name, this.icon, this.bg, this.fg);
+  _ExpenseAccount(this.code, this.name, this.icon, this.bg, this.fg);
   final String code;
   final String name;
   final IconData icon;
@@ -28,7 +28,7 @@ class _ExpenseAccount {
 class _ExpensesScreenState extends State<ExpensesScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
 
-  static const _accounts = <_ExpenseAccount>[
+  static List<_ExpenseAccount> get _accounts => <_ExpenseAccount>[
     _ExpenseAccount('6100', 'إيجار', Icons.home_work_rounded, AppColors.purpleTint, AppColors.purple),
     _ExpenseAccount('6200', 'كهرباء ومياه', Icons.bolt_rounded, AppColors.amberTint, AppColors.amber),
     _ExpenseAccount('6300', 'مرتبات', Icons.badge_rounded, AppColors.blueTint, AppColors.primary),
@@ -67,7 +67,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(14),
               child: Text('اختر نوع المصروف',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
@@ -80,13 +80,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               ),
             // «مصروف مخصص»: اسم حر — ينشئ حسابًا دائمًا في دليل الحسابات.
             ListTile(
-              leading: const IconTile(
+              leading: IconTile(
                   icon: Icons.edit_note_rounded, background: AppColors.greyTint,
                   color: AppColors.navy, size: 40),
               title: const Text('مصروف مخصص (اكتب الاسم)',
                   style: TextStyle(fontWeight: FontWeight.w700)),
               onTap: () => Navigator.of(ctx).pop(
-                const _ExpenseAccount('custom', 'مصروف مخصص', Icons.edit_note_rounded,
+                _ExpenseAccount('custom', 'مصروف مخصص', Icons.edit_note_rounded,
                     AppColors.greyTint, AppColors.navy),
               ),
             ),
@@ -117,7 +117,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(isCustom ? 'مصروف مخصص' : 'مصروف: ${picked.name}',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(height: 14),
               if (isCustom) ...[
                 TextField(
@@ -214,8 +214,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       backgroundColor: AppColors.background,
       appBar: AppHeader(title: 'المصروفات', showBack: true),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.accentFill,
+        foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onPressed: _addExpense,
         icon: const Icon(Icons.add),
@@ -259,19 +259,19 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             SectionCard(
               child: Row(
                 children: [
-                  const IconTile(
+                  IconTile(
                     icon: Icons.account_balance_wallet_rounded,
                     background: AppColors.redTint,
                     color: AppColors.red,
                     size: 48,
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text('إجمالي المصروفات',
                         style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
                   ),
                   Text(AppFmt.money(total),
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
                 ],
               ),
@@ -285,7 +285,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 children: [
                   const SectionHeader('المصروفات حسب النوع'),
                   if (rows.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Text('لا توجد مصروفات مسجلة بعد — اضغط «مصروف جديد» للبدء',
                           textAlign: TextAlign.center,
@@ -302,11 +302,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(a.name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.navy)),
                               ),
                               Text(AppFmt.money(byCode[a.code] ?? 0),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
                             ],
                           ),
@@ -318,17 +318,17 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Row(
                             children: [
-                              const IconTile(
+                              IconTile(
                                   icon: Icons.edit_note_rounded, background: AppColors.greyTint,
                                   color: AppColors.navy, size: 40),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(r['name_ar'] as String,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.navy)),
                               ),
                               Text(AppFmt.money(double.tryParse(r['amount'] as String? ?? '0') ?? 0),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
                             ],
                           ),

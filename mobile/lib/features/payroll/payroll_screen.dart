@@ -134,7 +134,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _editEmployee(),
-        backgroundColor: AppColors.accent,
+        backgroundColor: AppColors.accentFill,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('موظف جديد'),
@@ -147,7 +147,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     padding: const EdgeInsets.all(24),
                     child: Text(_error!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppColors.muted)),
+                        style: TextStyle(color: AppColors.muted)),
                   ),
                 )
               : RefreshIndicator(
@@ -190,7 +190,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         child: Column(
                           children: [
                             if (_employees.isEmpty)
-                              const Padding(
+                              Padding(
                                 padding: EdgeInsets.symmetric(vertical: 14),
                                 child: Text('لا يوجد موظفون بعد — أضف أول موظف.',
                                     style: TextStyle(color: AppColors.muted)),
@@ -204,9 +204,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                           fontSize: 14, fontWeight: FontWeight.w600)),
                                   subtitle: Text(
                                       '${e['job_title'] ?? 'بدون مسمى'} · تأميني ${e['insurance_no'] ?? '—'}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 12, color: AppColors.muted)),
-                                  trailing: const Icon(Icons.edit_outlined,
+                                  trailing: Icon(Icons.edit_outlined,
                                       size: 18, color: AppColors.muted),
                                   onTap: () => _editEmployee(e),
                                 ),
@@ -236,7 +236,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                                   fontWeight: FontWeight.w700)),
                                           const SizedBox(height: 2),
                                           Text('صافي ${_money(r['net_total'])} ج.م · ${r['lines']} موظف',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                   fontSize: 12, color: AppColors.muted)),
                                         ],
                                       ),
@@ -257,7 +257,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             ),
                           ),
                       if (_runs.isEmpty)
-                        const SectionCard(
+                        SectionCard(
                           child: Text('لا توجد كشوف بعد.',
                               style: TextStyle(color: AppColors.muted)),
                         ),
@@ -271,7 +271,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(46),
                           foregroundColor: AppColors.accent,
-                          side: const BorderSide(color: AppColors.accent, width: 1.4),
+                          side: BorderSide(color: AppColors.accent, width: 1.4),
                         ),
                       ),
                     ],
@@ -285,7 +285,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.accent,
+        color: AppColors.accentFill,
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
@@ -306,7 +306,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               label: const Text('إنشاء كشف المرتبات'),
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: AppColors.accent,
+                foregroundColor: AppColors.accentFill,
                 minimumSize: const Size(0, 44),
               ),
             )
@@ -317,7 +317,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               label: const Text('فتح الكشف'),
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: AppColors.accent,
+                foregroundColor: AppColors.accentFill,
                 minimumSize: const Size(0, 44),
               ),
             ),
@@ -347,16 +347,16 @@ class _Stat extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label,
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                    style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
                 const SizedBox(height: 2),
                 Text(value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.text)),
                 if (hint != null)
                   Text(hint!,
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.muted)),
+                      style: TextStyle(fontSize: 10.5, color: AppColors.muted)),
               ],
             ),
           ),
@@ -662,7 +662,7 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
                 ),
               ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'الحساب تقريبي لحين اعتماد معدلات السنة من الإعدادات.',
               style: TextStyle(fontSize: 11.5, color: AppColors.muted),
             ),
@@ -756,7 +756,7 @@ class _PayrollSettingsSheetState extends State<PayrollSettingsSheet> {
             Text('معدلات ${DateTime.now().year}',
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'القيم الافتراضية من إعلان التأمينات — راجعها قبل الاعتماد.',
               style: TextStyle(fontSize: 12, color: AppColors.muted),
             ),
@@ -931,7 +931,7 @@ class _PayrollRunScreenState extends State<PayrollRunScreen> {
                                                 fontSize: 14, fontWeight: FontWeight.w700)),
                                       ),
                                       Text('${line['days_worked']} يوم',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               fontSize: 11.5, color: AppColors.muted)),
                                     ],
                                   ),
@@ -950,7 +950,7 @@ class _PayrollRunScreenState extends State<PayrollRunScreen> {
                           ),
                         ),
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       'الحساب تقريبي — الضريبة على أساس سنوي مع الإعفاء الشخصي وشرائح السنة.',
                       style: TextStyle(fontSize: 11.5, color: AppColors.muted),
                     ),
@@ -985,7 +985,7 @@ class _Cell extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        Text(label, style: TextStyle(fontSize: 11, color: AppColors.muted)),
         const SizedBox(height: 2),
         Text(value,
             maxLines: 1,

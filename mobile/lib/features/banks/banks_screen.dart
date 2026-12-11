@@ -61,7 +61,7 @@ class _BanksScreenState extends State<BanksScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('تعذر تحميل قائمة البنوك.',
+                  Text('تعذر تحميل قائمة البنوك.',
                       style: TextStyle(color: AppColors.textSecondary)),
                   const SizedBox(height: 10),
                   GradientButton(onPressed: _load, child: const Text('إعادة المحاولة')),
@@ -91,7 +91,7 @@ class _BanksScreenState extends State<BanksScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       onChanged: (v) => setState(() => _query = v),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'البحث باسم البنك أو رقم الحساب...',
                         prefixIcon: Icon(Icons.search_rounded, color: AppColors.textSecondary),
                         contentPadding: EdgeInsets.symmetric(vertical: 12),
@@ -106,8 +106,8 @@ class _BanksScreenState extends State<BanksScreen> {
                   color: AppColors.primary,
                   child: banks.isEmpty
                       ? ListView(
-                          padding: const EdgeInsets.all(24),
-                          children: const [
+                          padding: EdgeInsets.all(24),
+                          children: [
                             SizedBox(height: 40),
                             Icon(Icons.account_balance_rounded,
                                 size: 44, color: AppColors.borderStrong),
@@ -161,9 +161,9 @@ class _BankBalanceHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: EdgeInsets.only(top: 6),
       child: Row(
-        children: const [
+        children: [
           Icon(Icons.info_outline_rounded, size: 15, color: AppColors.textSecondary),
           SizedBox(width: 6),
           Expanded(
@@ -201,7 +201,7 @@ class _BankDetailsSheet extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(bank.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.navy)),
               ),
             ],
@@ -238,11 +238,11 @@ class _DetailRow extends StatelessWidget {
           SizedBox(
             width: 108,
             child: Text(label,
-                style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
           ),
           Expanded(
             child: Text(text,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.navy)),
           ),
         ],
@@ -312,7 +312,7 @@ class _AddBankSheetState extends State<_AddBankSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('بنك جديد',
+            Text('بنك جديد',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
             const SizedBox(height: 16),
             TextField(

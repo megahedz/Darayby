@@ -171,7 +171,7 @@ class _InvoiceFormState extends State<_InvoiceForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('${widget.title} — تم الحفظ ✓',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.greenDark)),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.greenDark)),
             const SizedBox(height: 12),
             AttachmentField(ownerKind: _savedOwnerKind, ownerId: _savedDocId!),
             const SizedBox(height: 12),
@@ -192,7 +192,7 @@ class _InvoiceFormState extends State<_InvoiceForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          Text(widget.title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
           const SizedBox(height: 16),
           TextField(
             controller: _amountController,
@@ -221,7 +221,7 @@ class _InvoiceFormState extends State<_InvoiceForm> {
                 children: [
                   Expanded(
                     child: Text(_partiesError!,
-                        style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+                        style: TextStyle(color: AppColors.danger, fontSize: 12.5)),
                   ),
                   TextButton(
                     onPressed: () => _loadPartiesIfNeeded(force: true),
@@ -460,7 +460,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('${widget.title} — تم الحفظ ✓',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.greenDark)),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.greenDark)),
             const SizedBox(height: 12),
             AttachmentField(ownerKind: 'payment', ownerId: _savedPaymentId!),
             const SizedBox(height: 12),
@@ -481,7 +481,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          Text(widget.title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
           const SizedBox(height: 16),
           if (_loadingParties)
             const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
@@ -490,7 +490,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
               children: [
                 Expanded(
                   child: Text(_partiesError!,
-                      style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
+                      style: TextStyle(color: AppColors.danger, fontSize: 12.5)),
                 ),
                 TextButton(
                   onPressed: _loadParties,
@@ -536,7 +536,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
                   IconButton(
                     onPressed: _addCustomer,
                     tooltip: 'عميل جديد',
-                    icon: const Icon(Icons.person_add_alt_1,
+                    icon: Icon(Icons.person_add_alt_1,
                         color: AppColors.primary),
                   ),
               ],
@@ -638,7 +638,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
             const SizedBox(height: 12),
             Text(
               '$_whtBlocked — الخصم والإضافة موقوف، والسند يتسجل بدون خصم.',
-              style: const TextStyle(fontSize: 12, color: AppColors.amber),
+              style: TextStyle(fontSize: 12, color: AppColors.amber),
             ),
           ],
           const SizedBox(height: 12),
@@ -759,7 +759,7 @@ class _SimpleAmountFormState extends State<_SimpleAmountForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          Text(widget.title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
           const SizedBox(height: 16),
           TextField(
             controller: _amountController,
@@ -877,7 +877,7 @@ class _TransferFormState extends State<_TransferForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('تحويل بين الحسابات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          Text('تحويل بين الحسابات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             value: _fromCode,
@@ -893,7 +893,7 @@ class _TransferFormState extends State<_TransferForm> {
             onChanged: (v) => setState(() => _toCode = v!),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'التحويل مسموح بين الخزينة والبنك فقط. الأصل الثابت أو المصروف لا يصلح كوجهة.',
             style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
           ),

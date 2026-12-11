@@ -83,10 +83,10 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إضافة أصل ثابت',
+              Text('إضافة أصل ثابت',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'يُسجَّل الأصل كتحويل من الخزينة أو البنك إلى حساب الأصول الثابتة (قيد: أصول مدين / نقدية دائن).',
                 style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
               ),
@@ -168,8 +168,8 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
       backgroundColor: AppColors.background,
       appBar: AppHeader(title: 'الأصول الثابتة', showBack: true),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.accentFill,
+        foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onPressed: _addAsset,
         icon: const Icon(Icons.add),
@@ -188,19 +188,19 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                       SectionCard(
                         child: Row(
                           children: [
-                            const IconTile(
+                            IconTile(
                               icon: Icons.domain_rounded,
                               background: AppColors.greenTint,
                               color: AppColors.greenDark,
                               size: 48,
                             ),
                             const SizedBox(width: 12),
-                            const Expanded(
+                            Expanded(
                               child: Text('إجمالي الأصول الثابتة',
                                   style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
                             ),
                             Text(AppFmt.money(_data?.closingBalance ?? 0),
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
                           ],
                         ),
@@ -216,7 +216,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                               child: SectionHeader('سجل حركات الأصول'),
                             ),
                             if (lines.isEmpty)
-                              const Padding(
+                              Padding(
                                 padding: EdgeInsets.symmetric(vertical: 18),
                                 child: Text('لا توجد أصول مسجلة بعد — اضغط «إضافة أصل» للبدء',
                                     textAlign: TextAlign.center,
@@ -235,10 +235,10 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                                             Text(line['description'] as String? ?? '',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                     fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
                                             Text(line['date'] as String? ?? '',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                     fontSize: 11, color: AppColors.textSecondary)),
                                           ],
                                         ),
@@ -279,7 +279,7 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('تعذر تحميل الأصول. تأكد من الاتصال وحاول مرة أخرى.',
+          Text('تعذر تحميل الأصول. تأكد من الاتصال وحاول مرة أخرى.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary)),
           const SizedBox(height: 12),

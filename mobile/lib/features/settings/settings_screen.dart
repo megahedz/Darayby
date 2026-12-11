@@ -10,6 +10,7 @@ import '../dashboard/dashboard_screen.dart' show showBackupSheet;
 import '../home/home_shell.dart';
 import 'account_screen.dart';
 import 'team_screen.dart';
+import 'theme_mode_section.dart';
 
 /// الإعدادات — بيانات المشروع، إعدادات الضريبة والسنة المالية،
 /// النسخ الاحتياطي والاستعادة، وتسجيل الخروج — بنفس نظام التصميم.
@@ -202,7 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 IconTile(
                                   icon: Icons.store_mall_directory_rounded,
@@ -258,7 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             title: Text(session.userEmail!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.navy)),
@@ -285,22 +286,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             ListTile(
                               contentPadding: EdgeInsets.zero,
-                              leading: const IconTile(
+                              leading: IconTile(
                                 icon: Icons.groups_rounded,
                                 background: AppColors.greenTint,
                                 color: AppColors.greenDark,
                                 size: 42,
                               ),
-                              title: const Text('فريق العمل',
+                              title: Text('فريق العمل',
                                   style: TextStyle(
                                       fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.navy)),
                               subtitle: Text(
                                 _isOwner
                                     ? 'أضف محاسبًا أو موظفًا وحدد صلاحياته'
                                     : 'عرض أعضاء المشروع وأدوارهم',
-                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                               ),
-                              trailing: const Icon(Icons.chevron_left, color: AppColors.textSecondary),
+                              trailing: Icon(Icons.chevron_left, color: AppColors.textSecondary),
                               onTap: () => Navigator.of(context)
                                   .push(MaterialPageRoute(builder: (_) => const TeamScreen())),
                             ),
@@ -314,7 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 IconTile(
                                   icon: Icons.receipt_long_rounded,
@@ -330,7 +331,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             if (!_canManageSettings) ...[
                               const SizedBox(height: 8),
-                              const Text(
+                              Text(
                                 'عرض فقط — تعديل الإعدادات من صلاحيات مالك المشروع.',
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                               ),
@@ -341,9 +342,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 value: false,
                                 onChanged: null,
                                 contentPadding: EdgeInsets.zero,
-                                title: const Text('الشركة غير مسجلة في القيمة المضافة',
+                                title: Text('الشركة غير مسجلة في القيمة المضافة',
                                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.danger)),
-                                subtitle: const Text(' تُخفي التطبيق حقول الضريبة وتظهر رسالة في شاشة الضرائب',
+                                subtitle: Text(' تُخفي التطبيق حقول الضريبة وتظهر رسالة في شاشة الضرائب',
                                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                               )
                             else
@@ -353,7 +354,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('تفعيل ضريبة القيمة المضافة',
                                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                                subtitle: const Text('تُحسب تلقائيًا على الفواتير',
+                                subtitle: Text('تُحسب تلقائيًا على الفواتير',
                                     style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                               ),
                             if (_vatEnabled && _vatRegistered) ...[
@@ -371,7 +372,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               contentPadding: EdgeInsets.zero,
                               title: const Text('تفعيل ضريبة الخصم',
                                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                              subtitle: const Text('1% توريدات — 3% خدمات — 5% استشارات (قانون 91 لسنة 2005)',
+                              subtitle: Text('1% توريدات — 3% خدمات — 5% استشارات (قانون 91 لسنة 2005)',
                                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                             ),
                             if (_withholdingEnabled) ...[
@@ -397,7 +398,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 title: const Text('إقرار ض.ق.م ربع سنوي',
                                     style: TextStyle(
                                         fontSize: 14, fontWeight: FontWeight.w600)),
-                                subtitle: const Text(
+                                subtitle: Text(
                                   'ربع سنوي (Q1‑Q4) بدل الشهور — نموذج 41 والمرتبات بيفضلوا شهريين.\n'
                                   'راجع المحاسب أو نص القانون قبل التفعيل.',
                                   style: TextStyle(
@@ -417,7 +418,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 title: const Text('خاضعة للتسهيلات الضريبية',
                                     style: TextStyle(
                                         fontSize: 14, fontWeight: FontWeight.w600)),
-                                subtitle: const Text(
+                                subtitle: Text(
                                   'راجع المحاسب أو نص القانون قبل التفعيل.',
                                   style: TextStyle(
                                       fontSize: 12, color: AppColors.textSecondary),
@@ -433,7 +434,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   title: const Text('استخرجت نموذج 8 تيسيرات',
                                       style: TextStyle(
                                           fontSize: 14, fontWeight: FontWeight.w600)),
-                                  subtitle: const Text(
+                                  subtitle: Text(
                                     'مع التفعيل: الخصم والإضافة يتوقف في الاتجاهين — '
                                     'راجع المحاسب أو نص القانون قبل التفعيل.',
                                     style: TextStyle(
@@ -469,7 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 title: const Text('مطبّق نظام الدفعات',
                                     style: TextStyle(
                                         fontSize: 14, fontWeight: FontWeight.w600)),
-                                subtitle: const Text(
+                                subtitle: Text(
                                   'بيوقف الخصم والإضافة في الاتجاهين (تحصيل وسداد).\n'
                                   'راجع المحاسب أو نص القانون قبل التفعيل.',
                                   style: TextStyle(
@@ -477,10 +478,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text('بداية السنة المالية',
+                              Text('بداية السنة المالية',
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                             if (!_vatRegistered)
-                              const Text('(الشركة غير مسجلة في الضريبة — لن تُحسب الضرائب على الفواتير)',
+                              Text('(الشركة غير مسجلة في الضريبة — لن تُحسب الضرائب على الفواتير)',
                                   style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
                             const SizedBox(height: 6),
                             DropdownButtonFormField<int>(
@@ -512,7 +513,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 14),
 
                       // ===== تثبيت التطبيق (ويب فقط) =====
-                      const InstallAppCard(),
+                      InstallAppCard(),
+                      const SizedBox(height: 14),
+
+                      // ===== المظهر (فاتح/داكن/تلقائي) =====
+                      const ThemeModeSection(),
                       const SizedBox(height: 14),
 
                       // ===== النسخ الاحتياطي =====
@@ -520,7 +525,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Row(
+                            Row(
                               children: [
                                 IconTile(
                                   icon: Icons.backup_rounded,
@@ -537,7 +542,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ],
                             ),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'خذ نسخة كاملة من بيانات مشروعك في ملف واحد، أو استعد نسخة سابقة.',
                               style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                             ),
@@ -558,12 +563,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           contentPadding: EdgeInsets.zero,
                           onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const AccountScreen())),
-                          leading: const CircleAvatar(
+                          leading: CircleAvatar(
                             backgroundColor: AppColors.blueTint,
                             child: Icon(Icons.person, color: AppColors.primary),
                           ),
                           title: Text(session.userName ?? 'مستخدم',
-                              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
+                              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
                           subtitle: Text(
                             session.userEmail != null && session.userEmail!.isNotEmpty
                                 ? session.userEmail!
@@ -573,7 +578,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           trailing: AppConfig.appVersion.isEmpty
                               ? null
                               : Text('إصدار ${AppConfig.appVersion}',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -583,7 +588,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         label: const Text('تسجيل الخروج'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.red,
-                          side: const BorderSide(color: AppColors.red),
+                          side: BorderSide(color: AppColors.red),
                         ),
                       ),
                     ],
@@ -603,7 +608,7 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('تعذر تحميل الإعدادات. تأكد من الاتصال وحاول مرة أخرى.',
+          Text('تعذر تحميل الإعدادات. تأكد من الاتصال وحاول مرة أخرى.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary)),
           const SizedBox(height: 12),

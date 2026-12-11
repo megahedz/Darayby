@@ -83,7 +83,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('إضافة صنف',
+                Text('إضافة صنف',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
                 const SizedBox(height: 14),
                 TextField(
@@ -159,13 +159,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'لو أدخلت كمية افتتاحية سيُسجَّل رصيدها كمساهمة من رأس المال (تحتاج سعر شراء).',
                     style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                   ),
                 ] else ...[
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'وضع الأصناف: تعريف فقط بدون جرد كميات — البيع والشراء لا يتأثران برصيد.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                   ),
@@ -236,8 +236,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
       backgroundColor: AppColors.background,
       appBar: AppHeader(title: 'الأصناف', showBack: true),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.accentFill,
+        foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onPressed: _addProduct,
         icon: const Icon(Icons.add),
@@ -259,7 +259,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           children: [
                             Row(
                               children: [
-                                const IconTile(
+                                IconTile(
                                   icon: Icons.inventory_2_rounded,
                                   background: AppColors.amberTint,
                                   color: AppColors.amber,
@@ -271,7 +271,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text('${_products.length} صنف',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
                                       Text(
                                         _catalogMode
@@ -300,7 +300,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 24),
                             child: Column(
                               children: [
-                                const Text('لا توجد أصناف بعد',
+                                Text('لا توجد أصناف بعد',
                                     style: TextStyle(color: AppColors.textSecondary)),
                                 const SizedBox(height: 12),
                                 GradientButton.icon(
@@ -374,7 +374,7 @@ class _ErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('تعذر تحميل الأصناف. تأكد من الاتصال وحاول مرة أخرى.',
+          Text('تعذر تحميل الأصناف. تأكد من الاتصال وحاول مرة أخرى.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary)),
           const SizedBox(height: 12),

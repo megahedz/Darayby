@@ -332,7 +332,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                     Expanded(
                       child: Text(
                         _enabled ? 'المصادقة الثنائية مفعّلة' : 'المصادقة الثنائية متوقفة',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
                             color: AppColors.navy),
@@ -342,7 +342,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'المصادقة الثنائية بتحمي حسابك بكود متغيّر كل 30 ثانية من تطبيق '
                   'زي Google Authenticator أو Authy. إلزامية لأدمن المنصة قبل فتح '
                   'لوحة الإدارة.',
@@ -360,13 +360,13 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.key_rounded,
+                        Icon(Icons.key_rounded,
                             size: 18, color: AppColors.text2),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'أكواد الاسترداد المتبقية: $_remaining',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 12.5, color: AppColors.text2),
                           ),
                         ),
@@ -406,6 +406,8 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                   Center(
                     child: Container(
                       padding: const EdgeInsets.all(10),
+                      // أبيض دايمًا: قارئ الكود لازم يلاقي مربّعًا أبيض
+                      // بحدود غامقة، حتى في الوضع الداكن.
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
@@ -419,7 +421,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text('أو اكتب السر يدويًا في التطبيق:',
+                  Text('أو اكتب السر يدويًا في التطبيق:',
                       style: TextStyle(fontSize: 12.5, color: AppColors.text2)),
                   const SizedBox(height: 8),
                   Container(
@@ -434,7 +436,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                           child: SelectableText(
                             _secret ?? '',
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 13,
                                 letterSpacing: 1.2,

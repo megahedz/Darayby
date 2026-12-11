@@ -98,7 +98,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
                 const SizedBox(height: 10),
               ],
             const SizedBox(height: 18),
-            const Text('تقارير داخلية (مش إقرارات)',
+            Text('تقارير داخلية (مش إقرارات)',
                 style: TextStyle(
                     fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
             const SizedBox(height: 8),
@@ -142,7 +142,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
             child: Text(
               DateFormat('MM / yyyy').format(_month),
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.text),
             ),
           ),
@@ -183,7 +183,7 @@ class _ReturnCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(data['label'] as String? ?? '',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.text)),
@@ -223,12 +223,12 @@ class _Figure extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              style: TextStyle(fontSize: 11, color: AppColors.muted)),
           const SizedBox(height: 2),
           Text(value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
         ],
       ),
@@ -367,7 +367,7 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                         onChanged: (v) => setState(() => _fillComputed = v),
                         title: const Text('تعبئة الأعمدة المحسوبة للمراجعة',
                             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                        subtitle: const Text(
+                        subtitle: Text(
                             'افتراضيًا تُترك أعمدة المصلحة المحسوبة فاضية.',
                             style: TextStyle(fontSize: 12, color: AppColors.muted)),
                       ),
@@ -388,7 +388,7 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                         foregroundColor: AppColors.accent,
-                        side: const BorderSide(color: AppColors.accent, width: 1.4),
+                        side: BorderSide(color: AppColors.accent, width: 1.4),
                       ),
                     ),
                   ],
@@ -486,13 +486,13 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                         SizedBox(
                           width: 120,
                           child: Text(labels[i],
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 11.5, color: AppColors.muted)),
                         ),
                         Expanded(
                           child: Text(_text(row[i]),
                               textAlign: TextAlign.end,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.text)),

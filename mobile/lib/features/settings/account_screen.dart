@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import 'theme_mode_section.dart';
 import 'two_factor_screen.dart';
 
 /// «حسابي» — Patch 10.
@@ -227,7 +228,7 @@ class _AccountScreenState extends State<AccountScreen> {
                       color: AppColors.amberTint,
                       borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
-                    child: const Text(
+                    child: Text(
                       'أوفلاين — بتشوف آخر بيانات محفوظة. تعديل الاسم أو كلمة '
                       'المرور محتاج نت.',
                       style: TextStyle(fontSize: 12.5, color: AppColors.warnFg),
@@ -275,13 +276,16 @@ class _AccountScreenState extends State<AccountScreen> {
                             : '${_createdAt!.year}-${_createdAt!.month.toString().padLeft(2, '0')}-${_createdAt!.day.toString().padLeft(2, '0')}',
                       ),
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'لتغيير الإيميل أو الموبايل تواصل معنا.',
                         style: TextStyle(fontSize: 12, color: AppColors.muted),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 18),
+                const SectionHeader('المظهر'),
+                const ThemeModeSection(),
                 const SizedBox(height: 18),
                 const SectionHeader('كلمة المرور'),
                 SectionCard(
@@ -305,7 +309,7 @@ class _AccountScreenState extends State<AccountScreen> {
                       const SizedBox(height: 6),
                       Text(
                         _strengthHint(_newPassword.text),
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+                        style: TextStyle(fontSize: 11.5, color: AppColors.muted),
                       ),
                       const SizedBox(height: 10),
                       _PasswordField(
@@ -332,7 +336,7 @@ class _AccountScreenState extends State<AccountScreen> {
                     children: [
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text('المصادقة الثنائية (2FA)',
                                 style: TextStyle(
                                     fontSize: 14,
@@ -363,7 +367,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 SectionCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: const [
+                    children: [
                       Text(
                         'المنصة بتشوف عن حسابك: الاسم، الإيميل، الموبايل، وتاريخ '
                         'آخر استخدام — لخدمة الحساب والدعم فقط. بياناتك المالية '
@@ -396,11 +400,11 @@ class _ReadOnlyRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label,
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                  style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
               const SizedBox(height: 2),
               Text(value,
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: AppColors.text)),

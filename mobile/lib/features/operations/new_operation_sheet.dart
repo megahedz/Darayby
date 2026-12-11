@@ -116,7 +116,7 @@ class _NewOperationBodyState extends State<_NewOperationBody>
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text('عملية جديدة',
                       style: TextStyle(
                           fontSize: 18,
@@ -126,11 +126,11 @@ class _NewOperationBodyState extends State<_NewOperationBody>
                 IconButton(
                   tooltip: 'إغلاق',
                   onPressed: widget.onClose,
-                  icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+                  icon: Icon(Icons.close_rounded, color: AppColors.muted),
                 ),
               ],
             ),
-            const Text(
+            Text(
               'اختار العملية',
               style: TextStyle(fontSize: 12.5, color: AppColors.muted),
             ),
@@ -247,7 +247,7 @@ class _NewOpTileViewState extends State<_NewOpTileView> {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: AppColors.text),

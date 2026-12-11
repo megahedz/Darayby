@@ -137,11 +137,11 @@ class _AttachmentFieldState extends State<AttachmentField> {
         children: [
           Row(
             children: [
-              const Icon(Icons.attach_file, size: 18, color: AppColors.navy),
+              Icon(Icons.attach_file, size: 18, color: AppColors.navy),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(widget.title,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
               ),
               _uploading
                   ? const SizedBox(
@@ -150,19 +150,19 @@ class _AttachmentFieldState extends State<AttachmentField> {
                   : IconButton(
                       tooltip: 'إرفاق ملف',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.add_circle, color: AppColors.primary),
+                      icon: Icon(Icons.add_circle, color: AppColors.primary),
                       onPressed: _pickAndUpload,
                     ),
             ],
           ),
           if (_loading)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text('…', textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
             )
           else if (_items.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 4),
               child: Text('لا توجد مرفقات — أضف صورة فاتورة أو مستند PDF',
                   style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
@@ -192,9 +192,9 @@ class _AttachmentFieldState extends State<AttachmentField> {
                           children: [
                             Text(att['file_name'] as String,
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
                             Text(_sizeLabel(att['size_bytes'] as int),
-                                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                                style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                           ],
                         ),
                       ),
@@ -202,13 +202,13 @@ class _AttachmentFieldState extends State<AttachmentField> {
                     IconButton(
                       tooltip: 'فتح',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.open_in_new, size: 18, color: AppColors.primary),
+                      icon: Icon(Icons.open_in_new, size: 18, color: AppColors.primary),
                       onPressed: () => _open(att),
                     ),
                     IconButton(
                       tooltip: 'حذف',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.red),
+                      icon: Icon(Icons.delete_outline, size: 18, color: AppColors.red),
                       onPressed: () => _delete(att),
                     ),
                   ],
