@@ -23,6 +23,7 @@ from app.accounting.inventory import receive_stock, consume_stock
 from app.accounting.engine import AccountingService, AccountingError, money
 from app.accounting.withholding import (
     withholding_for, withholding_allowed, withholding_blocked_reason,
+    SALE as WITHHOLDING_ON_SALE, PURCHASE as WITHHOLDING_ON_PURCHASE,
 )
 
 
@@ -271,9 +272,11 @@ def record_purchase(
     # النسبة بتتحفظ على الفاتورة كنية خصم، والقيد بيتعمل في record_supplier_payment.
     wh_amount, wh_rate = withholding_for(amount, withholding_kind, withholding_rate)
     if wh_amount > 0:
+        # على المشتريات الخصم شغال دايمًا — الاستثناءات بتوقف المبيعات بس.
         company = db.query(Company).filter(Company.id == company_id).one()
-        if not withholding_allowed(company):
-            raise AccountingError(withholding_blocked_reason(company))
+        if not withholding_allowed(company, WITHHOLDING_ON_PURCHASE):
+            raise AccountingError(
+                withholding_blocked_reason(company, WITHHOLDING_ON_PURCHASE))
 
     invoice = PurchaseInvoice(
         company_id=company_id,
@@ -364,9 +367,11 @@ def record_customer_payment(
         amount if withholding_base is None else withholding_base,
         withholding_kind, withholding_rate)
     if wh_amount > 0:
+        # العميل هو اللي بيخصم: هنا بس تنطبق استثناءات الدفعات/نموذج 8.
         company = db.query(Company).filter(Company.id == company_id).one()
-        if not withholding_allowed(company):
-            raise AccountingError(withholding_blocked_reason(company))
+        if not withholding_allowed(company, WITHHOLDING_ON_SALE):
+            raise AccountingError(
+                withholding_blocked_reason(company, WITHHOLDING_ON_SALE))
 
     payment = Payment(
         company_id=company_id, payment_date=entry_date, direction=PaymentDirection.FROM_CUSTOMER,
@@ -407,9 +412,11 @@ def record_supplier_payment(
         amount if withholding_base is None else withholding_base,
         withholding_kind, withholding_rate)
     if wh_amount > 0:
+        # إحنا اللي بنخصم من المورد — الاستثناءات ما بتوقفش المشتريات.
         company = db.query(Company).filter(Company.id == company_id).one()
-        if not withholding_allowed(company):
-            raise AccountingError(withholding_blocked_reason(company))
+        if not withholding_allowed(company, WITHHOLDING_ON_PURCHASE):
+            raise AccountingError(
+                withholding_blocked_reason(company, WITHHOLDING_ON_PURCHASE))
     if wh_amount > amount:
         raise AccountingError("ضريبة الخصم أكبر من إجمالي السداد.")
 

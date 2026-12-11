@@ -8,6 +8,11 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 
+/// نص أخضر غامق ثابت للزر الأبيض فوق الكارت الأخضر: في الوضعين الزر
+/// خلفيته بيضاء، فلازم لون النص يفضل غامق ومقروء (accent الفاتح في
+/// الوضع الداكن غير مقروء على الأبيض).
+const _onWhiteAccent = Color(0xFF0F6E5C);
+
 String _money(Object? raw) {
   final value = double.tryParse('$raw'.replaceAll(',', '')) ?? 0;
   return NumberFormat('#,##0.00', 'en').format(value);
@@ -304,10 +309,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
               onPressed: _createRun,
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('إنشاء كشف المرتبات'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.accentFill,
-                minimumSize: const Size(0, 44),
+              style: const ButtonStyle(
+                backgroundColor: WidgetStatePropertyAll(Colors.white),
+                foregroundColor: WidgetStatePropertyAll(_onWhiteAccent),
+                iconColor: WidgetStatePropertyAll(_onWhiteAccent),
+                minimumSize: WidgetStatePropertyAll(Size(0, 44)),
               ),
             )
           else
@@ -315,10 +321,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
               onPressed: () => _openRun(run),
               icon: const Icon(Icons.arrow_forward_rounded, size: 18),
               label: const Text('فتح الكشف'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.accentFill,
-                minimumSize: const Size(0, 44),
+              style: const ButtonStyle(
+                backgroundColor: WidgetStatePropertyAll(Colors.white),
+                foregroundColor: WidgetStatePropertyAll(_onWhiteAccent),
+                iconColor: WidgetStatePropertyAll(_onWhiteAccent),
+                minimumSize: WidgetStatePropertyAll(Size(0, 44)),
               ),
             ),
         ],

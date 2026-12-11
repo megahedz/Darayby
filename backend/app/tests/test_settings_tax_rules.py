@@ -100,7 +100,10 @@ def test_form8_stops_withholding_and_locks_advance_regime():
     assert body["facilitation_form8_obtained"] is True
     assert body["withholding_enabled"] is False
     assert body["advance_payments_regime"] is False
+    # المبيعات موقوفة، والمشتريات بتخصم عادي.
     assert body["withholding_allowed"] is False
+    assert body["withholding_allowed_sales"] is False
+    assert body["withholding_allowed_purchases"] is True
 
     # نظام الدفعات مقفول نهائيًا بعد نموذج 8.
     denied = _update(headers, cid, advance_payments_regime="true")

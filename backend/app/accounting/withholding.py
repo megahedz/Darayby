@@ -70,19 +70,27 @@ def kind_rate(kind: str | None) -> Decimal:
 
 
 # ======================================================================
-# استثناءات الخصم والإضافة (البند 5) — في الاتجاهين معًا
+# استثناءات الخصم والإضافة (البند 5) — على المبيعات فقط
 # ======================================================================
-def withholding_allowed(company, entry_date=None) -> bool:
-    """هل الخصم والإضافة مطبَّق على الشركة في هذا التاريخ؟
+SALE = "sale"
+PURCHASE = "purchase"
 
-    موقوف في الاتجاهين (ما بنتخصمش مننا عند التحصيل، وما بنخصمش من الموردين
-    عند السداد) لو:
-      1. نظام الدفعات مطبَّق (advance_payments_regime)، أو
-      2. تعديلات 2025 مطبَّقة ومعاها نموذج 8 تيسيرات مستخرج.
+
+def withholding_allowed(company, direction: str = SALE) -> bool:
+    """هل الخصم والإضافة مطبَّق على الشركة في الاتجاه ده؟
+
+    الاستثناءات (نظام الدفعات، أو تعديلات 2025 مع نموذج 8 تيسيرات) بتوقف
+    الخصم على المبيعات فقط: العميل ما بيخصمش مننا عند التحصيل.
+
+    على المشتريات الخصم شغال عادي جدًا: بنخصم من المورد وقت السداد ونسلّمه
+    شهادة خصم. يعني `direction=PURCHASE` بترجع True دايمًا.
+
     الدالة دي هي المصدر الوحيد — كل شاشة ونقطة API بتستخدمها.
     """
     if company is None:
         return False
+    if direction == PURCHASE:
+        return True
     if bool(getattr(company, "advance_payments_regime", False)):
         return False
     if (bool(getattr(company, "income_tax_amendments_2025", False))
@@ -91,15 +99,16 @@ def withholding_allowed(company, entry_date=None) -> bool:
     return True
 
 
-def withholding_blocked_reason(company) -> str:
+def withholding_blocked_reason(company, direction: str = SALE) -> str:
     """رسالة عربية واحدة تشرح ليه الخصم والإضافة موقوف."""
-    if company is None:
+    if company is None or direction == PURCHASE:
         return ""
     if bool(getattr(company, "advance_payments_regime", False)):
-        return "الخصم والإضافة موقوف: نظام الدفعات"
+        return "الخصم والإضافة موقوف على التحصيل من العملاء: نظام الدفعات"
     if (bool(getattr(company, "income_tax_amendments_2025", False))
             and bool(getattr(company, "facilitation_form8_obtained", False))):
-        return "الخصم والإضافة موقوف: تعديلات 2025 + نموذج 8 تيسيرات"
+        return ("الخصم والإضافة موقوف على التحصيل من العملاء: "
+                "تعديلات 2025 + نموذج 8 تيسيرات")
     return ""
 
 

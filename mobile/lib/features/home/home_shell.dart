@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/session.dart';
 import '../../core/sync_manager.dart';
+import '../../core/theme_controller.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -863,10 +864,37 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
       ),
       actions: [
         ...actions,
+        const ThemeToggleButton(),
         if (showBell || desktop) bell,
         if (desktop) const _UserMenu(),
         if (desktop) const SizedBox(width: 8),
       ],
+    );
+  }
+}
+
+/// زر تبديل سريع بين الوضع الفاتح والداكن في كل شاشة.
+class ThemeToggleButton extends StatelessWidget {
+  const ThemeToggleButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ThemeController.instance;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final dark = controller.isDark;
+        return IconButton(
+          key: const Key('theme-toggle'),
+          tooltip: dark ? 'الوضع الفاتح' : 'الوضع الداكن',
+          onPressed: () => controller
+              .setMode(dark ? ThemeMode.light : ThemeMode.dark),
+          icon: Icon(
+            dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            color: dark ? AppColors.amber : AppColors.text2,
+          ),
+        );
+      },
     );
   }
 }

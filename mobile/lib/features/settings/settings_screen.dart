@@ -67,8 +67,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool get _withholdingBlocked => _form8Obtained || _advanceRegime;
 
   String get _withholdingBlockReason => _form8Obtained
-      ? 'استخرجت نموذج 8 — الخصم والإضافة بيتوقف في الاتجاهين.'
-      : 'نظام الدفعات مطبّق — الخصم والإضافة بيتوقف في الاتجاهين.';
+      ? 'استخرجت نموذج 8 — الخصم والإضافة بيتوقف على التحصيل من العملاء بس، '
+          'وسداد الموردين بيفضل بيخصم عادي.'
+      : 'نظام الدفعات مطبّق — الخصم والإضافة بيتوقف على التحصيل من العملاء بس، '
+          'وسداد الموردين بيفضل بيخصم عادي.';
 
   /// تسجيل ض.ق.م: التفعيل يشغّل الضريبة ويظهر نسبة 14% افتراضيًا،
   /// والإلغاء بيسأل الأول وبيوقف احتساب الضريبة على الفواتير الجديدة بس.
@@ -462,8 +464,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ],
                             const Divider(height: 22),
-                            // 2) الخصم والإضافة — يتوقف تلقائيًا مع نموذج 8
-                            // أو نظام الدفعات، وما ينفعش يتفعّل يدويًا وقتها.
+                            // 2) الخصم والإضافة — يتوقف على المبيعات بس مع
+                            // نموذج 8 أو نظام الدفعات؛ المشتريات بتخصم عادي.
                             SwitchListTile(
                               value: _withholdingEnabled,
                               onChanged: _canManageSettings &&

@@ -337,8 +337,19 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
       final lookups = await _api.getTaxLookups(AppConfig.companyId);
       if (!mounted) return;
       setState(() {
-        _whtAllowed = lookups['withholding_allowed'] != false;
-        _whtBlocked = lookups['withholding_blocked_reason'] as String? ?? '';
+        // الاستثناءات (الدفعات/نموذج 8) بتوقف الخصم على المبيعات فقط؛
+        // سداد الموردين بيفضل بيخصم عادي.
+        final allowedKey = _isCustomer
+            ? 'withholding_allowed_sales'
+            : 'withholding_allowed_purchases';
+        final allowed = lookups[allowedKey];
+        _whtAllowed = allowed is bool
+            ? allowed
+            : lookups['withholding_allowed'] != false;
+        final reasonKey = _isCustomer
+            ? 'withholding_blocked_reason'
+            : 'withholding_blocked_reason_purchases';
+        _whtBlocked = lookups[reasonKey] as String? ?? '';
         _whtNatures = lookups['wht_natures'] as List<dynamic>? ?? const [];
         _whtDeductionTypes =
             lookups['wht_deduction_types'] as List<dynamic>? ?? const [];

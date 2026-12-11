@@ -574,12 +574,7 @@ def _sync_wht_deductions(db: Session, company_id: int, period: str) -> None:
 
 
 def wht_preview(db: Session, company_id: int, period: str) -> dict:
-    from app.models.company import Company
-    from app.accounting.withholding import (
-        withholding_allowed, withholding_blocked_reason,
-    )
     _sync_wht_deductions(db, company_id, period)
-    company = db.query(Company).filter(Company.id == company_id).one_or_none()
     start, end = period_bounds(period)
     rows_db = (
         db.query(WhtDeduction)
@@ -593,15 +588,6 @@ def wht_preview(db: Session, company_id: int, period: str) -> dict:
     total_gross = Decimal("0.00")
     total_withheld = Decimal("0.00")
     by_rate: dict[str, Decimal] = {}
-    # البند 5: لو الاستثناءات شغالة، الخصم موقوف في الاتجاهين — سطر
-    # معلومات في لوحة التحقق، والصفوف دي مش بتتصدّر (backend بيرفض أي خصم).
-    if not withholding_allowed(company):
-        warnings.append(_warning(
-            f"{withholding_blocked_reason(company)} — نموذج 41 بدون صفوف "
-            "خصم جديدة، والصفوف القديمة تفضل للقراءة.",
-            kind="withholding",
-        ))
-
     # موردين بدون فاتورة: مش مستند ضريبي، بس الخصم والإضافة التزام الممول.
     party_ids = {d.party_id for d in rows_db if d.party_id}
     no_invoice_party_ids = {

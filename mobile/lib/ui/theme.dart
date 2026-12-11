@@ -262,7 +262,11 @@ class AppTheme {
           minimumSize: const Size(0, 50),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.btn)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          // خط النص لازم يتحدد هنا: أي TextStyle في الـtheme بيحل محل
+          // نمط النص الافتراضي بالكامل، فبدون fontFamily الأزرار بتطلع
+          // مربّعات فاضية بدل الحروف العربية.
+          textStyle: const TextStyle(
+              fontFamily: 'PlexArabic', fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -287,14 +291,16 @@ class AppTheme {
           side: BorderSide(color: p.accent, width: 1.5),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.btn)),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+              fontFamily: 'PlexArabic', fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: p.accent,
           disabledForegroundColor: p.muted,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+              fontFamily: 'PlexArabic', fontSize: 14, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
         ),
       ),
@@ -308,9 +314,16 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
-        titleTextStyle:
-            TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: p.text),
-        contentTextStyle: TextStyle(fontSize: 14, height: 1.6, color: p.text2),
+        titleTextStyle: TextStyle(
+            fontFamily: 'PlexArabic',
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: p.text),
+        contentTextStyle: TextStyle(
+            fontFamily: 'PlexArabic',
+            fontSize: 14,
+            height: 1.6,
+            color: p.text2),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.surface,
@@ -331,7 +344,11 @@ class AppTheme {
         indicatorColor: p.accentSoft,
         elevation: 0,
         labelTextStyle: WidgetStatePropertyAll(
-          TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.text),
+          TextStyle(
+              fontFamily: 'PlexArabic',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: p.text),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
@@ -346,7 +363,11 @@ class AppTheme {
         side: BorderSide.none,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
-        labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.text),
+        labelStyle: TextStyle(
+            fontFamily: 'PlexArabic',
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: p.text),
       ),
       tabBarTheme: TabBarThemeData(
         indicatorSize: TabBarIndicatorSize.tab,
@@ -357,9 +378,10 @@ class AppTheme {
         ),
         labelColor: p.accent,
         unselectedLabelColor: p.muted,
-        labelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-        unselectedLabelStyle:
-            const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+        labelStyle: const TextStyle(
+            fontFamily: 'PlexArabic', fontSize: 13.5, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(
+            fontFamily: 'PlexArabic', fontSize: 13.5, fontWeight: FontWeight.w500),
       ),
       // علامة الاختيار بيضاء، فالخلفية لازم تكون غامقة في الوضعين.
       checkboxTheme: CheckboxThemeData(
@@ -381,8 +403,11 @@ class AppTheme {
         backgroundColor: p.ink,
         elevation: 2,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
-        contentTextStyle:
-            TextStyle(fontSize: 13.5, color: p.onAccent, height: 1.4),
+        contentTextStyle: TextStyle(
+            fontFamily: 'PlexArabic',
+            fontSize: 13.5,
+            color: p.onAccent,
+            height: 1.4),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: p.accent,
@@ -392,9 +417,13 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         iconColor: p.text,
         textColor: p.text,
-        titleTextStyle:
-            TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: p.text),
-        subtitleTextStyle: TextStyle(fontSize: 12, color: p.muted),
+        titleTextStyle: TextStyle(
+            fontFamily: 'PlexArabic',
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+            color: p.text),
+        subtitleTextStyle:
+            TextStyle(fontFamily: 'PlexArabic', fontSize: 12, color: p.muted),
       ),
       drawerTheme: DrawerThemeData(
         backgroundColor: p.surface,
@@ -421,12 +450,14 @@ class AppTheme {
           color: p.ink,
           borderRadius: BorderRadius.circular(8),
         ),
-        textStyle: TextStyle(color: p.onAccent, fontSize: 12),
+        textStyle:
+            TextStyle(fontFamily: 'PlexArabic', color: p.onAccent, fontSize: 12),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: p.surface,
         surfaceTintColor: Colors.transparent,
-        textStyle: TextStyle(color: p.text, fontSize: 13.5),
+        textStyle:
+            TextStyle(fontFamily: 'PlexArabic', color: p.text, fontSize: 13.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.ctl)),
       ),
       datePickerTheme: DatePickerThemeData(

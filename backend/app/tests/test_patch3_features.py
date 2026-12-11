@@ -335,7 +335,7 @@ def test_vat_preview_uses_the_quarter_range():
 
 
 # ============================================== 5) استثناءات الخصم والإضافة
-def test_both_exceptions_disable_withholding_in_both_directions():
+def test_both_exceptions_disable_withholding_on_sales_only():
     headers, cid = _setup()
     with SessionLocal() as db:
         supplier = Supplier(company_id=cid, name="مورد النظام", tax_reg_no="987654321")
@@ -357,15 +357,17 @@ def test_both_exceptions_disable_withholding_in_both_directions():
                                  headers=headers)
         assert turned_on.status_code == 200
         settings = turned_on.json()
+        # المبيعات بس هي الموقوفة؛ المشتريات شغالة عادي.
         assert settings["withholding_allowed"] is False
+        assert settings["withholding_allowed_sales"] is False
+        assert settings["withholding_allowed_purchases"] is True
         assert settings["withholding_blocked_reason"]
 
-        blocked = client.post(
+        purchase = client.post(
             f"/companies/{cid}/operations/supplier-payment",
             params={"amount": "1000", "supplier_id": supplier_id,
                     "withholding_kind": "service"}, headers=headers)
-        assert blocked.status_code == 400
-        assert "موقوف" in blocked.json()["detail"]
+        assert purchase.status_code == 200, purchase.text
 
         sale = client.post(
             f"/companies/{cid}/operations/customer-payment",

@@ -162,6 +162,44 @@ def test_invoice_without_kind_has_no_withholding():
     assert inv.withholding_kind is None
 
 
+def test_advance_regime_blocks_sales_withholding_but_not_purchases():
+    """الدفعات المقدمة/نموذج 8 بيوقفوا الخصم على المبيعات فقط.
+
+    سداد المورد بيفضل بيخصم عادي (2160 + صف نموذج 41).
+    """
+    headers, cid = _setup_company()
+    client.post(f"/companies/{cid}/settings",
+                params={"advance_payments_regime": "true"}, headers=headers)
+    db = SessionLocal()
+    customer = Customer(company_id=cid, name="عميل الدفعات"); db.add(customer)
+    supplier = Supplier(company_id=cid, name="مورد الدفعات",
+                        tax_reg_no="987654321")
+    db.add(supplier); db.flush()
+
+    from app.accounting.transactions import (
+        record_customer_payment, record_supplier_payment,
+    )
+    from app.models.tax import WhtDeduction
+    from app.accounting.engine import AccountingError
+
+    with pytest.raises(AccountingError):
+        record_customer_payment(
+            db, company_id=cid, entry_date=date.today(), amount=Decimal("1000"),
+            customer_id=customer.id, method="cash", withholding_kind="service")
+    db.rollback()
+
+    record_supplier_payment(
+        db, company_id=cid, entry_date=date.today(), amount=Decimal("2000"),
+        supplier_id=supplier.id, method="cash", withholding_kind="consult")
+    db.commit()
+
+    assert _account_balance(db, cid, SystemAccountCode.WITHHOLDING_TAX_PAYABLE.value) == Decimal("100.00")
+    assert _account_balance(db, cid, SystemAccountCode.CASH.value) == Decimal("-1900.00")
+    assert db.query(WhtDeduction).filter(WhtDeduction.company_id == cid).count() == 1
+    assert trial_balance(db, cid)["is_balanced"]
+    db.close()
+
+
 # ------------------------------------------------------- عبر الـ HTTP كاملًا
 def test_settings_store_tax_card_and_toggle():
     headers, cid = _setup_company()

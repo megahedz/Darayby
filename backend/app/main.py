@@ -1413,8 +1413,11 @@ def get_settings(company_id: int, db: Session = Depends(get_db)):
         "facilitation_form8_date": (company.facilitation_form8_date.isoformat()
                                      if company.facilitation_form8_date else None),
         "advance_payments_regime": bool(company.advance_payments_regime),
-        "withholding_allowed": withholding_allowed(company),
-        "withholding_blocked_reason": withholding_blocked_reason(company),
+        # الاستثناءات بتوقف الخصم على المبيعات فقط؛ المشتريات شغالة دايمًا.
+        "withholding_allowed": withholding_allowed(company, "sale"),
+        "withholding_allowed_sales": withholding_allowed(company, "sale"),
+        "withholding_allowed_purchases": withholding_allowed(company, "purchase"),
+        "withholding_blocked_reason": withholding_blocked_reason(company, "sale"),
     }
 
 
@@ -2317,7 +2320,8 @@ def op_customer_payment(
         db.commit()
         return {"payment_id": payment.id, "status": "ok",
                 "withholding_allowed": withholding_allowed(
-                    db.query(Company).filter(Company.id == company_id).one())}
+                    db.query(Company).filter(Company.id == company_id).one(),
+                    "sale")}
     except Exception as e:
         _friendly_error(e, db)
 
@@ -3413,8 +3417,10 @@ def tax_lookups(
              "rate_pct": str(r["rate_pct"])}
             for r in rates.values()
         ],
-        "withholding_allowed": withholding_allowed(company),
-        "withholding_blocked_reason": withholding_blocked_reason(company),
+        "withholding_allowed": withholding_allowed(company, "sale"),
+        "withholding_allowed_sales": withholding_allowed(company, "sale"),
+        "withholding_allowed_purchases": withholding_allowed(company, "purchase"),
+        "withholding_blocked_reason": withholding_blocked_reason(company, "sale"),
         "vat_filing_frequency": (company.vat_filing_frequency or "monthly") if company else "monthly",
         "commodity_codes": [
             {"code": c.code, "name_ar": c.name_ar, "applies_to": c.applies_to}
