@@ -89,7 +89,8 @@ class _TaxesScreenState extends State<TaxesScreen> {
                       builder: (_) => TaxReturnScreen(
                         returnKey: row['return_key'] as String,
                         label: row['label'] as String,
-                        period: _period,
+                        // مع الربع سنوي البطاقة بتحمل فترة الربع نفسها.
+                        period: (row['period'] as String?) ?? _period,
                       ),
                     ));
                     _load();

@@ -847,13 +847,28 @@ def ensure_not_locked(db: Session, company_id: int, period: str) -> None:
 
 
 def returns_status(db: Session, company_id: int, period: str) -> list[dict]:
-    """The four cards of the Taxes screen."""
+    """The four cards of the Taxes screen.
+
+    مع ض.ق.م الربع سنوي بطاقتين ض.ق.م بقوا للربع اللي الشهر تابع له (بدل
+    البطاقتين الشهريتين)، والنموذج 41 والمرتبات بيفضلوا شهريين.
+    """
+    from app.models.company import Company
+    company = db.query(Company).filter(Company.id == company_id).one_or_none()
+    quarterly = (company is not None
+                 and (company.vat_filing_frequency or "monthly") == "quarterly")
+    vat_period = (quarter_of_month(period)
+                  if quarterly and not is_quarter_period(period) else period)
     out: list[dict] = []
-    vat_sales = vat_preview(db, company_id, period, "vat-sales")
-    vat_purchases = vat_preview(db, company_id, period, "vat-purchases")
+    vat_sales = vat_preview(db, company_id, vat_period, "vat-sales")
+    vat_purchases = vat_preview(db, company_id, vat_period, "vat-purchases")
     wht = wht_preview(db, company_id, period)
     payroll = payroll_preview(db, company_id, period)
     for preview in (vat_sales, vat_purchases, wht, payroll):
+        is_vat = preview["return_key"] in ("vat-sales", "vat-purchases")
+        row_period = vat_period if is_vat else period
+        label = preview["label"]
+        if row_period != period:
+            label = f"{label} — ربع سنوي {row_period}"
         locked = preview["locked"]
         blocking = preview["blocking"]
         status = "تم التقديم" if locked else ("فيه ملاحظات" if blocking else "جاهز")
@@ -861,7 +876,10 @@ def returns_status(db: Session, company_id: int, period: str) -> list[dict]:
         figures = [totals.get("net"), totals.get("tax", totals.get("withheld"))]
         out.append({
             "return_key": preview["return_key"],
-            "label": preview["label"],
+            "label": label,
+            # الفترة اللي تتفتح بيها المعاينة/التصدير — ربع للضريبة ومع
+            # الدورية الشهرية نفس الشهر اللي فوق.
+            "period": row_period,
             "status": status,
             "locked": locked,
             "blocking": blocking,

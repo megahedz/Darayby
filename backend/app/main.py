@@ -1455,8 +1455,6 @@ def update_settings(
     if tax_card_no is not None:
         # البطاقة الضريبية تُطبع في إشعار/شهادة الخصم — تُقبل فارغة لمسحها.
         company.tax_card_no = tax_card_no.strip()[:50] or None
-    if withholding_enabled is not None:
-        company.withholding_enabled = withholding_enabled
     if fiscal_year_start_month is not None:
         if not 1 <= fiscal_year_start_month <= 12:
             raise HTTPException(400, "شهر بداية السنة المالية يجب أن يكون بين 1 و 12.")
@@ -1465,10 +1463,6 @@ def update_settings(
         if not (Decimal("0") <= vat_rate <= Decimal("100")):
             raise HTTPException(400, "نسبة ضريبة القيمة المضافة يجب أن تكون بين 0 و 100.")
         company.vat_rate = vat_rate
-    if vat_registered is not None:
-        company.vat_registered = vat_registered
-    if vat_enabled is not None:
-        company.vat_enabled = vat_enabled
     if inventory_enabled is not None:
         company.inventory_enabled = inventory_enabled
     if catalog_mode is not None:
@@ -1476,39 +1470,98 @@ def update_settings(
         company.catalog_mode = catalog_mode
         if catalog_mode:
             company.inventory_enabled = False
+    # ------------------------------------------------------------------
+    # ترابط الإعدادات الضريبية: نتفحص التركيبة النهائية كلها قبل الحفظ،
+    # عشان الـ API ما يقبلش حالة متعارضة حتى لو الواجهة خفِتها.
+    # ------------------------------------------------------------------
+    target_registered = (bool(company.vat_registered) if vat_registered is None
+                         else bool(vat_registered))
+    target_amendments = (bool(company.income_tax_amendments_2025)
+                         if income_tax_amendments_2025 is None
+                         else bool(income_tax_amendments_2025))
+    target_form8 = (bool(company.facilitation_form8_obtained)
+                    if facilitation_form8_obtained is None
+                    else bool(facilitation_form8_obtained))
+    target_advance = (bool(company.advance_payments_regime)
+                      if advance_payments_regime is None
+                      else bool(advance_payments_regime))
+    target_frequency = company.vat_filing_frequency or "monthly"
     if vat_filing_frequency is not None:
         frequency = (vat_filing_frequency or "").strip()
         if frequency not in ("monthly", "quarterly"):
             raise HTTPException(400, "دورية الإقرار: شهري أو ربع سنوي فقط.")
-        if frequency != (company.vat_filing_frequency or "monthly"):
-            # تغيير الدورية وفيه فترة مقفولة: نرفض بدل ما أقفال قديمة تبقى
-            # بلا معنى (البند 4). بفتح الفترات القديمة الأول من شاشة الإقرارات.
-            from app.models.tax import TaxPeriodLock
-            locked_rows = (
-                db.query(TaxPeriodLock.period)
-                .filter(TaxPeriodLock.company_id == company_id,
-                        TaxPeriodLock.return_key.in_(("vat-sales", "vat-purchases")),
-                        TaxPeriodLock.status == "submitted")
-                .all()
+        target_frequency = frequency
+
+    # إلغاء التسهيلات يرفع علامة نموذج 8؛ الرقم والتاريخ بيفضلوا محفوظين.
+    if not target_amendments:
+        target_form8 = False
+    # الشركة مش مسجلة في ض.ق.م: مفيش إقرار ربع سنوي أصلًا.
+    if not target_registered and vat_filing_frequency is None:
+        target_frequency = "monthly"
+    # تفعيل التسهيلات لشركة مسجلة → ض.ق.م ربع سنوي تلقائيًا (أول تفعيل بس).
+    if (target_amendments and not bool(company.income_tax_amendments_2025)
+            and target_registered and vat_filing_frequency is None):
+        target_frequency = "quarterly"
+    # نموذج 8 يوقف الخصم والإضافة ويقفل نظام الدفعات نهائيًا.
+    if target_form8:
+        if withholding_enabled is True:
+            raise HTTPException(
+                422, "نموذج 8 يوقف ضريبة الخصم والإضافة — لا يمكن تفعيلهما معًا.")
+        if advance_payments_regime is True:
+            raise HTTPException(
+                422, "نظام الدفعات لا ينطبق لأنك استخرجت نموذج 8 تيسيرات.")
+        target_advance = False
+        company.withholding_enabled = False
+    # نظام الدفعات ونظام التسهيلات ما يجتمعوش في أي اتجاه.
+    if target_advance and target_amendments:
+        raise HTTPException(
+            422,
+            "نظام الدفعات لا ينطبق مع نظام التسهيلات الضريبية — اختَر واحدًا.",
+        )
+    # الربع سنوي لشركة غير مسجلة في ض.ق.م مرفوض.
+    if target_frequency == "quarterly" and not target_registered:
+        raise HTTPException(
+            422,
+            "الإقرار الربع سنوي لض.ق.م متاح للشركات المسجلة في ضريبة "
+            "القيمة المضافة فقط.",
+        )
+
+    if withholding_enabled is not None and not target_form8:
+        company.withholding_enabled = withholding_enabled
+    if vat_registered is not None:
+        company.vat_registered = target_registered
+        # التسجيل بيفعّل ض.ق.م افتراضيًا لو العميل ما بعتش قيمة صريحة.
+        if target_registered and vat_enabled is None:
+            company.vat_enabled = True
+    if vat_enabled is not None:
+        company.vat_enabled = vat_enabled
+    if target_frequency != (company.vat_filing_frequency or "monthly"):
+        # تغيير الدورية وفيه فترة مقفولة: نرفض بدل ما أقفال قديمة تبقى
+        # بلا معنى. بفتح الفترات القديمة الأول من شاشة الإقرارات.
+        from app.models.tax import TaxPeriodLock
+        locked_rows = (
+            db.query(TaxPeriodLock.period)
+            .filter(TaxPeriodLock.company_id == company_id,
+                    TaxPeriodLock.return_key.in_(("vat-sales", "vat-purchases")),
+                    TaxPeriodLock.status == "submitted")
+            .all()
+        )
+        locked = sorted({p for (p,) in locked_rows})
+        if locked:
+            raise HTTPException(
+                400,
+                f"الفترة {locked[0]} مقفولة بعد التقديم — افتحها قبل تغيير "
+                "دورية الإقرار.",
             )
-            locked = sorted({p for (p,) in locked_rows})
-            if locked:
-                raise HTTPException(
-                    400,
-                    f"الفترة {locked[0]} مقفولة بعد التقديم — افتحها قبل تغيير "
-                    "دورية الإقرار.",
-                )
-        company.vat_filing_frequency = frequency
+        company.vat_filing_frequency = target_frequency
     if income_tax_amendments_2025 is not None:
-        company.income_tax_amendments_2025 = income_tax_amendments_2025
-    if facilitation_form8_obtained is not None:
-        company.facilitation_form8_obtained = facilitation_form8_obtained
+        company.income_tax_amendments_2025 = target_amendments
+    company.facilitation_form8_obtained = target_form8
     if facilitation_form8_no is not None:
         company.facilitation_form8_no = facilitation_form8_no.strip()[:50] or None
     if facilitation_form8_date is not None:
         company.facilitation_form8_date = facilitation_form8_date
-    if advance_payments_regime is not None:
-        company.advance_payments_regime = advance_payments_regime
+    company.advance_payments_regime = target_advance
     db.commit()
     return get_settings(company_id, db)
 
