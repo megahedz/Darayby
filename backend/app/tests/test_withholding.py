@@ -200,6 +200,68 @@ def test_advance_regime_blocks_sales_withholding_but_not_purchases():
     db.close()
 
 
+def test_supplier_exemption_blocks_purchase_withholding_only():
+    """البند 15.4: استثناء المورد يوقف الخصم عنه فقط، لا على تحصيل العملاء."""
+    headers, cid = _setup_company()
+    db = SessionLocal()
+    exempt = Supplier(company_id=cid, name="مورد دفعات",
+                      tax_reg_no="987654321", applies_advance_payments=True)
+    form8_supplier = Supplier(company_id=cid, name="مورد نموذج 8",
+                              tax_reg_no="987654322", has_form8=True)
+    normal = Supplier(company_id=cid, name="مورد عادي",
+                      tax_reg_no="987654323")
+    customer = Customer(company_id=cid, name="عميل عادي")
+    db.add_all([exempt, form8_supplier, normal, customer])
+    db.commit()
+    exempt_id, form8_id, normal_id, customer_id = (
+        exempt.id, form8_supplier.id, normal.id, customer.id)
+
+    from app.accounting.transactions import (
+        record_customer_payment, record_supplier_payment,
+    )
+    from app.accounting.engine import AccountingError
+
+    for sid in (exempt_id, form8_id):
+        with pytest.raises(AccountingError):
+            record_supplier_payment(
+                db, company_id=cid, entry_date=date.today(),
+                amount=Decimal("1000"), supplier_id=sid, method="cash",
+                withholding_kind="consult")
+        db.rollback()
+
+    # المورد العادي بيفضل بيخصم عادي.
+    record_supplier_payment(
+        db, company_id=cid, entry_date=date.today(), amount=Decimal("2000"),
+        supplier_id=normal_id, method="cash", withholding_kind="consult")
+    db.commit()
+    assert _account_balance(
+        db, cid, SystemAccountCode.WITHHOLDING_TAX_PAYABLE.value) == Decimal("100.00")
+
+    # تحصيل العميل ما بيتأثرش باستثناءات المورد.
+    record_customer_payment(
+        db, company_id=cid, entry_date=date.today(), amount=Decimal("1000"),
+        customer_id=customer_id, method="cash", withholding_kind="consult")
+    db.commit()
+    assert _account_balance(
+        db, cid, SystemAccountCode.WITHHOLDING_TAX_RECEIVABLE.value) == Decimal("50.00")
+    assert trial_balance(db, cid)["is_balanced"]
+    db.close()
+
+
+def test_supplier_exemption_flags_round_trip_over_the_api():
+    headers, cid = _setup_company()
+    created = client.post(
+        f"/companies/{cid}/suppliers",
+        params={"name": "مورد مستثنى", "applies_advance_payments": "true"},
+        headers=headers)
+    assert created.status_code == 200, created.text
+    assert created.json()["applies_advance_payments"] is True
+    rows = client.get(f"/companies/{cid}/suppliers", headers=headers).json()
+    row = next(r for r in rows if r["name"] == "مورد مستثنى")
+    assert row["applies_advance_payments"] is True
+    assert row["has_form8"] is False
+
+
 # ------------------------------------------------------- عبر الـ HTTP كاملًا
 def test_settings_store_tax_card_and_toggle():
     headers, cid = _setup_company()

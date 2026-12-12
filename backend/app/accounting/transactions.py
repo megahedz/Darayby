@@ -18,11 +18,14 @@ from app.models.documents import (
 )
 from app.models.company import Company
 from app.models.inventory import Product
+from app.models.parties import Supplier
 from app.accounting.numbering import next_sales_invoice_number, next_purchase_invoice_number
 from app.accounting.inventory import receive_stock, consume_stock
 from app.accounting.engine import AccountingService, AccountingError, money
 from app.accounting.withholding import (
     withholding_for, withholding_allowed, withholding_blocked_reason,
+    should_withhold, supplier_exempt_from_withholding,
+    supplier_blocked_reason,
     SALE as WITHHOLDING_ON_SALE, PURCHASE as WITHHOLDING_ON_PURCHASE,
 )
 
@@ -271,12 +274,15 @@ def record_purchase(
     # الخصم والإضافة بيتحسب وقت السداد (سند الصرف) مش وقت الفاتورة (البند 5).
     # النسبة بتتحفظ على الفاتورة كنية خصم، والقيد بيتعمل في record_supplier_payment.
     wh_amount, wh_rate = withholding_for(amount, withholding_kind, withholding_rate)
-    if wh_amount > 0:
-        # على المشتريات الخصم شغال دايمًا — الاستثناءات بتوقف المبيعات بس.
-        company = db.query(Company).filter(Company.id == company_id).one()
-        if not withholding_allowed(company, WITHHOLDING_ON_PURCHASE):
-            raise AccountingError(
-                withholding_blocked_reason(company, WITHHOLDING_ON_PURCHASE))
+    if wh_amount > 0 and supplier_id is not None:
+        # سداد مورد مستثنى (دفعات/نموذج 8): مفيش خصم من المورد ده أصلًا.
+        supplier = (
+            db.query(Supplier)
+            .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
+            .one_or_none()
+        )
+        if supplier_exempt_from_withholding(supplier):
+            raise AccountingError(supplier_blocked_reason(supplier))
 
     invoice = PurchaseInvoice(
         company_id=company_id,
@@ -411,12 +417,17 @@ def record_supplier_payment(
     wh_amount, wh_rate = withholding_for(
         amount if withholding_base is None else withholding_base,
         withholding_kind, withholding_rate)
+    supplier = (
+        db.query(Supplier)
+        .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
+        .one_or_none()
+    )
     if wh_amount > 0:
-        # إحنا اللي بنخصم من المورد — الاستثناءات ما بتوقفش المشتريات.
+        # إحنا اللي بنخصم من المورد — نظام الشركة ما بيأثرش، لكن استثناء
+        # المورد نفسه (دفعات/نموذج 8) بيوقف الخصم عنه.
         company = db.query(Company).filter(Company.id == company_id).one()
-        if not withholding_allowed(company, WITHHOLDING_ON_PURCHASE):
-            raise AccountingError(
-                withholding_blocked_reason(company, WITHHOLDING_ON_PURCHASE))
+        if not should_withhold(company, supplier, WITHHOLDING_ON_PURCHASE):
+            raise AccountingError(supplier_blocked_reason(supplier))
     if wh_amount > amount:
         raise AccountingError("ضريبة الخصم أكبر من إجمالي السداد.")
 
@@ -438,13 +449,7 @@ def record_supplier_payment(
 
     if wh_amount > 0:
         # صف نموذج 41 من سند الصرف — مصدره الدفعة لا الفاتورة.
-        from app.models.parties import Supplier
         from app.models.tax import WhtDeduction
-        supplier = (
-            db.query(Supplier)
-            .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
-            .one_or_none()
-        )
         base = money(amount if withholding_base is None else withholding_base)
         db.add(WhtDeduction(
             company_id=company_id,

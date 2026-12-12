@@ -148,6 +148,9 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("activity", "VARCHAR(150)", None),
         # نوع المورد (0.9.9): registered | no_invoice — القديم يبقى مسجلًا.
         ("supplier_kind", "VARCHAR(20)", "'registered'"),
+        # البند 15.3: استثناءات المورد من الخصم والإضافة.
+        ("applies_advance_payments", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        ("has_form8", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
     ],
     # الفاتورة اللي السند بيسددها — لمنع إلغاء فاتورة عليها سند قبض/دفع.
     "payments": [

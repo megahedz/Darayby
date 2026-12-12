@@ -1407,7 +1407,10 @@ def get_settings(company_id: int, db: Session = Depends(get_db)):
         "tax_card_no": company.tax_card_no,
         "withholding_enabled": bool(company.withholding_enabled),
         "vat_filing_frequency": company.vat_filing_frequency or "monthly",
+        "quarterly_vat": (company.vat_filing_frequency or "monthly") == "quarterly",
         "income_tax_amendments_2025": bool(company.income_tax_amendments_2025),
+        # الاسم التجاري في الواجهة: «مشترك في نظام التسهيلات».
+        "facilitation_subscribed": bool(company.income_tax_amendments_2025),
         "facilitation_form8_obtained": bool(company.facilitation_form8_obtained),
         "facilitation_form8_no": company.facilitation_form8_no,
         "facilitation_form8_date": (company.facilitation_form8_date.isoformat()
@@ -1495,6 +1498,13 @@ def update_settings(
             raise HTTPException(400, "دورية الإقرار: شهري أو ربع سنوي فقط.")
         target_frequency = frequency
 
+    # نموذج 8 متاح لمشتركي نظام التسهيلات فقط — ممنوع تفعيله بدون اشتراك.
+    # إلغاء الاشتراك بعد كده بيرفع العلامة تلقائيًا (سلوك قديم محفوظ).
+    if facilitation_form8_obtained is True and not target_amendments:
+        raise HTTPException(
+            422,
+            "نموذج 8 تيسيرات متاح لمشتركي نظام التسهيلات الضريبية فقط.",
+        )
     # إلغاء التسهيلات يرفع علامة نموذج 8؛ الرقم والتاريخ بيفضلوا محفوظين.
     if not target_amendments:
         target_form8 = False
@@ -1505,16 +1515,13 @@ def update_settings(
     if (target_amendments and not bool(company.income_tax_amendments_2025)
             and target_registered and vat_filing_frequency is None):
         target_frequency = "quarterly"
-    # نموذج 8 يوقف الخصم والإضافة ويقفل نظام الدفعات نهائيًا.
+    # نموذج 8 يوقف الخصم على التحصيل من العملاء ويقفل نظام الدفعات، لكن
+    # سداد الموردين بيفضل بيخصم عادي — فلاج الخصم العام يفضل زي ما هو.
     if target_form8:
-        if withholding_enabled is True:
-            raise HTTPException(
-                422, "نموذج 8 يوقف ضريبة الخصم والإضافة — لا يمكن تفعيلهما معًا.")
         if advance_payments_regime is True:
             raise HTTPException(
                 422, "نظام الدفعات لا ينطبق لأنك استخرجت نموذج 8 تيسيرات.")
         target_advance = False
-        company.withholding_enabled = False
     # نظام الدفعات ونظام التسهيلات ما يجتمعوش في أي اتجاه.
     if target_advance and target_amendments:
         raise HTTPException(
@@ -1529,7 +1536,7 @@ def update_settings(
             "القيمة المضافة فقط.",
         )
 
-    if withholding_enabled is not None and not target_form8:
+    if withholding_enabled is not None:
         company.withholding_enabled = withholding_enabled
     if vat_registered is not None:
         company.vat_registered = target_registered
@@ -1994,6 +2001,7 @@ def create_supplier(
     party_type: str = "company", withholding_deducted: bool = False,
     bank_details: Optional[str] = None, activity: Optional[str] = None,
     supplier_kind: str = "registered",
+    applies_advance_payments: bool = False, has_form8: bool = False,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     if supplier_kind not in ("registered", "no_invoice"):
@@ -2013,10 +2021,14 @@ def create_supplier(
         national_id_or_passport=(national_id_or_passport or None),
         party_type=party_type, withholding_deducted=withholding_deducted,
         bank_details=(bank_details or None), activity=(activity or None),
-        supplier_kind=supplier_kind)
+        supplier_kind=supplier_kind,
+        applies_advance_payments=applies_advance_payments,
+        has_form8=has_form8)
     db.add(supplier)
     db.commit()
-    return {"id": supplier.id, "name": supplier.name, "supplier_kind": supplier.supplier_kind}
+    return {"id": supplier.id, "name": supplier.name, "supplier_kind": supplier.supplier_kind,
+            "applies_advance_payments": bool(supplier.applies_advance_payments),
+            "has_form8": bool(supplier.has_form8)}
 
 
 @scoped.get("/suppliers")
@@ -2028,7 +2040,9 @@ def list_suppliers(company_id: int, db: Session = Depends(get_db)):
              "tax_reg_no": s.tax_reg_no, "tax_file_no": s.tax_file_no,
              "national_id_or_passport": s.national_id_or_passport,
              "party_type": s.party_type,
-             "supplier_kind": s.supplier_kind or "registered"} for s in suppliers]
+             "supplier_kind": s.supplier_kind or "registered",
+             "applies_advance_payments": bool(s.applies_advance_payments),
+             "has_form8": bool(s.has_form8)} for s in suppliers]
 
 
 @scoped.get("/suppliers/{supplier_id}/statement")
@@ -3421,6 +3435,8 @@ def tax_lookups(
         "withholding_allowed_sales": withholding_allowed(company, "sale"),
         "withholding_allowed_purchases": withholding_allowed(company, "purchase"),
         "withholding_blocked_reason": withholding_blocked_reason(company, "sale"),
+        # سداد الموردين مش بيتوقف بنظام الشركة — الاستثناء بيبقى على المورد نفسه.
+        "withholding_blocked_reason_purchases": "",
         "vat_filing_frequency": (company.vat_filing_frequency or "monthly") if company else "monthly",
         "commodity_codes": [
             {"code": c.code, "name_ar": c.name_ar, "applies_to": c.applies_to}

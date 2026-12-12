@@ -239,6 +239,9 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
   final _nationalIdController = TextEditingController();
   final _notesController = TextEditingController();
   final _openingBalanceController = TextEditingController(text: '0');
+  // البند 15.3: استثناءات المورد — أي واحد مفعّل يعني لا نخصم منه.
+  bool _appliesAdvance = false;
+  bool _hasForm8 = false;
   bool _saving = false;
 
   int? _createdId;
@@ -266,6 +269,8 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
         notes: _notesController.text.trim(),
         openingBalance: double.tryParse(_openingBalanceController.text.trim()) ?? 0,
         supplierKind: _kind,
+        appliesAdvancePayments: _appliesAdvance,
+        hasForm8: _hasForm8,
       );
       // اتحفظ على الجهاز بدون نت: مفيش id لسه، فبنقفل النموذج برسالة واضحة
       // بدل ما المستخدم يفتكره فشل ويعيد الإدخال فيتكرر المورد.
@@ -421,7 +426,34 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
                 alignLabelWithHint: true,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            Text('الخصم والإضافة',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
+            SwitchListTile(
+              value: _appliesAdvance,
+              onChanged: (v) => setState(() => _appliesAdvance = v),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('المورد مطبّق نظام الدفعات المقدمة',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                'لو مفعّل: ما بنخصمش من المورد ده.\n'
+                'راجع المحاسب أو نص القانون.',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ),
+            SwitchListTile(
+              value: _hasForm8,
+              onChanged: (v) => setState(() => _hasForm8 = v),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('المورد مستخرج نموذج 8 تيسيرات',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                'لو مفعّل: ما بنخصمش من المورد ده.\n'
+                'راجع المحاسب أو نص القانون.',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _openingBalanceController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),

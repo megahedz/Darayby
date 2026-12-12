@@ -118,14 +118,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  /// نموذج 8 بيوقف الخصم والإضافة ويقفل نظام الدفعات نهائيًا.
+  /// نموذج 8 بيوقف الخصم على التحصيل من العملاء بس ويقفل نظام الدفعات.
+  /// سداد الموردين بيفضل بيخصم عادي، فلاج الخصم العام ما بيتغيرش.
   void _setForm8Obtained(bool value) {
     setState(() {
       _form8Obtained = value;
-      if (value) {
-        _withholdingEnabled = false;
-        _advanceRegime = false;
-      }
+      if (value) _advanceRegime = false;
     });
   }
 
@@ -468,8 +466,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             // نموذج 8 أو نظام الدفعات؛ المشتريات بتخصم عادي.
                             SwitchListTile(
                               value: _withholdingEnabled,
-                              onChanged: _canManageSettings &&
-                                      !_withholdingBlocked
+                              onChanged: _canManageSettings
                                   ? (v) => setState(
                                       () => _withholdingEnabled = v)
                                   : null,
@@ -485,6 +482,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         'التغيير.'
                                     : '1% توريدات — 3% خدمات — 5% '
                                         'استشارات (قانون 91 لسنة 2005).\n'
+                                        'التغيير يسري على السداد والتحصيل '
+                                        'القادم، مش على القيود القديمة.\n'
                                         'راجع المحاسب أو نص القانون قبل '
                                         'التغيير.',
                                 style: TextStyle(
@@ -492,7 +491,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     color: AppColors.textSecondary),
                               ),
                             ),
-                            if (_withholdingEnabled && !_withholdingBlocked) ...[
+                            if (_withholdingEnabled) ...[
                               TextField(
                                 controller: _taxCard,
                                 keyboardType: TextInputType.number,
@@ -580,8 +579,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600)),
                                 subtitle: Text(
-                                  'لو مفعّل: الخصم والإضافة بيتوقف في '
-                                  'الاتجاهين، ونظام الدفعات يتقفل.\n'
+                                  'لو مفعّل: الخصم والإضافة بيتوقف على '
+                                  'التحصيل من العملاء بس — سداد الموردين '
+                                  'بيفضل بيخصم عادي، ونظام الدفعات يتقفل.\n'
                                   'راجع المحاسب أو نص القانون قبل التفعيل.',
                                   style: TextStyle(
                                       fontSize: 12,
@@ -628,8 +628,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         ? 'لا ينطبق مع نظام التسهيلات '
                                             'الضريبية.\n'
                                             'راجع المحاسب أو نص القانون.'
-                                        : 'بيوقف الخصم والإضافة في '
-                                            'الاتجاهين (تحصيل وسداد).\n'
+                                        : 'بيوقف الخصم والإضافة على '
+                                            'التحصيل من العملاء بس — سداد '
+                                            'الموردين بيفضل بيخصم عادي.\n'
                                             'راجع المحاسب أو نص القانون '
                                             'قبل التفعيل.',
                                 style: TextStyle(

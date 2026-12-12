@@ -135,7 +135,9 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
         _vatRate = settings['vat_enabled'] == true && settings['vat_registered'] == true
             ? double.parse(settings['vat_rate'] as String)
             : 0.0;
-        _withholdingEnabled = settings['withholding_enabled'] == true;
+        // التحصيل من العميل: الاستثناءات (الدفعات/نموذج 8) بتوقفه.
+        _withholdingEnabled = settings['withholding_enabled'] == true &&
+            settings['withholding_allowed_sales'] != false;
       }
       _invoiceNumber = 'تلقائي';
     });

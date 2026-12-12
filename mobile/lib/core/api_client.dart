@@ -331,10 +331,14 @@ class ApiClient {
     String? nationalIdOrPassport,
     String? activity,
     String supplierKind = 'registered',
+    bool appliesAdvancePayments = false,
+    bool hasForm8 = false,
   }) {
     return _post('/companies/$companyId/suppliers', {
       'name': name,
       'supplier_kind': supplierKind,
+      'applies_advance_payments': appliesAdvancePayments.toString(),
+      'has_form8': hasForm8.toString(),
       if (phone != null && phone.isNotEmpty) 'phone': phone,
       if (address != null && address.isNotEmpty) 'address': address,
       if (country != null && country.isNotEmpty) 'country': country,

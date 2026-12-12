@@ -112,6 +112,40 @@ def withholding_blocked_reason(company, direction: str = SALE) -> str:
     return ""
 
 
+# ======================================================================
+# قرار واحد للخصم (البند 15.4) — الشركة في اتجاه، والمورد في الاتجاه الآخر
+# ======================================================================
+def supplier_exempt_from_withholding(party) -> bool:
+    """المورد مطبّق نظام الدفعات أو مستخرج نموذج 8 → ما نخصمش منه."""
+    if party is None:
+        return False
+    return (bool(getattr(party, "applies_advance_payments", False))
+            or bool(getattr(party, "has_form8", False)))
+
+
+def supplier_blocked_reason(party) -> str:
+    if party is None:
+        return ""
+    if bool(getattr(party, "applies_advance_payments", False)):
+        return ("الخصم والإضافة موقوف لهذا المورد: مطبّق نظام الدفعات "
+                "المقدمة — راجع المحاسب أو نص القانون.")
+    if bool(getattr(party, "has_form8", False)):
+        return ("الخصم والإضافة موقوف لهذا المورد: مستخرج نموذج 8 تيسيرات "
+                "— راجع المحاسب أو نص القانون.")
+    return ""
+
+
+def should_withhold(company, party=None, direction: str = SALE) -> bool:
+    """مصدر الحقيقة الوحيد لقرار الخصم والإضافة.
+
+    تحصيل من عميل: يتوقف على استثناءات الشركة (الدفعات أو نموذج 8).
+    سداد لمورد   : يتوقف على استثناءات المورد نفسه، لا على نظام الشركة.
+    """
+    if direction == PURCHASE:
+        return not supplier_exempt_from_withholding(party)
+    return withholding_allowed(company, SALE)
+
+
 def company_rates(db, company_id: int) -> dict[str, dict]:
     """نسب الخصم والإضافة المحفوظة للشركة، مع زرع القيم الافتراضية مرة واحدة.
 

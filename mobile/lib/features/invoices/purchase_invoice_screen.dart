@@ -135,7 +135,9 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
         _vatRate = settings['vat_enabled'] == true && settings['vat_registered'] == true
             ? double.parse(settings['vat_rate'] as String)
             : 0.0;
-        _withholdingEnabled = settings['withholding_enabled'] == true;
+        // سداد المورد: الخصم شغال عادي حتى مع نظام الدفعات/نموذج 8.
+        _withholdingEnabled = settings['withholding_enabled'] == true &&
+            settings['withholding_allowed_purchases'] != false;
         // VAT behavior driven by company setting only (vat_registered).
         _applyVat = settings['vat_registered'] == true && settings['vat_enabled'] == true;
       }

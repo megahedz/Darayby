@@ -8,6 +8,8 @@ class SupplierSummary {
     this.taxId,
     this.notes,
     this.supplierKind = 'registered',
+    this.appliesAdvancePayments = false,
+    this.hasForm8 = false,
   });
 
   final int id;
@@ -18,9 +20,14 @@ class SupplierSummary {
   final String? taxId;
   final String? notes;
   final String supplierKind;
+  final bool appliesAdvancePayments;
+  final bool hasForm8;
 
   /// مورد بدون فاتورة ضريبية — مشترياته مصروف غير مؤيد بمستندات.
   bool get noInvoice => supplierKind == 'no_invoice';
+
+  /// استثناء من الخصم والإضافة (دفعات مقدمة أو نموذج 8).
+  bool get withholdingExempt => appliesAdvancePayments || hasForm8;
 
   /// سطر فرعي للقائمة: الهاتف ثم البلد/العنوان — أول معلومة متاحة.
   String get contactLine {
@@ -39,5 +46,7 @@ class SupplierSummary {
         taxId: json['tax_id'] as String?,
         notes: json['notes'] as String?,
         supplierKind: (json['supplier_kind'] as String?) ?? 'registered',
+        appliesAdvancePayments: json['applies_advance_payments'] == true,
+        hasForm8: json['has_form8'] == true,
       );
 }

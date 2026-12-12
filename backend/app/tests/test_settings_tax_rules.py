@@ -98,7 +98,8 @@ def test_form8_stops_withholding_and_locks_advance_regime():
     assert form8.status_code == 200, form8.text
     body = form8.json()
     assert body["facilitation_form8_obtained"] is True
-    assert body["withholding_enabled"] is False
+    # فلاج الخصم العام بيفضل شغال: سداد الموردين بيفضل بيخصم عادي.
+    assert body["withholding_enabled"] is True
     assert body["advance_payments_regime"] is False
     # المبيعات موقوفة، والمشتريات بتخصم عادي.
     assert body["withholding_allowed"] is False
@@ -111,13 +112,23 @@ def test_form8_stops_withholding_and_locks_advance_regime():
     assert "نموذج 8" in denied.json()["detail"]
 
 
-def test_form8_with_withholding_in_one_request_is_rejected():
+def test_form8_without_facilitation_subscription_is_rejected():
     headers, cid = _setup()
-    _update(headers, cid, income_tax_amendments_2025="true")
-    denied = _update(headers, cid, facilitation_form8_obtained="true",
-                     withholding_enabled="true")
+    denied = _update(headers, cid, facilitation_form8_obtained="true")
     assert denied.status_code == 422
-    assert "نموذج 8" in denied.json()["detail"]
+    assert "التسهيلات" in denied.json()["detail"]
+
+
+def test_form8_with_withholding_stays_on_for_purchases_only():
+    headers, cid = _setup()
+    response = _update(headers, cid, income_tax_amendments_2025="true",
+                       facilitation_form8_obtained="true",
+                       withholding_enabled="true")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["withholding_enabled"] is True
+    assert body["withholding_allowed_sales"] is False
+    assert body["withholding_allowed_purchases"] is True
 
 
 # ------------------------------------------------------- نظام الدفعات
