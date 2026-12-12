@@ -146,7 +146,16 @@ class ApiClient {
     return res as List<dynamic>;
   }
 
+  /// حالة الأرصدة الافتتاحية — تجعل إعادة المحاولة آمنة (قيد واحد فقط).
+  Future<Map<String, dynamic>> getOpeningBalances(int companyId) async {
+    return (await _get('/companies/$companyId/opening-balances'))
+        as Map<String, dynamic>;
+  }
+
   /// قيد الأرصدة الافتتاحية الواحد (يُرفض لو كان مسجلًا بالفعل).
+  ///
+  /// `capitalAuto` يحسب رأس المال = صافي الأصول في السيرفر. وبدون التلقائي
+  /// يُرسل `capital`، والفرق يُرحَّل على الأرباح المرحّلة عند طلب ذلك.
   Future<Map<String, dynamic>> postOpeningBalances({
     required int companyId,
     required String entryDate,
@@ -157,7 +166,9 @@ class ApiClient {
     double fixedAssets = 0,
     String? fixedAssetsAccount,
     double suppliers = 0,
-    double capital = 0,
+    double? capital,
+    bool capitalAuto = false,
+    bool postDifferenceToRetained = false,
   }) {
     return _post('/companies/$companyId/opening-balances', {
       'entry_date': entryDate,
@@ -168,7 +179,52 @@ class ApiClient {
       'fixed_assets': fixedAssets.toString(),
       if (fixedAssetsAccount != null) 'fixed_assets_account': fixedAssetsAccount,
       'suppliers': suppliers.toString(),
-      'capital': capital.toString(),
+      if (capital != null) 'capital': capital.toString(),
+      'capital_auto': capitalAuto.toString(),
+      'post_difference_to_retained': postDifferenceToRetained.toString(),
+    }, useQueryParams: true);
+  }
+
+  // ---------------------------------------------------------------- fixed assets
+  Future<List<dynamic>> getFixedAssets(int companyId) async {
+    final res = await _get('/companies/$companyId/fixed-assets');
+    return res as List<dynamic>;
+  }
+
+  /// أصل جديد: من الخزينة/البنك (بقيد شراء) أو أصل افتتاحي بدون قيد.
+  Future<Map<String, dynamic>> createFixedAsset({
+    required int companyId,
+    required String name,
+    required double cost,
+    required String category,
+    required String acquisitionDate,
+    String source = 'cash',
+    int? usefulLifeYears,
+    double salvageValue = 0,
+    bool isOpening = false,
+  }) {
+    return _post('/companies/$companyId/fixed-assets', {
+      'name': name,
+      'cost': cost.toString(),
+      'category': category,
+      'acquisition_date': acquisitionDate,
+      'source': source,
+      if (usefulLifeYears != null) 'useful_life_years': usefulLifeYears.toString(),
+      'salvage_value': salvageValue.toString(),
+      'is_opening': isOpening.toString(),
+    }, useQueryParams: true);
+  }
+
+  /// ترحيل إهلاك شهر أو أكثر على أصل واحد (يتوقف عند المتبقي).
+  Future<Map<String, dynamic>> depreciateFixedAsset({
+    required int companyId,
+    required int assetId,
+    int months = 1,
+    String? entryDate,
+  }) {
+    return _post('/companies/$companyId/fixed-assets/$assetId/depreciate', {
+      'months': months.toString(),
+      if (entryDate != null) 'entry_date': entryDate,
     }, useQueryParams: true);
   }
 

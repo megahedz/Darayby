@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../ui/page_layout.dart';
@@ -7,9 +8,26 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 
-/// الأصول الثابتة — رصيد حساب الأصول من دفتر الأستاذ + سجل حركاته، وإضافة
-/// أصل جديد (سحبه من الخزينة أو البنك). حتى تصل عملية أصول مخصصة في السيرفر
-/// نستخدم التحويل بين الحسابات: Assets Dr / Cash-Bank Cr — نفس القيد المحاسبي.
+/// فئات الأصول المعروضة — الاسم ← دور الحساب (system_role) اللي السيرفر
+/// بيستخدمه لجلب حساب الأصل ومجمع الإهلاك. مفيش أكواد حسابات هنا.
+const _categories = <String, String>{
+  'FA_BUILDINGS': 'مباني وإنشاءات',
+  'FA_MACHINERY': 'آلات ومعدات',
+  'FA_VEHICLES': 'وسائل نقل وانتقال',
+  'FA_FURNITURE': 'أثاث ومفروشات',
+  'FA_IT': 'أجهزة حاسب آلي',
+  'FA_TOOLS': 'عدد وأدوات',
+  'FA_LEASEHOLD': 'تحسينات في أماكن مستأجرة',
+  'FA_ROU': 'أصول حق الانتفاع',
+  'FA_LAND': 'أراضي (لا تُستهلك)',
+  'FA_CWIP': 'مشروعات تحت التنفيذ (لا تُستهلك)',
+};
+
+const _nonDepreciable = {'FA_LAND', 'FA_CWIP'};
+
+/// الأصول الثابتة — سجل متعدد: كل أصل بفئته وتكلفته وعمره ومجمع إهلاكه.
+/// الشراء من الخزينة/البنك يُرحَّل قيد واحد (أصل مدين / نقدية دائن)، والإهلاك
+/// بالقسط الثابت يُرحَّل من السجل (مصروف الإهلاك / مجمع الإهلاك).
 class FixedAssetsScreen extends StatefulWidget {
   const FixedAssetsScreen({super.key});
 
@@ -17,17 +35,10 @@ class FixedAssetsScreen extends StatefulWidget {
   State<FixedAssetsScreen> createState() => _FixedAssetsScreenState();
 }
 
-class _LedgerSummary {
-  _LedgerSummary(this.closingBalance, this.lines);
-  final double closingBalance;
-  final List<Map<String, dynamic>> lines;
-}
-
 class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
-  static const _assetCode = '1500';
 
-  _LedgerSummary? _data;
+  List<Map<String, dynamic>> _assets = const [];
   bool _loading = true;
   bool _failed = false;
 
@@ -43,14 +54,10 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
       _failed = false;
     });
     try {
-      final gl = await _api.getGeneralLedger(AppConfig.companyId, _assetCode);
+      final rows = await _api.getFixedAssets(AppConfig.companyId);
       if (!mounted) return;
-      final lines = (gl['lines'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
       setState(() {
-        _data = _LedgerSummary(
-          double.tryParse(gl['closing_balance'] as String? ?? '0') ?? 0,
-          lines,
-        );
+        _assets = rows.cast<Map<String, dynamic>>();
         _loading = false;
       });
     } catch (_) {
@@ -62,112 +69,286 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
     }
   }
 
+  double _num(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0;
+
+  double get _totalCost => _assets.fold(0.0, (s, a) => s + _num(a['cost']));
+  double get _totalAccum =>
+      _assets.fold(0.0, (s, a) => s + _num(a['accumulated_depreciation']));
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _addAsset() async {
     final name = TextEditingController();
-    final amountController = TextEditingController();
-    String from = '1100'; // الخزينة
+    final cost = TextEditingController();
+    final life = TextEditingController(text: '5');
+    final salvage = TextEditingController(text: '0');
+    DateTime date = DateTime.now();
+    String category = 'FA_MACHINERY';
+    String source = 'cash';
+    bool opening = false;
     bool saving = false;
-    const sources = {'1100': 'الخزينة', '1200': 'البنك'};
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20, right: 20, top: 20,
-            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('إضافة أصل ثابت',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
-              const SizedBox(height: 6),
-              Text(
-                'يُسجَّل الأصل كتحويل من الخزينة أو البنك إلى حساب الأصول الثابتة (قيد: أصول مدين / نقدية دائن).',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: name,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'وصف الأصل (مثال: ثلاجة عرض)'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'التكلفة', suffixText: 'ج.م'),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: '1100', label: Text('من الخزينة')),
-                  ButtonSegment(value: '1200', label: Text('من البنك')),
+        builder: (sheetCtx, setSheetState) {
+          final depreciable = !_nonDepreciable.contains(category);
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('إضافة أصل ثابت',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink)),
+                  const SizedBox(height: 6),
+                  Text(
+                    'الأصل الجديد من الخزينة أو البنك يُسجَّل بقيد شراء. '
+                    'الأصل الافتتاحي يُسجَّل في السجل فقط لأن قيد الأرصدة يغطيه.',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.text2),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: name,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                        labelText: 'وصف الأصل (مثال: ثلاجة عرض)'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'الفئة'),
+                    items: [
+                      for (final e in _categories.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    ],
+                    onChanged: (v) => setSheetState(() => category = v ?? category),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: cost,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                        labelText: 'التكلفة', suffixText: 'ج.م'),
+                  ),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: sheetCtx,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (picked != null) setSheetState(() => date = picked);
+                    },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(labelText: 'تاريخ الحيازة'),
+                      child: Text(date.toIso8601String().substring(0, 10),
+                          textDirection: TextDirection.ltr),
+                    ),
+                  ),
+                  if (depreciable) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: life,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'العمر (سنين)'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: salvage,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            decoration: const InputDecoration(
+                                labelText: 'قيمة الإنقاذ', suffixText: 'ج.م'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: opening,
+                    onChanged: (v) => setSheetState(() => opening = v),
+                    title: Text('أصل افتتاحي (بدون قيد شراء)',
+                        style: TextStyle(fontSize: 13.5, color: AppColors.text2)),
+                  ),
+                  if (!opening) ...[
+                    const SizedBox(height: 4),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'cash', label: Text('من الخزينة')),
+                        ButtonSegment(value: 'bank', label: Text('من البنك')),
+                      ],
+                      selected: {source},
+                      onSelectionChanged: (s) =>
+                          setSheetState(() => source = s.first),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  GradientButton(
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final amount = _num(cost.text.trim());
+                            if (name.text.trim().isEmpty || amount <= 0) {
+                              _snack('أدخل وصف الأصل وتكلفة صحيحة');
+                              return;
+                            }
+                            final years = int.tryParse(life.text.trim());
+                            if (depreciable && (years == null || years <= 0)) {
+                              _snack('حدد العمر الافتراضي بالسنين لهذا الأصل');
+                              return;
+                            }
+                            setSheetState(() => saving = true);
+                            try {
+                              await _api.createFixedAsset(
+                                companyId: AppConfig.companyId,
+                                name: name.text.trim(),
+                                cost: amount,
+                                category: category,
+                                acquisitionDate:
+                                    date.toIso8601String().substring(0, 10),
+                                source: source,
+                                usefulLifeYears: depreciable ? years : null,
+                                salvageValue: _num(salvage.text.trim()),
+                                isOpening: opening,
+                              );
+                              if (sheetCtx.mounted) Navigator.of(sheetCtx).pop(true);
+                            } on ApiException catch (e) {
+                              _snack(e.serverMessage ??
+                                  'تعذر تسجيل الأصل — راجع البيانات والمبلغ.');
+                            } on ApiNetworkException {
+                              _snack('تعذر الاتصال بالسيرفر. حاول مرة أخرى.');
+                            } finally {
+                              if (sheetCtx.mounted) {
+                                setSheetState(() => saving = false);
+                              }
+                            }
+                          },
+                    child: saving
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('حفظ الأصل'),
+                  ),
                 ],
-                selected: {from},
-                onSelectionChanged: (s) => setSheetState(() => from = s.first),
               ),
-              const SizedBox(height: 16),
-              GradientButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        final amount = double.tryParse(amountController.text.trim());
-                        if (amount == null || amount <= 0) {
-                          ScaffoldMessenger.of(context)
-                              .showSnackBar(const SnackBar(content: Text('من فضلك أدخل مبلغًا صحيحًا')));
-                          return;
-                        }
-                        setSheetState(() => saving = true);
-                        try {
-                          await _api.postTransfer(
-                            companyId: AppConfig.companyId,
-                            amount: amount,
-                            fromCode: from,
-                            toCode: _assetCode,
-                          );
-                          if (sheetCtx.mounted) Navigator.of(sheetCtx).pop(true);
-                        } on ApiException {
-                          if (sheetCtx.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('تعذر تسجيل الأصل — تأكد أن الرصيد يكفي')));
-                          }
-                        } catch (_) {
-                          if (sheetCtx.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('تعذر تسجيل الأصل. حاول مرة أخرى.')));
-                          }
-                        } finally {
-                          setSheetState(() => saving = false);
-                        }
-                      },
-                child: saving
-                    ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('حفظ الأصل'),
+            ),
+          );
+        },
+      ),
+    );
+    name.dispose();
+    cost.dispose();
+    life.dispose();
+    salvage.dispose();
+    if (ok == true) {
+      _load();
+      HomeShell.refreshCurrent();
+    }
+  }
+
+  Future<void> _depreciate(Map<String, dynamic> asset) async {
+    if (asset['depreciable'] != true) {
+      _snack('هذا الأصل لا يُستهلك — حدد العمر الافتراضي أو فئة أخرى.');
+      return;
+    }
+    final remaining = _num(asset['book_value']) - _num(asset['salvage_value']);
+    if (remaining <= 0) {
+      _snack('الأصل مهلوك بالكامل — مفيش إهلاك إضافي.');
+      return;
+    }
+    int months = 1;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('ترحيل إهلاك — ${asset['name']}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('الإهلاك الشهري: ${AppFmt.money(_num(asset['monthly_depreciation']))} ج.م',
+                  style: TextStyle(fontSize: 13, color: AppColors.text2)),
+              Text('المتبقي القابل للإهلاك: ${AppFmt.money(remaining)} ج.م',
+                  style: TextStyle(fontSize: 13, color: AppColors.text2)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: months,
+                decoration: const InputDecoration(labelText: 'عدد الشهور'),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('شهر')),
+                  DropdownMenuItem(value: 3, child: Text('3 شهور')),
+                  DropdownMenuItem(value: 6, child: Text('6 شهور')),
+                  DropdownMenuItem(value: 12, child: Text('سنة')),
+                ],
+                onChanged: (v) => setLocal(() => months = v ?? 1),
               ),
             ],
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('إلغاء')),
+            FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('ترحيل الإهلاك')),
+          ],
         ),
       ),
     );
-    if (ok == true) _load();
-    name.dispose();
-    amountController.dispose();
+    if (ok != true) return;
+    try {
+      final res = await _api.depreciateFixedAsset(
+        companyId: AppConfig.companyId,
+        assetId: asset['id'] as int,
+        months: months,
+      );
+      _snack('تم ترحيل إهلاك ${AppFmt.money(_num(res['amount']))} ج.م');
+      _load();
+      HomeShell.refreshCurrent();
+    } on ApiException catch (e) {
+      _snack(e.serverMessage ?? 'تعذر ترحيل الإهلاك. حاول مرة أخرى.');
+    } on ApiNetworkException {
+      _snack('تعذر الاتصال بالسيرفر. حاول مرة أخرى.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final fmt = NumberFormat('#,##0.##', 'en');
-    final lines = _data?.lines ?? const <Map<String, dynamic>>[];
-
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppHeader(title: 'الأصول الثابتة', showBack: true),
+      appBar: const AppHeader(title: 'الأصول الثابتة', showBack: true),
       floatingActionButton: FloatingActionButton.extended(
+        key: const Key('fixed-asset-add'),
         backgroundColor: AppColors.accentFill,
         foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -186,85 +367,169 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                     padding: PageContainer.paddingOf(context, top: 16, bottom: 90),
                     children: [
                       SectionCard(
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            IconTile(
-                              icon: Icons.domain_rounded,
-                              background: AppColors.greenTint,
-                              color: AppColors.greenDark,
-                              size: 48,
+                            Row(
+                              children: [
+                                IconTile(
+                                  icon: Icons.domain_rounded,
+                                  background: AppColors.greenTint,
+                                  color: AppColors.greenDark,
+                                  size: 48,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text('القيمة الدفترية للأصول',
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          color: AppColors.textSecondary)),
+                                ),
+                                Text(
+                                    AppFmt.money(_totalCost - _totalAccum),
+                                    style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.navy)),
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text('إجمالي الأصول الثابتة',
-                                  style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
-                            ),
-                            Text(AppFmt.money(_data?.closingBalance ?? 0),
-                                style: TextStyle(
-                                    fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                            const SizedBox(height: 10),
+                            Divider(height: 1, color: AppColors.lineSoft),
+                            const SizedBox(height: 10),
+                            _summaryRow('التكلفة', _totalCost),
+                            const SizedBox(height: 4),
+                            _summaryRow('مجمع الإهلاك', _totalAccum),
                           ],
                         ),
                       ),
                       const SizedBox(height: 14),
                       SectionCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const Padding(
                               padding: EdgeInsets.symmetric(horizontal: 6),
-                              child: SectionHeader('سجل حركات الأصول'),
+                              child: SectionHeader('سجل الأصول'),
                             ),
-                            if (lines.isEmpty)
+                            if (_assets.isEmpty)
                               Padding(
-                                padding: EdgeInsets.symmetric(vertical: 18),
-                                child: Text('لا توجد أصول مسجلة بعد — اضغط «إضافة أصل» للبدء',
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 18),
+                                child: Text(
+                                    'لا توجد أصول مسجلة بعد — اضغط «إضافة أصل» للبدء',
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                                    style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 13)),
                               )
                             else
-                              for (final line in lines)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(line['description'] as String? ?? '',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                    fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
-                                            Text(line['date'] as String? ?? '',
-                                                style: TextStyle(
-                                                    fontSize: 11, color: AppColors.textSecondary)),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        (double.tryParse(line['debit'] as String? ?? '') ?? 0) > 0
-                                            ? '+${fmt.format(double.parse(line['debit'] as String))}'
-                                            : '-${fmt.format(double.tryParse(line['credit'] as String? ?? '') ?? 0)}',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: (double.tryParse(line['debit'] as String? ?? '') ?? 0) > 0
-                                              ? AppColors.greenDark
-                                              : AppColors.red,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              for (final asset in _assets)
+                                _assetRow(asset, fmt),
                           ],
                         ),
                       ),
                     ],
                   ),
                 ),
+    );
+  }
+
+  Widget _summaryRow(String label, double value) {
+    return Row(
+      children: [
+        Expanded(
+            child: Text(label,
+                style: TextStyle(fontSize: 12.5, color: AppColors.text2))),
+        Text(AppFmt.money(value),
+            textDirection: TextDirection.ltr,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text)),
+      ],
+    );
+  }
+
+  Widget _assetRow(Map<String, dynamic> asset, NumberFormat fmt) {
+    final cost = _num(asset['cost']);
+    final accum = _num(asset['accumulated_depreciation']);
+    final book = _num(asset['book_value']);
+    final monthly = _num(asset['monthly_depreciation']);
+    return InkWell(
+      key: Key('fixed-asset-${asset['id']}'),
+      onTap: () => _depreciate(asset),
+      borderRadius: BorderRadius.circular(AppRadius.ctl),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(asset['name'] as String? ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.navy)),
+                      ),
+                      if (asset['is_opening'] == true) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.neutralBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('افتتاحي',
+                              style: TextStyle(
+                                  fontSize: 10, color: AppColors.neutralFg)),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${asset['category_label']} · ${asset['acquisition_date']}',
+                    style:
+                        TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'تكلفة ${fmt.format(cost)} · إهلاك ${fmt.format(accum)}'
+                    '${monthly > 0 ? ' · شهري ${fmt.format(monthly)}' : ''}',
+                    style:
+                        TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(fmt.format(book),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.greenDark)),
+                Text('القيمة الدفترية',
+                    style:
+                        TextStyle(fontSize: 9.5, color: AppColors.muted)),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

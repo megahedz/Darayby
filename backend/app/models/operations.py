@@ -43,6 +43,14 @@ class FixedAsset(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     cost = Column(Numeric(18, 2), nullable=False)
     from_code = Column(String(20), nullable=False)     # '1100' cash or '1200' bank
     journal_entry_id = Column(Integer, ForeignKey("journal_entries.id"), nullable=True)
+    # Patch 16: فئة الأصل (system_role زي FA_VEHICLES) والعمر والإهلاك.
+    # الفئة بتحدد حسابَي الأصل ومجمع الإهلاك — مفيش أكواد ثابتة في الكود.
+    category = Column(String(40), nullable=False, default="FA_MACHINERY")
+    useful_life_years = Column(Integer, nullable=True)
+    salvage_value = Column(Numeric(18, 2), nullable=False, default=0)
+    accumulated_depreciation = Column(Numeric(18, 2), nullable=False, default=0)
+    # أصل جاي مع الأرصدة الافتتاحية (مسجّل بالرصيد، من غير قيد شراء جديد).
+    is_opening = Column(Boolean, nullable=False, default=False)
 
 
 class BankAccount(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):

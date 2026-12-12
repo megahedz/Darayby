@@ -152,6 +152,14 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         ("applies_advance_payments", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
         ("has_form8", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
     ],
+    # Patch 16: سجل أصول متعدد بالفئات والعمر ومجمع الإهلاك.
+    "fixed_assets": [
+        ("category", "VARCHAR(40)", "'FA_MACHINERY'"),
+        ("useful_life_years", "INTEGER", None),
+        ("salvage_value", "NUMERIC(18,2)", "0"),
+        ("accumulated_depreciation", "NUMERIC(18,2)", "0"),
+        ("is_opening", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+    ],
     # الفاتورة اللي السند بيسددها — لمنع إلغاء فاتورة عليها سند قبض/دفع.
     "payments": [
         ("applied_invoice_id", "INTEGER", None),

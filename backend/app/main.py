@@ -1753,6 +1753,7 @@ _RECENT_KIND_LABELS = {
     "supplier_payment": "دفع", "expense": "مصروف", "capital": "رأس مال",
     "owner_withdrawal": "سحب شخصي", "transfer": "تحويل",
     "depreciation": "إهلاك", "opening_balance": "أرصدة افتتاحية",
+    "fixed_asset": "أصل ثابت",
     "vat_settlement": "تسوية ض.ق.م",
 }
 
@@ -1808,28 +1809,65 @@ def list_accounts(company_id: int, db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------- opening balances
+def _opening_balance_entry(db: Session, company_id: int) -> Optional[JournalEntry]:
+    return db.query(JournalEntry).filter(
+        JournalEntry.company_id == company_id,
+        JournalEntry.reference_type == "opening_balance",
+    ).order_by(JournalEntry.id.asc()).first()
+
+
+@scoped.get("/opening-balances")
+def get_opening_balances(company_id: int, db: Session = Depends(get_db)):
+    """حالة الأرصدة الافتتاحية — الواجهة تعرض «مسجلة» وتعطّل النموذج.
+
+    القيد واحد لكل شركة؛ القراءة هنا تجعل إعادة المحاولة آمنة (idempotent):
+    العميل يعرف قبل الإرسال إن القيد موجود بالفعل.
+    """
+    entry = _opening_balance_entry(db, company_id)
+    if entry is None:
+        return {"posted": False, "journal_entry_id": None, "entry_date": None,
+                "total": "0.00", "lines": []}
+    debit = sum((l.debit for l in entry.lines), Decimal("0.00"))
+    return {
+        "posted": True,
+        "journal_entry_id": entry.id,
+        "entry_date": entry.entry_date.isoformat(),
+        "total": str(debit),
+        "lines": [{
+            "account": f"{l.account.code} — {l.account.name_ar}",
+            "role": l.account.system_role,
+            "debit": str(l.debit), "credit": str(l.credit),
+        } for l in entry.lines],
+    }
+
+
 @scoped.post("/opening-balances")
 def post_opening_balances(
     company_id: int,
     cash: Decimal = Decimal("0"), bank: Decimal = Decimal("0"),
     customers: Decimal = Decimal("0"), inventory: Decimal = Decimal("0"),
     fixed_assets: Decimal = Decimal("0"), suppliers: Decimal = Decimal("0"),
-    capital: Decimal = Decimal("0"),
+    capital: Optional[Decimal] = None,
     fixed_assets_account: Optional[str] = None,
     entry_date: Optional[date] = None,
+    capital_auto: bool = False,
+    post_difference_to_retained: bool = False,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """قيْد واحد للأرصدة الافتتاحية عند بداية العمل على البرنامج.
 
     لا يُعاد ترحيل قيود قديمة ولا تُفتح الأرصدة مرتين: القيد يُرفض لو كان
     مسجلًا بالفعل (التعديل لاحقًا يكون بقيد عكس، لا بحذف).
+
+    رأس المال التلقائي: `capital_auto=true` يحسب حقوق الملكية = الأصول −
+    الخصوم، ويُرحّل الفرق السالب على الأرباح المرحّلة (خسائر). وبدون التلقائي
+    يُمرَّر `capital`؛ وأي فرق متبقٍّ يُرحَّل على الأرباح المرحّلة لو طلب
+    العميل ذلك (`post_difference_to_retained`)، وإلا يُرفض القيد.
     """
     from app.accounting.erp_posting import ErpLine, ErpPostingError, opening_balance
+    from app.accounting.periods import PeriodLockedError, ensure_period_open
 
-    existing = db.query(JournalEntry).filter(
-        JournalEntry.company_id == company_id,
-        JournalEntry.reference_type == "opening_balance",
-    ).first()
+    existing = _opening_balance_entry(db, company_id)
     if existing is not None:
         raise HTTPException(400, "الأرصدة الافتتاحية مسجلة بالفعل. أي تعديل بعد الترحيل يكون بقيد عكس.")
 
@@ -1844,9 +1882,14 @@ def post_opening_balances(
     inventory = amount(inventory, "المخزون")
     fixed_assets = amount(fixed_assets, "الأصول الثابتة")
     suppliers = amount(suppliers, "الموردون")
-    capital = amount(capital, "رأس المال")
+    capital_value = None if capital is None else amount(capital, "رأس المال")
     entry_date = entry_date or date.today()
     fixed_assets_account = (fixed_assets_account or "").strip()
+
+    try:
+        ensure_period_open(db, company_id, entry_date)
+    except PeriodLockedError as e:
+        raise HTTPException(400, str(e))
 
     lines: list[ErpLine] = []
     if cash: lines.append(ErpLine(role="CASH", debit=cash))
@@ -1858,16 +1901,40 @@ def post_opening_balances(
             raise HTTPException(400, "اختر حساب الأصول الثابتة (صافي) قبل الحفظ.")
         lines.append(ErpLine(code=fixed_assets_account, debit=fixed_assets))
     if suppliers: lines.append(ErpLine(role="AP_CONTROL", credit=suppliers))
-    if capital: lines.append(ErpLine(role="OWNER_CAPITAL", credit=capital))
+
+    debit_total = sum((l.debit for l in lines), Decimal("0.00"))
+    credit_total = sum((l.credit for l in lines), Decimal("0.00"))
+    net_assets = debit_total - credit_total      # صافي الأصول = حقوق الملكية
+
+    if capital_auto:
+        # رأس المال التلقائي: صافي الأصول للمالك، والخسارة الصافية على المرحّلة.
+        if net_assets > 0:
+            lines.append(ErpLine(role="OWNER_CAPITAL", credit=net_assets))
+        elif net_assets < 0:
+            lines.append(ErpLine(role="RETAINED_EARNINGS", debit=-net_assets))
+    else:
+        if capital_value:
+            lines.append(ErpLine(role="OWNER_CAPITAL", credit=capital_value))
+        difference = net_assets - (capital_value or Decimal("0.00"))
+        if difference != 0:
+            if not post_difference_to_retained:
+                raise HTTPException(
+                    400,
+                    f"الأرصدة غير متوازنة: الفرق {difference} ج.م. "
+                    "عدّل رأس المال أو الأرصدة حتى يصبح الفرق صفرًا.",
+                )
+            # فرق الأرباح المرحّلة: يظهر كسطر مستقل بدل ما يتخبى في رأس المال.
+            if difference > 0:
+                lines.append(ErpLine(role="RETAINED_EARNINGS", credit=difference))
+            else:
+                lines.append(ErpLine(role="RETAINED_EARNINGS", debit=-difference))
 
     debit_total = sum((l.debit for l in lines), Decimal("0.00"))
     credit_total = sum((l.credit for l in lines), Decimal("0.00"))
     if debit_total != credit_total:
-        difference = debit_total - credit_total
         raise HTTPException(
             400,
-            f"الأرصدة غير متوازنة: الفرق {difference} ج.م. "
-            "عدّل رأس المال أو الأرصدة حتى يصبح الفرق صفرًا.",
+            f"الأرصدة غير متوازنة: الفرق {debit_total - credit_total} ج.م.",
         )
     if debit_total == 0:
         raise HTTPException(400, "أدخل رصيدًا واحدًا على الأقل.")
@@ -1878,7 +1945,94 @@ def post_opening_balances(
         db.rollback()
         raise HTTPException(400, str(e))
     db.commit()
-    return {"journal_entry_id": entry.id, "status": "ok", "total": str(debit_total)}
+    return {
+        "journal_entry_id": entry.id, "status": "ok", "total": str(debit_total),
+        "owner_capital": str(sum((l.credit for l in lines if l.role == "OWNER_CAPITAL"),
+                                  Decimal("0.00"))),
+        "retained_difference": str(
+            sum((l.credit - l.debit for l in lines if l.role == "RETAINED_EARNINGS"),
+                Decimal("0.00"))),
+    }
+
+
+# ---------------------------------------------------------------- fixed assets
+@scoped.get("/fixed-assets")
+def list_fixed_assets(company_id: int, db: Session = Depends(get_db)):
+    """سجل الأصول الثابتة: الفئة والتكلفة ومجمع الإهلاك والقيمة الدفترية."""
+    from app.accounting.fixed_assets import asset_row
+    rows = (
+        db.query(FixedAsset)
+        .filter(FixedAsset.company_id == company_id)
+        .order_by(FixedAsset.acquisition_date, FixedAsset.id).all()
+    )
+    return [asset_row(a) for a in rows]
+
+
+@scoped.post("/fixed-assets")
+def add_fixed_asset(
+    company_id: int,
+    name: str,
+    cost: Decimal,
+    acquisition_date: Optional[date] = None,
+    category: str = "FA_MACHINERY",
+    source: str = "cash",
+    useful_life_years: Optional[int] = None,
+    salvage_value: Decimal = Decimal("0"),
+    notes: Optional[str] = None,
+    is_opening: bool = False,
+    record: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """إضافة أصل: من الخزينة/البنك بقيد شراء، أو أصل افتتاحي بدون قيد."""
+    from app.accounting.fixed_assets import (
+        FixedAssetError, asset_row, create_asset,
+    )
+    from app.accounting.periods import PeriodLockedError
+
+    try:
+        asset = create_asset(
+            db, company_id=company_id, name=name, cost=cost,
+            acquisition_date=acquisition_date or date.today(),
+            category=category, source=source,
+            useful_life_years=useful_life_years, salvage_value=salvage_value,
+            notes=notes, is_opening=is_opening,
+        )
+        db.commit()
+    except (FixedAssetError, PeriodLockedError) as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    return asset_row(asset)
+
+
+@scoped.post("/fixed-assets/{asset_id}/depreciate")
+def depreciate_fixed_asset(
+    company_id: int, asset_id: int, months: int = 1,
+    entry_date: Optional[date] = None,
+    record: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """ترحيل إهلاك شهر أو أكثر (بحد أقصى القيمة المتبقية القابلة للإهلاك)."""
+    from app.accounting.fixed_assets import (
+        FixedAssetError, asset_row, depreciate_asset,
+    )
+    from app.accounting.periods import PeriodLockedError
+
+    asset = (
+        db.query(FixedAsset)
+        .filter(FixedAsset.company_id == company_id, FixedAsset.id == asset_id)
+        .one_or_none()
+    )
+    if asset is None:
+        raise HTTPException(404, "الأصل غير موجود في هذه الشركة.")
+    try:
+        entry, amount = depreciate_asset(
+            db, company_id=company_id, asset=asset, months=months,
+            entry_date=entry_date,
+        )
+        db.commit()
+    except (FixedAssetError, PeriodLockedError) as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    return {"journal_entry_id": entry.id, "amount": str(amount),
+            "asset": asset_row(asset)}
 
 
 # ---------------------------------------------------------------- customers
