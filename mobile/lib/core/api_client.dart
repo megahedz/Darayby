@@ -267,9 +267,52 @@ class ApiClient {
   }
 
   /// Products for the invoice item pickers (اسم، سعر البيع، سعر الشراء، المخزون).
-  Future<List<dynamic>> getProducts(int companyId) async {
-    final res = await _get('/companies/$companyId/products', cacheKey: 'products');
+  /// `query` يبحث في الاسم/الكود/الباركود، و`lowStock` يرجع اللي تحت حد الطلب.
+  Future<List<dynamic>> getProducts(int companyId,
+      {String? query, bool lowStock = false}) async {
+    final params = <String>[];
+    if (query != null && query.trim().isNotEmpty) {
+      params.add('q=${Uri.encodeQueryComponent(query.trim())}');
+    }
+    if (lowStock) params.add('low_stock=true');
+    final qs = params.isEmpty ? '' : '?${params.join('&')}';
+    final res = await _get('/companies/$companyId/products$qs',
+        cacheKey: params.isEmpty ? 'products' : null,
+        cache: params.isEmpty);
     return res as List<dynamic>;
+  }
+
+  /// صنف واحد بباركوده — للبحث السريع في الفواتير (404 لو مش موجود).
+  Future<Map<String, dynamic>> getProductByBarcode(
+      int companyId, String barcode) async {
+    final code = Uri.encodeComponent(barcode.trim());
+    return (await _get('/companies/$companyId/products/by-barcode/$code',
+        cache: false)) as Map<String, dynamic>;
+  }
+
+  /// تعديل صنف: أي حقل null يفضل زي ما هو. لمسح الباركود: `barcode: ''`.
+  Future<Map<String, dynamic>> updateProduct(
+    int companyId,
+    int productId, {
+    String? name,
+    String? sku,
+    String? barcode,
+    String? unit,
+    String? description,
+    double? purchasePrice,
+    double? sellingPrice,
+    double? minimumStock,
+  }) {
+    return _requestJson('PATCH', '/companies/$companyId/products/$productId', {
+      if (name != null) 'name': name,
+      if (sku != null) 'sku': sku,
+      if (barcode != null) 'barcode': barcode,
+      if (unit != null) 'unit': unit,
+      if (description != null) 'description': description,
+      if (purchasePrice != null) 'purchase_price': purchasePrice.toString(),
+      if (sellingPrice != null) 'selling_price': sellingPrice.toString(),
+      if (minimumStock != null) 'minimum_stock': minimumStock.toString(),
+    });
   }
 
   /// Customer receivable balances: (customer_id → ledger balance).
@@ -347,6 +390,7 @@ class ApiClient {
     int companyId, {
     required String name,
     String? sku,
+    String? barcode,
     String unit = 'قطعة',
     String? description,
     double purchasePrice = 0,
@@ -357,6 +401,8 @@ class ApiClient {
     return _post('/companies/$companyId/products', {
       'name': name,
       if (sku != null && sku.trim().isNotEmpty) 'sku': sku,
+      if (barcode != null && barcode.trim().isNotEmpty)
+        'barcode': barcode.trim(),
       'unit': unit,
       if (description != null && description.trim().isNotEmpty)
         'description': description.trim(),

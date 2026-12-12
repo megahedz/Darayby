@@ -169,15 +169,35 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   List<String> get _productNames =>
       _products.map((p) => (p as Map<String, dynamic>)['name'] as String).toList();
 
-  /// الصنف الموجود المطابق للاسم المكتوب (بعد التوحيد) — أو null لو جديد.
+  /// الصنف الموجود المطابق للاسم المكتوب (بعد التوحيد) أو للباركود — أو
+  /// null لو جديد. البند 18: كتابة الباركود/مسحه تختار الصنف على طول.
   Map<String, dynamic>? _findProduct(String text) {
     final key = _norm(text);
     if (key.isEmpty) return null;
     for (final p in _products) {
       final m = p as Map<String, dynamic>;
-      if (_norm(m['name'] as String? ?? '') == key) return m;
+      final barcode = (m['barcode'] as String? ?? '').trim().toLowerCase();
+      if (_norm(m['name'] as String? ?? '') == key ||
+          (barcode.isNotEmpty && barcode == key)) {
+        return m;
+      }
     }
     return null;
+  }
+
+  /// اقتراحات البند: الاسم أو الباركود يحتوي المكتوب (بحث سريع بالباركود).
+  List<String> _productOptions(String input) {
+    final q = _norm(input);
+    return _products
+        .where((p) {
+          final m = p as Map<String, dynamic>;
+          final name = _norm(m['name'] as String? ?? '');
+          final barcode = (m['barcode'] as String? ?? '').toLowerCase();
+          return q.isEmpty || name.contains(q) || barcode.contains(q);
+        })
+        .map((p) => (p as Map<String, dynamic>)['name'] as String)
+        .take(12)
+        .toList();
   }
 
   /// اسم البند المكتوب يدويًا: مطابق لصنف موجود → يتستخدم من غير تكرار،
@@ -1119,10 +1139,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     return RawAutocomplete<String>(
       textEditingController: item.nameController,
       focusNode: item.nameFocus,
-      optionsBuilder: (value) {
-        final q = _norm(value.text);
-        return _productNames.where((n) => q.isEmpty || _norm(n).contains(q)).take(12);
-      },
+      optionsBuilder: (value) => _productOptions(value.text),
       onSelected: (v) => _bindProduct(item, v, forcePrice: true),
       fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
         return TextField(

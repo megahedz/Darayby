@@ -19,15 +19,41 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+  final _search = TextEditingController();
   List<dynamic> _products = const [];
   bool _loading = true;
   bool _failed = false;
   bool _catalogMode = false; // وضع الأصناف — من إعدادات الشركة
+  bool _lowOnly = false; // فلتر «تحت حد الطلب»
 
   @override
   void initState() {
     super.initState();
+    _search.addListener(() => setState(() {}));
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// البند 18: بحث محلي بالاسم أو الكود أو الباركود + فلتر حد الطلب.
+  List<dynamic> get _visibleProducts {
+    final q = _search.text.trim().toLowerCase();
+    return _products.where((row) {
+      final p = row as Map<String, dynamic>;
+      if (_lowOnly) {
+        final stock = _d(p['current_stock'] as String?);
+        final min = _d(p['minimum_stock'] as String?);
+        if (!(min > 0 && stock <= min)) return false;
+      }
+      if (q.isEmpty) return true;
+      return (p['name'] as String? ?? '').toLowerCase().contains(q) ||
+          (p['sku'] as String? ?? '').toLowerCase().contains(q) ||
+          (p['barcode'] as String? ?? '').toLowerCase().contains(q);
+    }).toList();
   }
 
   Future<void> _load() async {
@@ -60,6 +86,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Future<void> _addProduct() async {
     final name = TextEditingController();
     final sku = TextEditingController();
+    final barcode = TextEditingController();
     final unit = TextEditingController(text: 'قطعة');
     final description = TextEditingController();
     final purchase = TextEditingController();
@@ -98,6 +125,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   decoration: const InputDecoration(
                     labelText: 'وصف الصنف (اختياري)',
                     hintText: 'يُعبّى تلقائيًا في وصف بند الفاتورة عند اختياره',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('product-barcode-field'),
+                  controller: barcode,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'الباركود (اختياري)',
+                    hintText: 'مثال: 6221031088421',
+                    prefixIcon: Icon(AppIcons.barcode, size: 20),
+                    helperText: 'أرقام أو حروف إنجليزية وشرطة — فريد داخل الشركة',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -188,6 +227,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               AppConfig.companyId,
                               name: n,
                               sku: sku.text.trim(),
+                              barcode: barcode.text.trim(),
                               unit: unit.text.trim().isEmpty ? 'قطعة' : unit.text.trim(),
                               description: description.text.trim(),
                               purchasePrice: double.tryParse(purchase.text.trim()) ?? 0,
@@ -198,10 +238,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop(true);
                           } on ApiException catch (e) {
                             if (sheetCtx.mounted) {
+                              // رسالة السيرفر العربية (باركود مكرر/غير صالح) أولًا.
                               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                  content: Text(e.statusCode == 400
-                                      ? 'تحقق من البيانات — الكمية الافتتاحية تحتاج سعر شراء صحيح'
-                                      : 'تعذر إضافة الصنف')));
+                                  content: Text(e.serverMessage ??
+                                      (e.statusCode == 400
+                                          ? 'تحقق من البيانات — الكمية الافتتاحية تحتاج سعر شراء صحيح'
+                                          : 'تعذر إضافة الصنف'))));
                             }
                           } catch (_) {
                             if (sheetCtx.mounted) {
@@ -225,6 +267,162 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (ok == true) _load();
   }
 
+  /// تعديل صنف موجود: الاسم، الباركود، الأسعار، حد الطلب، الوحدة.
+  /// الباركود المكرر يترفض من السيرفر برسالة عربية تظهر كما هي.
+  Future<void> _editProduct(Map<String, dynamic> p) async {
+    final name = TextEditingController(text: p['name'] as String? ?? '');
+    final barcode =
+        TextEditingController(text: p['barcode'] as String? ?? '');
+    final unit = TextEditingController(text: p['unit'] as String? ?? 'قطعة');
+    final purchase =
+        TextEditingController(text: p['purchase_price'] as String? ?? '0');
+    final selling =
+        TextEditingController(text: p['selling_price'] as String? ?? '0');
+    final minimum =
+        TextEditingController(text: p['minimum_stock'] as String? ?? '0');
+    bool saving = false;
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20, right: 20, top: 20,
+            bottom: MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('تعديل صنف',
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy)),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'اسم الصنف *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('product-edit-barcode'),
+                  controller: barcode,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'الباركود',
+                    hintText: 'سيبه فاضي لو مفيش باركود',
+                    prefixIcon: Icon(AppIcons.barcode, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: unit,
+                  decoration: const InputDecoration(labelText: 'الوحدة'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: purchase,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'سعر الشراء', suffixText: 'ج.م'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: selling,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'سعر البيع', suffixText: 'ج.م'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (!_catalogMode) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: minimum,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration:
+                        const InputDecoration(labelText: 'حد الطلب الأدنى'),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                GradientButton(
+                  key: const Key('product-edit-save'),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final n = name.text.trim();
+                          if (n.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text('اسم الصنف مطلوب')));
+                            return;
+                          }
+                          setSheetState(() => saving = true);
+                          try {
+                            await _api.updateProduct(
+                              AppConfig.companyId,
+                              p['id'] as int,
+                              name: n,
+                              barcode: barcode.text.trim(),
+                              unit: unit.text.trim().isEmpty
+                                  ? 'قطعة'
+                                  : unit.text.trim(),
+                              purchasePrice:
+                                  double.tryParse(purchase.text.trim()) ?? 0,
+                              sellingPrice:
+                                  double.tryParse(selling.text.trim()) ?? 0,
+                              minimumStock:
+                                  double.tryParse(minimum.text.trim()) ?? 0,
+                            );
+                            if (sheetCtx.mounted) Navigator.of(sheetCtx).pop(true);
+                          } on ApiException catch (e) {
+                            if (sheetCtx.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                      content: Text(e.serverMessage ??
+                                          'تعذر تعديل الصنف')));
+                            }
+                          } catch (_) {
+                            if (sheetCtx.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text(
+                                          'تعذر تعديل الصنف. حاول مرة أخرى.')));
+                            }
+                          } finally {
+                            setSheetState(() => saving = false);
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('حفظ التعديل'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok == true) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final lowCount = _products.where((p) {
@@ -232,6 +430,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       final min = _d(p['minimum_stock'] as String?);
       return min > 0 && stock <= min;
     }).length;
+    final visible = _visibleProducts;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -295,6 +494,40 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
+                      // البند 18: بحث بالاسم/الكود/الباركود + فلتر حد الطلب.
+                      TextField(
+                        key: const Key('inventory-search'),
+                        controller: _search,
+                        decoration: InputDecoration(
+                          hintText: 'ابحث بالاسم أو الكود أو امسح الباركود…',
+                          prefixIcon: Icon(AppIcons.search, size: 20),
+                          suffixIcon: _search.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'مسح البحث',
+                                  onPressed: _search.clear,
+                                  icon: Icon(AppIcons.close, size: 20),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          FilterChip(
+                            key: const Key('inventory-low-filter'),
+                            selected: _lowOnly,
+                            onSelected: (v) => setState(() => _lowOnly = v),
+                            label: Text('تحت حد الطلب ($lowCount)'),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${visible.length} من ${_products.length}',
+                            style: TextStyle(
+                                fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
                       if (_products.isEmpty)
                         SectionCard(
                           child: Padding(
@@ -313,23 +546,42 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                           ),
                         )
+                      else if (visible.isEmpty)
+                        SectionCard(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: Center(
+                              child: Text('مفيش أصناف مطابقة للبحث',
+                                  style: TextStyle(
+                                      color: AppColors.textSecondary)),
+                            ),
+                          ),
+                        )
                       else
                         SectionCard(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                           child: Column(
                             children: [
-                              for (final p in _products)
-                                AppListTile(
-                                  icon: AppIcons.inventory,
-                                  title: p['name'] as String,
-                                  subtitle: _catalogMode
-                                      ? _catalogSubtitle(p)
-                                      : 'الرصيد: ${AppFmt.num(_d(p['current_stock'] as String?))} ${p['unit'] ?? ''}'
-                                          ' — القيمة: ${AppFmt.money(_d(p['current_stock'] as String?) * _d(p['purchase_price'] as String?))}',
-                                  trailingLabel: _catalogMode ? null : _statusLabel(p),
-                                  trailingColor: _catalogMode ? null : _statusColor(p),
-                                  trailingChevron: false,
-                                ),
+                              for (final row in visible)
+                                Builder(builder: (context) {
+                                  final p = row as Map<String, dynamic>;
+                                  final barcode =
+                                      (p['barcode'] as String?)?.trim() ?? '';
+                                  return AppListTile(
+                                    key: Key('product-tile-${p['id']}'),
+                                    icon: AppIcons.inventory,
+                                    title: p['name'] as String,
+                                    subtitle: '${_catalogMode ? _catalogSubtitle(p) : 'الرصيد: ${AppFmt.num(_d(p['current_stock'] as String?))} ${p['unit'] ?? ''}'
+                                          ' — القيمة: ${AppFmt.money(_d(p['current_stock'] as String?) * _d(p['purchase_price'] as String?))}'}'
+                                        '${barcode.isEmpty ? '' : ' — باركود: $barcode'}',
+                                    trailingLabel:
+                                        _catalogMode ? null : _statusLabel(p),
+                                    trailingColor:
+                                        _catalogMode ? null : _statusColor(p),
+                                    trailingChevron: true,
+                                    onTap: () => _editProduct(p),
+                                  );
+                                }),
                             ],
                           ),
                         ),

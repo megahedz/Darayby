@@ -1639,8 +1639,62 @@ def offline_sync_pull(
 
 
 # ---------------------------------------------------------------- products
+# البند 18: الباركود — حروف إنجليزية وأرقام وشرطة، من 4 لـ 50.
+# نفس الرمز ما يتكررش داخل نفس الشركة (بين الأصناف غير المحذوفة).
+_BARCODE_RE = re.compile(r"^[A-Za-z0-9\-]{4,50}$")
+
+
+def _clean_barcode(value: Optional[str]) -> Optional[str]:
+    """ينضّف الباركود ويرفض غير الصالح برسالة عربية. الفاضي = بدون باركود."""
+    if value is None:
+        return None
+    code = value.strip()
+    if not code:
+        return None
+    if not _BARCODE_RE.match(code):
+        raise HTTPException(
+            400,
+            "الباركود لازم يكون من 4 لـ 50 حرف/رقم — حروف إنجليزية وأرقام "
+            "وشرطة (-) فقط.",
+        )
+    return code
+
+
+def _ensure_barcode_free(db: Session, company_id: int, barcode: Optional[str],
+                         exclude_id: Optional[int] = None) -> None:
+    """يرفض باركود مكرر داخل الشركة، ويقول اسم الصنف اللي خده."""
+    if not barcode:
+        return
+    query = db.query(Product).filter(
+        Product.company_id == company_id,
+        Product.deleted_at.is_(None),
+        Product.barcode == barcode,
+    )
+    if exclude_id is not None:
+        query = query.filter(Product.id != exclude_id)
+    other = query.first()
+    if other is not None:
+        raise HTTPException(
+            409, f"الباركود «{barcode}» مستخدم بالفعل في الصنف «{other.name}».")
+
+
+def _product_json(db: Session, p: Product) -> dict:
+    has_description = product_description_available(db.get_bind())
+    return {
+        "id": p.id, "name": p.name, "sku": p.sku, "barcode": p.barcode,
+        "unit": p.unit,
+        **(({"description": p.description}) if has_description else {}),
+        "purchase_price": str(p.purchase_price),
+        "selling_price": str(p.selling_price),
+        "current_stock": str(p.current_stock),
+        "minimum_stock": str(p.minimum_stock),
+    }
+
+
 @scoped.get("/products")
-def list_products(company_id: int, db: Session = Depends(get_db)):
+def list_products(company_id: int, q: Optional[str] = None,
+                  low_stock: bool = False, db: Session = Depends(get_db)):
+    """الأصناف، مع بحث اختياري (اسم/كود/باركود) وفلتر «تحت حد الطلب»."""
     has_description = product_description_available(db.get_bind())
     query = db.query(Product).filter(Product.company_id == company_id,
                                       Product.deleted_at.is_(None))
@@ -1649,14 +1703,103 @@ def list_products(company_id: int, db: Session = Depends(get_db)):
         # بدل استعلام إضافي لكل صنف (N+1).
         query = query.options(undefer(Product.description))
     products = query.all()
-    return [{
-        "id": p.id, "name": p.name, "sku": p.sku, "barcode": p.barcode,
-        "unit": p.unit,
-        **(({"description": p.description}) if has_description else {}),
-        "purchase_price": str(p.purchase_price),
-        "selling_price": str(p.selling_price), "current_stock": str(p.current_stock),
-        "minimum_stock": str(p.minimum_stock),
-    } for p in products]
+    needle = (q or "").strip().lower()
+    if needle:
+        products = [
+            p for p in products
+            if any(needle in value for value in (
+                (p.name or "").lower(), (p.sku or "").lower(),
+                (p.barcode or "").lower()))
+        ]
+    if low_stock:
+        products = [p for p in products
+                    if (p.minimum_stock or 0) > 0
+                    and (p.current_stock or 0) <= (p.minimum_stock or 0)]
+    return [_product_json(db, p) for p in products]
+
+
+@scoped.get("/products/by-barcode/{barcode}")
+def get_product_by_barcode(company_id: int, barcode: str,
+                           db: Session = Depends(get_db)):
+    """صنف واحد بباركوده — لاختيار بند البيع/الشراء بالباركود."""
+    code = _clean_barcode(barcode)
+    product = None
+    if code:
+        product = (db.query(Product)
+                   .filter(Product.company_id == company_id,
+                           Product.deleted_at.is_(None),
+                           Product.barcode == code)
+                   .first())
+    if product is None:
+        raise HTTPException(404, "لا يوجد صنف بالباركود ده.")
+    if product_description_available(db.get_bind()):
+        product = (db.query(Product)
+                   .options(undefer(Product.description))
+                   .filter(Product.id == product.id).one())
+    return _product_json(db, product)
+
+
+@scoped.patch("/products/{product_id}")
+def update_product(
+    company_id: int, product_id: int,
+    name: Optional[str] = None, sku: Optional[str] = None,
+    barcode: Optional[str] = None, unit: Optional[str] = None,
+    description: Optional[str] = None,
+    purchase_price: Optional[Decimal] = None,
+    selling_price: Optional[Decimal] = None,
+    minimum_stock: Optional[Decimal] = None,
+    record: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """تعديل صنف: الاسم، الكود، الباركود، الوحدة/الوصف، الأسعار، حد الطلب.
+
+    أي حقل مش مبعوت يفضل زي ما هو. لمسح الباركود ابعت `barcode=""`.
+    """
+    product = (db.query(Product)
+               .filter(Product.company_id == company_id,
+                       Product.id == product_id,
+                       Product.deleted_at.is_(None))
+               .one_or_none())
+    if product is None:
+        raise HTTPException(404, "الصنف غير موجود.")
+    if purchase_price is not None and purchase_price < 0:
+        raise HTTPException(400, "سعر الشراء لا يمكن أن يكون سالبًا.")
+    if selling_price is not None and selling_price < 0:
+        raise HTTPException(400, "سعر البيع لا يمكن أن يكون سالبًا.")
+    if minimum_stock is not None and minimum_stock < 0:
+        raise HTTPException(400, "حد الطلب لا يمكن أن يكون سالبًا.")
+
+    if name is not None:
+        clean_name = name.strip()
+        if not clean_name:
+            raise HTTPException(400, "اسم الصنف مطلوب.")
+        duplicate = (db.query(Product)
+                     .filter(Product.company_id == company_id,
+                             Product.deleted_at.is_(None),
+                             Product.id != product_id,
+                             Product.name == clean_name)
+                     .first())
+        if duplicate is not None:
+            raise HTTPException(409, f"يوجد صنف تاني بنفس الاسم «{clean_name}».")
+        product.name = clean_name
+    if barcode is not None:
+        code = _clean_barcode(barcode)
+        _ensure_barcode_free(db, company_id, code, exclude_id=product_id)
+        product.barcode = code
+    if sku is not None:
+        product.sku = sku.strip() or None
+    if unit is not None and unit.strip():
+        product.unit = unit.strip()
+    if purchase_price is not None:
+        product.purchase_price = purchase_price
+    if selling_price is not None:
+        product.selling_price = selling_price
+    if minimum_stock is not None:
+        product.minimum_stock = minimum_stock
+    if description is not None and product_description_available(db.get_bind()):
+        product.description = description.strip() or None
+    db.commit()
+    db.refresh(product)
+    return _product_json(db, product)
 
 
 @scoped.post("/products")
@@ -1680,6 +1823,9 @@ def create_product(
         raise HTTPException(400, "اسم المنتج مطلوب.")
     if purchase_price < 0 or selling_price < 0 or opening_stock_qty < 0:
         raise HTTPException(400, "الأسعار والكميات لا يمكن أن تكون سالبة.")
+    # البند 18: باركود منضّف وفريد داخل الشركة قبل أي حفظ.
+    barcode = _clean_barcode(barcode)
+    _ensure_barcode_free(db, company_id, barcode)
 
     # توحيد الاسم: منع تكرار صنف بنفس الاسم (بعد التوحيد) — نُعيد الصنف
     # الموجود بدل إنشاء صنف جديد (البند A2).
