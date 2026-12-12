@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -93,6 +94,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
   int _scheduleType = 0;
   int _statementType = 3;
   final List<_InvoiceItem> _items = [_InvoiceItem()];
+  // البند 18: باركود خارج الأصناف المحمّلة يُسأل عنه السيرفر مرة واحدة.
+  Timer? _barcodeTimer;
+  final Set<String> _lookedUpBarcodes = {};
+  static final RegExp _barcodePattern = RegExp(r'^[A-Za-z0-9\-]{4,50}$');
   double _paid = 0;
   bool _saving = false;
   // ضريبة الخصم (قانون 91/2005): null = مطفأة، وإلا 'supply'|'service'|'consult'
@@ -110,6 +115,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   @override
   void dispose() {
+    _barcodeTimer?.cancel();
     _dateController.dispose();
     for (final i in _items) {
       i.dispose();
@@ -220,6 +226,38 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       }
     }
     return null;
+  }
+
+  /// باركود مش موجود في الأصناف المحمّلة → نسأل السيرفر بعد توقف الكتابة
+  /// (`/products/by-barcode`) قبل ما نعتبره صنفًا جديدًا.
+  void _maybeFetchBarcode(_InvoiceItem item, String text) {
+    final code = text.trim();
+    if (!_barcodePattern.hasMatch(code)) return;
+    if (_findProduct(code) != null) return;
+    if (_lookedUpBarcodes.contains(code)) return;
+    _barcodeTimer?.cancel();
+    _barcodeTimer = Timer(const Duration(milliseconds: 400), () async {
+      if (!mounted || item.nameController.text.trim() != code) return;
+      _lookedUpBarcodes.add(code);
+      try {
+        final product =
+            await _api.getProductByBarcode(AppConfig.companyId, code);
+        if (!mounted || item.nameController.text.trim() != code) return;
+        if (!_products.any(
+            (p) => (p as Map<String, dynamic>)['id'] == product['id'])) {
+          setState(() => _products = [..._products, product]);
+        }
+        _bindProduct(item, product['name'] as String, forcePrice: true);
+        item.nameController.text = item.name;
+        item.nameController.selection =
+            TextSelection.collapsed(offset: item.name.length);
+      } on ApiException {
+        // 404: مش موجود فعلًا — يفضل صنفًا جديدًا كتبه المستخدم.
+      } catch (_) {
+        // مشكلة شبكة: نسمح بمحاولة تانية لو الكود اتكتب من جديد.
+        _lookedUpBarcodes.remove(code);
+      }
+    });
   }
 
   /// اقتراحات البند: الاسم أو الباركود يحتوي المكتوب (بحث سريع بالباركود).
@@ -1167,17 +1205,21 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       onSelected: (v) => _bindProduct(item, v, forcePrice: true),
       fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
         return TextField(
+          key: const Key('invoice-item-name'),
           controller: controller,
           focusNode: focusNode,
           textInputAction: TextInputAction.next,
           style: TextStyle(fontSize: 12.5),
           decoration: InputDecoration(
             isDense: true,
-            hintText: 'اكتب اسم الصنف…',
+            hintText: 'اكتب اسم الصنف أو امسح الباركود…',
             hintStyle: TextStyle(fontSize: 12),
             contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           ),
-          onChanged: (v) => _bindProduct(item, v),
+          onChanged: (v) {
+            _bindProduct(item, v);
+            _maybeFetchBarcode(item, v);
+          },
         );
       },
       optionsViewBuilder: (context, onSelected, options) {
