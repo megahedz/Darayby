@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import 'share_downloader.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icons.dart';
 
 /// Phase 6 (spec §39/§40): download a report as PDF/Excel from the backend
 /// and hand it to the platform — Android share sheet on mobile, direct
@@ -60,12 +61,12 @@ Future<String?> _pickFormat(BuildContext context) async {
       actions: [
         TextButton.icon(
           onPressed: () => Navigator.of(ctx).pop('pdf'),
-          icon: const Icon(Icons.picture_as_pdf_outlined),
+          icon: const Icon(AppIcons.pdf),
           label: const Text('PDF'),
         ),
         GradientButton.icon(
           onPressed: () => Navigator.of(ctx).pop('excel'),
-          icon: const Icon(Icons.grid_on_outlined),
+          icon: const Icon(AppIcons.grid),
           label: const Text('Excel'),
           compact: true,
           height: 40,

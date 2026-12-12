@@ -13,6 +13,7 @@ import '../customers/customers_screen.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import 'cancel_invoice_sheet.dart';
+import '../../ui/app_icons.dart';
 
 /// فاتورة مبيعات — نفس بنية المرجع: رقم الفاتورة والتاريخ، العميل،
 /// نقدي/آجل، طريقة الدفع، جدول البنود (الصنف/الكمية/السعر/الإجمالي مع حذف)،
@@ -627,7 +628,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       appBar: AppHeader(title: 'فاتورة مبيعات', showBack: true, actions: [
         IconButton(
           tooltip: 'إلغاء فاتورة',
-          icon: Icon(Icons.cancel_outlined, color: AppColors.danger),
+          icon: Icon(AppIcons.cancel, color: AppColors.danger),
           onPressed: () => showCancelInvoiceSheet(context, isSale: true),
         ),
       ]),
@@ -670,7 +671,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.primary),
+                          Icon(AppIcons.calendar, size: 20, color: AppColors.primary),
                           const SizedBox(width: 8),
                           // Flexible + ellipsis: التاريخ ما يفيضش في العمود
                           // الضيق على الموبايل (كان فيه overflow 21px).
@@ -708,7 +709,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                     menuMaxHeight: 360,
                     hint: const Text('اختر العميل', style: TextStyle(fontSize: 14)),
                     decoration:
-                        const InputDecoration(prefixIcon: Icon(Icons.person_outline, size: 20)),
+                        const InputDecoration(prefixIcon: Icon(AppIcons.user, size: 20)),
                     items: _customers
                         .map((c) => DropdownMenuItem<int>(
                               value: c['id'] as int,
@@ -722,7 +723,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 IconButton(
                   onPressed: _addCustomer,
                   tooltip: 'عميل جديد',
-                  icon: Icon(Icons.person_add_alt_1, color: AppColors.primary),
+                  icon: Icon(AppIcons.userAdd, color: AppColors.primary),
                 ),
               ],
             ),
@@ -756,7 +757,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 onPressed: () async {
                   await _addCustomer();
                 },
-                icon: const Icon(Icons.person_add_alt_1, size: 18),
+                icon: const Icon(AppIcons.userAdd, size: 20),
                 label: const Text('مفيش عملاء، أضف عميل جديد'),
               ),
             ),
@@ -840,7 +841,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
                     GradientButton.icon(
                       onPressed: () => setState(() => _items.add(_InvoiceItem())),
-                      icon: const Icon(Icons.add, size: 18),
+                      icon: const Icon(AppIcons.add, size: 20),
                       label: const Text('إضافة صنف', style: TextStyle(fontSize: 12.5)),
                       compact: true,
                       height: 38,
@@ -895,7 +896,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.account_balance_outlined, size: 18, color: AppColors.primary),
+                            Icon(AppIcons.bank, size: 20, color: AppColors.primary),
                             const SizedBox(width: 8),
                             Text('ضريبة الخصم (قانون 91 لسنة 2005)',
                                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
@@ -977,7 +978,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _toast('جارٍ تجهيز مشاركة الفاتورة…'),
-                      icon: const Icon(Icons.share_outlined, size: 18),
+                      icon: const Icon(AppIcons.share, size: 20),
                       label: const Text('مشاركة', style: TextStyle(fontSize: 13.5)),
                       style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
@@ -988,7 +989,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _toast('الطباعة متاحة بعد حفظ الفاتورة من التقارير'),
-                      icon: const Icon(Icons.print_outlined, size: 18),
+                      icon: const Icon(AppIcons.print, size: 20),
                       label: const Text('طباعة', style: TextStyle(fontSize: 13.5)),
                       style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
@@ -1001,7 +1002,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 onPressed: _saving ? null : _save,
                 icon: _saving
                     ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.save_outlined, size: 18),
+                    : const Icon(AppIcons.save, size: 20),
                 label: const Text('حفظ', style: TextStyle(fontSize: 14)),
                 height: 48,
               );
@@ -1043,7 +1044,7 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                 child: IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  icon: Icon(Icons.delete_outline, color: AppColors.red, size: 20),
+                  icon: Icon(AppIcons.delete, color: AppColors.red, size: 20),
                   onPressed: _items.length > 1
                       ? () => setState(() {
                             _items.removeAt(index).dispose();

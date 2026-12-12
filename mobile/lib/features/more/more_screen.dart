@@ -11,6 +11,7 @@ import '../auth/verify_email_sheet.dart';
 import '../home/home_shell.dart';
 import '../settings/account_screen.dart';
 import 'contact_form_sheet.dart';
+import '../../ui/app_icons.dart';
 
 /// «المزيد» — كل ما لا يتسع له الشريط السفلي، مقسّمًا إلى مجموعات، مع
 /// الشاشات غير المبنية بعد موسومة بوضوح «شاشة لاحقة».
@@ -71,7 +72,7 @@ class _MoreScreenState extends State<MoreScreen> {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: AppColors.accentSoft,
-                  child: Icon(Icons.person_outline_rounded, color: AppColors.accent),
+                  child: Icon(AppIcons.user, color: AppColors.accent),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -101,58 +102,58 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
           const SizedBox(height: 18),
           _group(context, 'المحاسبة اليومية', [
-            _MoreItem('المبيعات', Icons.receipt_long_rounded, 'المبيعات'),
-            _MoreItem('المشتريات', Icons.shopping_bag_rounded, 'المشتريات'),
-            _MoreItem('المصروفات', Icons.payments_rounded, 'المصروفات'),
-            _MoreItem('الأصناف', Icons.inventory_2_rounded, 'الأصناف'),
+            _MoreItem('المبيعات', AppIcons.receipt, 'المبيعات'),
+            _MoreItem('المشتريات', AppIcons.bag, 'المشتريات'),
+            _MoreItem('المصروفات', AppIcons.payments, 'المصروفات'),
+            _MoreItem('الأصناف', AppIcons.inventory, 'الأصناف'),
           ]),
           const SizedBox(height: 16),
           _group(context, 'الأموال', [
-            _MoreItem('البنوك والخزينة', Icons.account_balance_rounded, 'البنوك'),
-            _MoreItem('الأصول الثابتة', Icons.apartment_rounded, 'الأصول الثابتة'),
+            _MoreItem('البنوك والخزينة', AppIcons.bank, 'البنوك'),
+            _MoreItem('الأصول الثابتة', AppIcons.company, 'الأصول الثابتة'),
             _MoreItem('رأس المال والأرصدة الافتتاحية',
-                Icons.account_balance_wallet_rounded, 'رأس المال والأرصدة الافتتاحية'),
+                AppIcons.cashBank, 'رأس المال والأرصدة الافتتاحية'),
           ]),
           const SizedBox(height: 16),
           _group(context, 'الدفاتر والتقارير', [
-            _MoreItem('شجرة الحسابات', Icons.account_tree_rounded, 'شجرة الحسابات'),
-            _MoreItem('التقارير والقوائم المالية', Icons.insights_rounded, 'التقارير'),
-            _MoreItem('الإقرارات الضريبية', Icons.percent_rounded, 'الإقرارات الضريبية'),
-            _MoreItem('الأجور والمرتبات', Icons.badge_rounded, 'الأجور والمرتبات'),
+            _MoreItem('شجرة الحسابات', AppIcons.accounts, 'شجرة الحسابات'),
+            _MoreItem('التقارير والقوائم المالية', AppIcons.reportsLine, 'التقارير'),
+            _MoreItem('الإقرارات الضريبية', AppIcons.taxReturns, 'الإقرارات الضريبية'),
+            _MoreItem('الأجور والمرتبات', AppIcons.idCard, 'الأجور والمرتبات'),
           ]),
           const SizedBox(height: 16),
           _group(context, 'النظام', [
-            _MoreItem('حسابي', Icons.person_outline_rounded, null,
+            _MoreItem('حسابي', AppIcons.user, null,
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AccountScreen()))),
-            _MoreItem('الإعدادات والشركة', Icons.settings_rounded, 'الإعدادات'),
+            _MoreItem('الإعدادات والشركة', AppIcons.settings, 'الإعدادات'),
             // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد — قبل
             // كده الحوار كان بيظهر بعد التسجيل بس، فحساب موجود مكنش
             // يلاقي مكان يكتب فيه كود التحقق.
             if (!AppSession.instance.emailVerified &&
                 (AppSession.instance.userEmail?.isNotEmpty ?? false))
-              _MoreItem('أكّد إيميلك', Icons.mark_email_unread_rounded, null,
+              _MoreItem('أكّد إيميلك', AppIcons.emailUnread, null,
                   onTap: () => _verifyEmail(context)),
             // «لوحة الإدارة» بتظهر بس لما السيرفر يقول is_platform_admin
             // = true في /auth/me — مش من الاسم ولا من رقم الهاتف.
             if (AppSession.instance.isPlatformAdmin)
-              _MoreItem('لوحة الإدارة', Icons.admin_panel_settings_rounded, null,
+              _MoreItem('لوحة الإدارة', AppIcons.admin, null,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const AdminScreen()))),
           ]),
           const SizedBox(height: 16),
           _group(context, 'المساعدة', [
-            _MoreItem('تواصل معنا', Icons.chat_rounded, null,
+            _MoreItem('تواصل معنا', AppIcons.chat, null,
                 onTap: () => _showContactForm(context)),
           ]),
           const SizedBox(height: 16),
           _group(context, 'لاحقًا', [
-            _MoreItem('قيود اليومية', Icons.menu_book_rounded, null),
+            _MoreItem('قيود اليومية', AppIcons.book, null),
           ]),
           const SizedBox(height: 18),
           OutlinedButton.icon(
             onPressed: () => AppSession.instance.logout(),
-            icon: const Icon(Icons.logout_rounded, size: 19),
+            icon: const Icon(AppIcons.logout, size: 20),
             label: const Text('تسجيل الخروج'),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.danger,
@@ -249,7 +250,7 @@ class _MoreScreenState extends State<MoreScreen> {
                         if (!items[i].enabled)
                           const StatusPill('شاشة لاحقة')
                         else
-                          Icon(Icons.chevron_left_rounded,
+                          Icon(AppIcons.chevronLeft,
                               size: 20, color: AppColors.muted),
                       ],
                     ),

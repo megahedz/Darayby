@@ -9,6 +9,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/share_downloader.dart';
 import 'undocumented_expenses_screen.dart';
+import '../../ui/app_icons.dart';
 
 /// «الإقرارات الضريبية» — أربع بطاقات لشهر واحد (ض.ق.م مبيعات، ض.ق.م مشتريات،
 /// نموذج 41، إقرار المرتبات)، كل بطاقة بحالة (جاهز / فيه ملاحظات / تم التقديم)
@@ -106,7 +107,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
             SectionCard(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: AppListTile(
-                icon: Icons.receipt_long_outlined,
+                icon: AppIcons.taxReturns,
                 title: 'المصروفات غير المؤيدة بمستندات',
                 subtitle: 'مشتريات موردين بدون فاتورة — غير قابلة للخصم ضريبيًا',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -136,7 +137,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
         children: [
           IconButton(
             onPressed: () => _shiftMonth(-1),
-            icon: const Icon(Icons.chevron_right_rounded),
+            icon: const Icon(AppIcons.chevronRight),
             tooltip: 'الشهر السابق',
           ),
           Expanded(
@@ -149,7 +150,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
           ),
           IconButton(
             onPressed: () => _shiftMonth(1),
-            icon: const Icon(Icons.chevron_left_rounded),
+            icon: const Icon(AppIcons.chevronLeft),
             tooltip: 'الشهر التالي',
           ),
         ],
@@ -384,7 +385,7 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       onPressed: _busy || preview?['locked'] == true ? null : _submit,
-                      icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                      icon: const Icon(AppIcons.lock, size: 20),
                       label: const Text('تم التقديم وقفل الفترة'),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
@@ -528,7 +529,7 @@ class _MessageCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(danger ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+          Icon(danger ? AppIcons.error : AppIcons.info,
               size: 18, color: danger ? AppColors.danger : AppColors.amber),
           const SizedBox(width: 8),
           Expanded(

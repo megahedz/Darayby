@@ -9,6 +9,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'theme_mode_section.dart';
 import 'two_factor_screen.dart';
+import '../../ui/app_icons.dart';
 
 /// «حسابي» — Patch 10.
 ///
@@ -249,7 +250,7 @@ class _AccountScreenState extends State<AccountScreen> {
                       const SizedBox(height: 10),
                       GradientButton.icon(
                         onPressed: _savingName ? null : _saveName,
-                        icon: const Icon(Icons.save_rounded, size: 19),
+                        icon: const Icon(AppIcons.save, size: 20),
                         label: Text(_savingName ? 'جاري الحفظ…' : 'حفظ الاسم'),
                       ),
                       const SizedBox(height: 18),
@@ -321,7 +322,7 @@ class _AccountScreenState extends State<AccountScreen> {
                       const SizedBox(height: 14),
                       GradientButton.icon(
                         onPressed: _savingPassword || _offline ? null : _changePassword,
-                        icon: const Icon(Icons.lock_reset_rounded, size: 19),
+                        icon: const Icon(AppIcons.passwordReset, size: 20),
                         label: Text(
                             _savingPassword ? 'جاري التغيير…' : 'تغيير كلمة المرور'),
                       ),
@@ -350,13 +351,13 @@ class _AccountScreenState extends State<AccountScreen> {
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: _openTwoFactor,
-                        icon: const Icon(Icons.security_rounded, size: 19),
+                        icon: const Icon(AppIcons.security, size: 20),
                         label: Text(_totpEnabled ? 'إدارة المصادقة الثنائية' : 'تفعيل المصادقة الثنائية'),
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
                         onPressed: _offline ? null : _logoutAll,
-                        icon: const Icon(Icons.logout_rounded, size: 19),
+                        icon: const Icon(AppIcons.logout, size: 20),
                         label: const Text('تسجيل الخروج من كل الأجهزة'),
                       ),
                     ],
@@ -444,7 +445,7 @@ class _PasswordField extends StatelessWidget {
           tooltip: visible ? 'إخفاء' : 'إظهار',
           onPressed: onToggle,
           icon: Icon(
-            visible ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+            visible ? AppIcons.visibilityOff : AppIcons.visibility,
             size: 20,
           ),
         ),

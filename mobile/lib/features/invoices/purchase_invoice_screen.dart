@@ -13,6 +13,7 @@ import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import '../suppliers/suppliers_screen.dart';
 import 'cancel_invoice_sheet.dart';
+import '../../ui/app_icons.dart';
 
 /// فاتورة مشتريات — نفس تصميم فاتورة المبيعات (نظام موحد) مع المورد بدل
 /// العميل، والأسعار شرائية (تدخل المخزون بالمتوسط المرجح تلقائيًا).
@@ -514,7 +515,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline_rounded, color: AppColors.amber, size: 20),
+          Icon(AppIcons.info, color: AppColors.amber, size: 20),
           SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -668,7 +669,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       appBar: AppHeader(title: 'فاتورة مشتريات', showBack: true, actions: [
         IconButton(
           tooltip: 'إلغاء فاتورة',
-          icon: Icon(Icons.cancel_outlined, color: AppColors.danger),
+          icon: Icon(AppIcons.cancel, color: AppColors.danger),
           onPressed: () => showCancelInvoiceSheet(context, isSale: false),
         ),
       ]),
@@ -710,7 +711,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.primary),
+                          Icon(AppIcons.calendar, size: 20, color: AppColors.primary),
                           const SizedBox(width: 8),
                           Text(_dateController.text,
                               style: TextStyle(
@@ -738,7 +739,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                     menuMaxHeight: 360,
                     hint: const Text('اختر المورد', style: TextStyle(fontSize: 14)),
                     decoration:
-                        const InputDecoration(prefixIcon: Icon(Icons.storefront_outlined, size: 20)),
+                        const InputDecoration(prefixIcon: Icon(AppIcons.store, size: 20)),
                     items: _suppliers
                         .map((s) => DropdownMenuItem<int>(
                               value: s['id'] as int,
@@ -756,7 +757,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 IconButton(
                   onPressed: _addSupplier,
                   tooltip: 'مورد جديد',
-                  icon: Icon(Icons.add_business, color: AppColors.primary),
+                  icon: Icon(AppIcons.addSquare, color: AppColors.primary),
                 ),
               ],
             ),
@@ -788,7 +789,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               padding: const EdgeInsets.only(top: 6),
               child: TextButton.icon(
                 onPressed: _addSupplier,
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(AppIcons.add, size: 20),
                 label: const Text('مفيش موردين، أضف مورد جديد'),
               ),
             ),
@@ -801,7 +802,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
                 hintText: 'الرقم المطبوع على فاتورة المورد — مثال: SUP-1042',
-                prefixIcon: Icon(Icons.confirmation_number_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.ticket, size: 20),
               ),
             ),
           ),
@@ -877,7 +878,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy)),
                     GradientButton.icon(
                       onPressed: () => setState(() => _items.add(_Item())),
-                      icon: const Icon(Icons.add, size: 18),
+                      icon: const Icon(AppIcons.add, size: 20),
                       label: const Text('إضافة صنف', style: TextStyle(fontSize: 12.5)),
                       compact: true,
                       height: 38,
@@ -915,7 +916,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.account_balance_outlined, size: 18, color: AppColors.primary),
+                            Icon(AppIcons.bank, size: 20, color: AppColors.primary),
                             const SizedBox(width: 8),
                             Text('ضريبة الخصم (قانون 91 لسنة 2005)',
                                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
@@ -989,7 +990,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _toast('جارٍ تجهيز مشاركة الفاتورة…'),
-                  icon: const Icon(Icons.share_outlined, size: 18),
+                  icon: const Icon(AppIcons.share, size: 20),
                   label: const Text('مشاركة', style: TextStyle(fontSize: 13.5)),
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 ),
@@ -998,7 +999,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _toast('الطباعة متاحة بعد حفظ الفاتورة من التقارير'),
-                  icon: const Icon(Icons.print_outlined, size: 18),
+                  icon: const Icon(AppIcons.print, size: 20),
                   label: const Text('طباعة', style: TextStyle(fontSize: 13.5)),
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 ),
@@ -1010,7 +1011,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                   onPressed: _saving ? null : _save,
                   icon: _saving
                       ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.save_outlined, size: 18),
+                      : const Icon(AppIcons.save, size: 20),
                   label: const Text('حفظ', style: TextStyle(fontSize: 14)),
                   height: 48,
                 ),
@@ -1035,7 +1036,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                 child: IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  icon: Icon(Icons.delete_outline, color: AppColors.red, size: 20),
+                  icon: Icon(AppIcons.delete, color: AppColors.red, size: 20),
                   onPressed: _items.length > 1
                       ? () => setState(() {
                             _items.removeAt(index).dispose();

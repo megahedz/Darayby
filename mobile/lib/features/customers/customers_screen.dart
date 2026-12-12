@@ -9,6 +9,7 @@ import '../home/home_shell.dart';
 import '../../ui/attachment_field.dart';
 import 'customer_model.dart';
 import 'customer_statement_screen.dart';
+import '../../ui/app_icons.dart';
 
 /// العملاء — كالمرجع: زر «+ إضافة عميل» أزرق بعرض الشاشة، ثم حقل البحث،
 /// ثم قائمة العملاء (أيقونة شخص زرقاء + الاسم + الهاتف + الرصيد + سهم).
@@ -60,7 +61,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       appBar: AppHeader(title: 'العملاء', showBack: true, actions: [
         IconButton(
           tooltip: 'بحث',
-          icon: Icon(Icons.search, color: AppColors.navy),
+          icon: Icon(AppIcons.search, color: AppColors.navy),
           onPressed: () {},
         ),
       ]),
@@ -93,7 +94,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   children: [
                     GradientButton.icon(
                       onPressed: _openAddCustomerSheet,
-                      icon: const Icon(Icons.person_add_alt, size: 20),
+                      icon: const Icon(AppIcons.userAdd, size: 20),
                       label: const Text('إضافة عميل'),
                     ),
                     const SizedBox(height: 12),
@@ -101,7 +102,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       onChanged: (v) => setState(() => _query = v),
                       decoration: InputDecoration(
                         hintText: 'البحث عن عميل...',
-                        prefixIcon: Icon(Icons.search, color: AppColors.textSecondary),
+                        prefixIcon: Icon(AppIcons.search, color: AppColors.textSecondary),
                         contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -192,7 +193,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           return SectionCard(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             child: AppListTile(
-                              icon: Icons.person_rounded,
+                              icon: AppIcons.user,
                               title: c.name,
                               subtitle: c.contactLine,
                               trailingLabel: AppFmt.money(balance),
@@ -338,7 +339,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
               controller: _addressController,
               decoration: const InputDecoration(
                 labelText: 'العنوان',
-                prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.location, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -346,7 +347,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
               controller: _countryController,
               decoration: const InputDecoration(
                 labelText: 'البلد',
-                prefixIcon: Icon(Icons.public_rounded, size: 20),
+                prefixIcon: Icon(AppIcons.globe, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -354,7 +355,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
               controller: _taxIdController,
               decoration: const InputDecoration(
                 labelText: 'الرقم الضريبي',
-                prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.idCard, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -362,7 +363,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
               controller: _taxFileController,
               decoration: const InputDecoration(
                 labelText: 'رقم الملف الضريبي',
-                prefixIcon: Icon(Icons.folder_shared_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.folderShared, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -371,7 +372,7 @@ class _AddCustomerSheetState extends State<AddCustomerSheet> {
               decoration: const InputDecoration(
                 labelText: 'الرقم القومي (للأفراد)',
                 helperText: '14 رقمًا — مطلوب لمستهلكي القطاع النهائي',
-                prefixIcon: Icon(Icons.person_pin_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.userPin, size: 20),
               ),
             ),
             const SizedBox(height: 12),

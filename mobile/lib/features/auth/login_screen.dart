@@ -7,6 +7,7 @@ import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'verify_email_sheet.dart';
+import '../../ui/app_icons.dart';
 
 /// نتيجة نموذج تأسيس الشركة: الاسم + مكوّنات رأس المال
 /// (نقدية + أصول مُنفقة على الشركة) — تُعرض في رسالة ما بعد الإنشاء.
@@ -580,7 +581,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _capitalLine(String label, double value) => Row(
         children: [
-          Icon(Icons.circle, size: 8, color: AppColors.primary),
+          Icon(AppIcons.dot, size: 20, color: AppColors.primary),
           const SizedBox(width: 8),
           Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
           Text(AppFmt.money(value),
@@ -700,7 +701,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.greenDark),
+                            Icon(AppIcons.lock, size: 20, color: AppColors.greenDark),
                             SizedBox(width: 5),
                             Text('كلمة المرور محفوظة مشفرة (bcrypt)',
                                 style: TextStyle(
@@ -723,7 +724,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
                                 labelText: 'الاسم',
-                                prefixIcon: Icon(Icons.person_outline),
+                                prefixIcon: Icon(AppIcons.user),
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -735,7 +736,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'البريد الإلكتروني',
                                 hintText: 'name@example.com',
-                                prefixIcon: Icon(Icons.alternate_email),
+                                prefixIcon: Icon(AppIcons.emailAlt),
                               ),
                             ),
                             const SizedBox(height: 14),
@@ -757,8 +758,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ? '01xxxxxxxxx'
                                   : '01xxxxxxxxx أو name@example.com',
                               prefixIcon: Icon(_isRegisterMode
-                                  ? Icons.phone_android_outlined
-                                  : Icons.person_outline),
+                                  ? AppIcons.device
+                                  : AppIcons.user),
                             ),
                           ),
                           const SizedBox(height: 14),
@@ -769,9 +770,14 @@ class _LoginScreenState extends State<LoginScreen> {
                             decoration: InputDecoration(
                               labelText: 'كلمة المرور',
                               helperText: _isRegisterMode ? '8 أحرف على الأقل مع رقم' : null,
-                              prefixIcon: const Icon(Icons.lock_outline),
+                              prefixIcon: const Icon(AppIcons.lock),
                               suffixIcon: IconButton(
-                                icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                                tooltip: _obscure
+                                    ? 'إظهار كلمة المرور'
+                                    : 'إخفاء كلمة المرور',
+                                icon: Icon(_obscure
+                                    ? AppIcons.visibility
+                                    : AppIcons.visibilityOff),
                                 onPressed: () => setState(() => _obscure = !_obscure),
                               ),
                             ),
@@ -936,7 +942,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 8),
                             OutlinedButton.icon(
                               onPressed: _submit,
-                              icon: const Icon(Icons.refresh),
+                              icon: const Icon(AppIcons.refresh),
                               label: const Text('إعادة المحاولة'),
                             ),
                           ],
@@ -966,7 +972,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           // الربط يظهر تنبيه واضح بدل الفشل الصامت.
                           OutlinedButton.icon(
                             onPressed: _loading ? null : _showGooglePendingInfo,
-                            icon: const Icon(Icons.g_mobiledata, size: 26),
+                            icon: const Icon(AppIcons.device, size: 24),
                             label: const Text('المتابعة بحساب Google'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.navy,

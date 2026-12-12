@@ -6,6 +6,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// شجرة الحسابات — نفس بيانات المواصفة: الكود، الاسم، النوع، الدور في النظام،
 /// وحالة الترحيل. الحساب الرئيسي لا يقبل القيود، وحسابات الرقابة تُحدَّث من
@@ -92,7 +93,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
                       controller: _search,
                       decoration: const InputDecoration(
                         hintText: 'ابحث بالكود أو الاسم أو الدور',
-                        prefixIcon: Icon(Icons.search_rounded, size: 20),
+                        prefixIcon: Icon(AppIcons.search, size: 20),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -219,7 +220,7 @@ class _AccountRow extends StatelessWidget {
       child: Row(
         children: [
           if (level > 1) ...[
-            Icon(Icons.subdirectory_arrow_right_rounded,
+            Icon(AppIcons.subdirectory,
                 size: 14, color: AppColors.inputBorder),
             const SizedBox(width: 6),
           ],

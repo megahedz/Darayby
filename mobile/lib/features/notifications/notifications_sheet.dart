@@ -3,6 +3,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icons.dart';
 
 /// تنبيهات عملية حقيقية من السيرفر (Phase 7): أصناف نافدة/منخفضة،
 /// عملاء مستحق لنا، موردون مستحق لهم — تُعرض من جرس الرئيسية.
@@ -28,7 +29,7 @@ Future<void> showNotificationsSheet(BuildContext context) async {
             Row(
               children: [
                 IconTile(
-                  icon: Icons.notifications_rounded,
+                  icon: AppIcons.notifications,
                   background: AppColors.blueTint,
                   color: AppColors.primary,
                   size: 40,
@@ -40,7 +41,8 @@ Future<void> showNotificationsSheet(BuildContext context) async {
                           fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
                 ),
                 IconButton(
-                  icon: Icon(Icons.close, color: AppColors.textSecondary),
+                  tooltip: 'إغلاق',
+                  icon: Icon(AppIcons.close, color: AppColors.textSecondary),
                   onPressed: () => Navigator.of(sheetCtx).pop(),
                 ),
               ],
@@ -68,7 +70,7 @@ Future<void> showNotificationsSheet(BuildContext context) async {
                       children: [
                         const SizedBox(height: 24),
                         IconTile(
-                          icon: Icons.check_circle_rounded,
+                          icon: AppIcons.checkCircle,
                           background: AppColors.greenTint,
                           color: AppColors.greenDark,
                           size: 56,
@@ -110,15 +112,15 @@ class _AlertCard extends StatelessWidget {
   (IconData, Color, Color) get _style {
     switch (kind) {
       case 'stock_out':
-        return (Icons.warning_rounded, AppColors.redTint, AppColors.red);
+        return (AppIcons.alert, AppColors.redTint, AppColors.red);
       case 'stock_low':
-        return (Icons.inventory_2_rounded, AppColors.amberTint, AppColors.amber);
+        return (AppIcons.inventory, AppColors.amberTint, AppColors.amber);
       case 'receivable':
-        return (Icons.person_rounded, AppColors.greenTint, AppColors.green);
+        return (AppIcons.user, AppColors.greenTint, AppColors.green);
       case 'payable':
-        return (Icons.storefront_rounded, AppColors.blueTint, AppColors.primary);
+        return (AppIcons.store, AppColors.blueTint, AppColors.primary);
       default:
-        return (Icons.info_rounded, AppColors.greyTint, AppColors.textSecondary);
+        return (AppIcons.info, AppColors.greyTint, AppColors.textSecondary);
     }
   }
 

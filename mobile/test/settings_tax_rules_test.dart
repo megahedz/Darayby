@@ -177,9 +177,13 @@ void main() {
     expect(_switchOf(tester, 'مطبّق نظام الدفعات').onChanged, isNull);
 
     await _tapSwitch(tester, 'استخرجت نموذج 8 تيسيرات');
+    // البند 15: نموذج 8 بيمنع تغيير المفتاح لكن ما بيطفيش الخصم —
+    // سداد الموردين بيفضل بيخصم عادي.
     final withholding = _switchOf(tester, 'تفعيل ضريبة الخصم');
-    expect(withholding.value, isFalse);
-    expect(withholding.onChanged, isNull);
+    expect(withholding.value, isTrue);
+    // المفتاح بيفضل قابل للتغيير: بيوقف الخصم كله لو المستخدم عايز.
+    expect(withholding.onChanged, isNotNull);
+    expect(find.textContaining('سداد الموردين بيفضل بيخصم عادي'), findsWidgets);
     final advance = _switchOf(tester, 'مطبّق نظام الدفعات');
     expect(advance.value, isFalse);
     expect(advance.onChanged, isNull);

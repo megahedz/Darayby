@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../ui/theme.dart';
 import 'quick_actions_sheet.dart';
+import '../../ui/app_icons.dart';
 
 /// ورقة «عملية جديدة» التي يفتحها زر + الكبير في الشريط السفلي (البند 6):
 /// زاوية علوية 28px، مقبض سحب، سطر «اختار العملية»، وشبكة 3 أعمدة ببلاطات:
@@ -21,31 +22,31 @@ Future<void> showNewOperationSheet(
     ),
     builder: (sheetContext) {
       final tiles = <_NewOpTile>[
-        _NewOpTile('فاتورة بيع', Icons.receipt_long_rounded,
+        _NewOpTile('فاتورة بيع', AppIcons.receipt,
             AppColors.green, AppColors.greenTint,
             () => onOpenSection('المبيعات')),
-        _NewOpTile('فاتورة شراء', Icons.shopping_bag_rounded,
+        _NewOpTile('فاتورة شراء', AppIcons.bag,
             AppColors.amber, AppColors.amberTint,
             () => onOpenSection('المشتريات')),
-        _NewOpTile('سند قبض', Icons.south_west_rounded,
+        _NewOpTile('سند قبض', AppIcons.arrowDownLeft,
             AppColors.teal, AppColors.tealTint,
             () => showQuickActionSheet(sheetContext, action: 'قبض من عميل', onDone: onDone)),
-        _NewOpTile('سند صرف', Icons.north_east_rounded,
+        _NewOpTile('سند صرف', AppIcons.arrowUpRight,
             AppColors.red, AppColors.redTint,
             () => showQuickActionSheet(sheetContext, action: 'دفع لمورد', onDone: onDone)),
-        _NewOpTile('مصروف', Icons.payments_rounded,
+        _NewOpTile('مصروف', AppIcons.payments,
             AppColors.amber, AppColors.amberTint,
             () => showQuickActionSheet(sheetContext, action: 'مصروف', onDone: onDone)),
-        _NewOpTile('تحويل', Icons.swap_horiz_rounded,
+        _NewOpTile('تحويل', AppIcons.swap,
             AppColors.blue, AppColors.blueTint,
             () => showQuickActionSheet(sheetContext, action: 'تحويل بين الحسابات', onDone: onDone)),
-        _NewOpTile('أصل جديد', Icons.apartment_rounded,
+        _NewOpTile('أصل جديد', AppIcons.company,
             AppColors.purple, AppColors.purpleTint,
             () => onOpenSection('الأصول الثابتة')),
-        _NewOpTile('عميل جديد', Icons.person_add_alt_1_rounded,
+        _NewOpTile('عميل جديد', AppIcons.userAdd,
             AppColors.navy, AppColors.blueTint,
             () => onOpenSection('العملاء')),
-        _NewOpTile('مورد جديد', Icons.local_shipping_rounded,
+        _NewOpTile('مورد جديد', AppIcons.suppliers,
             AppColors.navy, AppColors.greyTint,
             () => onOpenSection('الموردون')),
       ];
@@ -126,7 +127,7 @@ class _NewOperationBodyState extends State<_NewOperationBody>
                 IconButton(
                   tooltip: 'إغلاق',
                   onPressed: widget.onClose,
-                  icon: Icon(Icons.close_rounded, color: AppColors.muted),
+                  icon: Icon(AppIcons.close, color: AppColors.muted),
                 ),
               ],
             ),
@@ -239,7 +240,7 @@ class _NewOpTileViewState extends State<_NewOpTileView> {
                     color: tile.tint,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(tile.icon, color: tile.color, size: 23),
+                  child: Icon(tile.icon, color: tile.color, size: 24),
                 ),
                 const SizedBox(height: 8),
                 Text(

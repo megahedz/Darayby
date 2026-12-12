@@ -5,6 +5,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// إدارة الفريق (Phase 7) — للمالك فقط: أعضاء الشركة وأدوارهم،
 /// إضافة عضو برقم هاتفه، تغيير الدور، أو الإزالة.
@@ -102,7 +103,7 @@ class _TeamScreenState extends State<TeamScreen> {
                 autofocus: true,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(
-                    labelText: 'رقم الهاتف', prefixIcon: Icon(Icons.phone_outlined, size: 20)),
+                    labelText: 'رقم الهاتف', prefixIcon: Icon(AppIcons.phone, size: 20)),
               ),
               const SizedBox(height: 12),
               Text('الدور', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
@@ -195,7 +196,7 @@ class _TeamScreenState extends State<TeamScreen> {
             ])
               ListTile(
                 title: Text(label),
-                trailing: current == value ? Icon(Icons.check, color: AppColors.primary) : null,
+                trailing: current == value ? Icon(AppIcons.check, color: AppColors.primary) : null,
                 onTap: () => Navigator.of(sheetCtx).pop(value),
               ),
           ],
@@ -280,7 +281,7 @@ class _TeamScreenState extends State<TeamScreen> {
                         child: Row(
                           children: [
                             IconTile(
-                              icon: Icons.badge_rounded,
+                              icon: AppIcons.idCard,
                               background: AppColors.blueTint,
                               color: AppColors.primary,
                               size: 44,
@@ -306,7 +307,7 @@ class _TeamScreenState extends State<TeamScreen> {
                       if (_isOwner)
                         GradientButton.icon(
                           onPressed: _addMember,
-                          icon: const Icon(Icons.person_add_rounded, size: 20),
+                          icon: const Icon(AppIcons.userAdd, size: 20),
                           label: const Text('إضافة عضو'),
                         ),
                       if (_isOwner) const SizedBox(height: 14),
@@ -316,7 +317,7 @@ class _TeamScreenState extends State<TeamScreen> {
                           children: [
                             for (final member in _team)
                               AppListTile(
-                                icon: Icons.person_rounded,
+                                icon: AppIcons.user,
                                 title: member['full_name'] as String? ?? '',
                                 subtitle: _roleText(member['role'] as String? ?? 'staff'),
                                 trailingChevron: _isOwner,
@@ -362,12 +363,12 @@ class _TeamScreenState extends State<TeamScreen> {
                   style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
             ),
             ListTile(
-              leading: Icon(Icons.manage_accounts_rounded, color: AppColors.primary),
+              leading: Icon(AppIcons.userSettings, color: AppColors.primary),
               title: const Text('تغيير الدور'),
               onTap: () => Navigator.of(sheetCtx).pop('role'),
             ),
             ListTile(
-              leading: Icon(Icons.person_remove_rounded, color: AppColors.red),
+              leading: Icon(AppIcons.userRemove, color: AppColors.red),
               title: const Text('إزالة من الشركة'),
               onTap: () => Navigator.of(sheetCtx).pop('remove'),
             ),

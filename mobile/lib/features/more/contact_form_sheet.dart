@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
+import '../../ui/app_icons.dart';
 
 /// فتح نموذج «تواصل معنا» (full-screen sheet) من أي شاشة.
 Future<void> showContactFormSheet(BuildContext context) {
@@ -46,7 +47,7 @@ class ContactUsFab extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.chat_bubble_outline_rounded,
+              const Icon(AppIcons.chat,
                   size: 20, color: Colors.white),
               if (!collapsed) ...[
                 const SizedBox(width: 8),
@@ -294,7 +295,7 @@ class _ContactFormSheetState extends State<ContactFormSheet> {
                         decoration: const InputDecoration(
                           labelText: 'إيميلك',
                           hintText: 'example@example.com',
-                          prefixIcon: Icon(Icons.email),
+                          prefixIcon: Icon(AppIcons.email),
                         ),
                         validator: _validateEmail,
                       )
@@ -304,7 +305,7 @@ class _ContactFormSheetState extends State<ContactFormSheet> {
                         decoration: const InputDecoration(
                           labelText: 'رقم الواتساب بتاعك',
                           hintText: '01xxxxxxxxx',
-                          prefixIcon: Icon(Icons.phone),
+                          prefixIcon: Icon(AppIcons.phone),
                         ),
                         validator: _validatePhone,
                       ),

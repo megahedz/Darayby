@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
+import '../../ui/app_icons.dart';
 
 /// تقرير داخلي (مش إقرار): المصروفات غير المؤيدة بمستندات — مشتريات
 /// الموردين من نوع «بدون فاتورة». تُخصم من الربح المحاسبي، وغير قابلة
@@ -86,7 +87,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
           IconButton(
             tooltip: 'تصدير Excel',
             onPressed: _data == null ? null : _export,
-            icon: Icon(Icons.file_download_outlined, color: AppColors.navy),
+            icon: Icon(AppIcons.download, color: AppColors.navy),
           ),
         ],
       ),
@@ -106,7 +107,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
                 children: [
                   IconButton(
                     onPressed: () => _shiftMonth(-1),
-                    icon: const Icon(Icons.chevron_right_rounded),
+                    icon: const Icon(AppIcons.chevronRight),
                     tooltip: 'الشهر السابق',
                   ),
                   Expanded(
@@ -119,7 +120,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
                   ),
                   IconButton(
                     onPressed: () => _shiftMonth(1),
-                    icon: const Icon(Icons.chevron_left_rounded),
+                    icon: const Icon(AppIcons.chevronLeft),
                     tooltip: 'الشهر التالي',
                   ),
                 ],
@@ -164,7 +165,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
                   SectionCard(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     child: AppListTile(
-                      icon: Icons.receipt_long_outlined,
+                      icon: AppIcons.receipt,
                       title: (row['supplier'] as String?)?.isNotEmpty == true
                           ? row['supplier'] as String
                           : '—',

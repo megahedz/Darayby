@@ -9,6 +9,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// «المصادقة الثنائية (2FA)» — Patch 10.
 ///
@@ -172,7 +173,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                             if (!mounted) return;
                             _snack('تم نسخ الأكواد.');
                           },
-                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          icon: const Icon(AppIcons.copy, size: 20),
                           label: const Text('نسخ'),
                         ),
                         TextButton.icon(
@@ -180,7 +181,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                             await SharePlus.instance.share(
                                 ShareParams(text: _codesText(codes)));
                           },
-                          icon: const Icon(Icons.share_rounded, size: 18),
+                          icon: const Icon(AppIcons.share, size: 20),
                           label: const Text('مشاركة'),
                         ),
                       ],
@@ -323,7 +324,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                 Row(
                   children: [
                     IconTile(
-                      icon: _enabled ? Icons.verified_user_rounded : Icons.security_rounded,
+                      icon: _enabled ? AppIcons.verifiedUser : AppIcons.security,
                       background: _enabled ? AppColors.okBg : AppColors.amberTint,
                       color: _enabled ? AppColors.okFg : AppColors.amber,
                       size: 40,
@@ -360,7 +361,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.key_rounded,
+                        Icon(AppIcons.key,
                             size: 18, color: AppColors.text2),
                         const SizedBox(width: 8),
                         Expanded(
@@ -376,13 +377,13 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _regenerate,
-                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                    icon: const Icon(AppIcons.refresh, size: 20),
                     label: const Text('توليد أكواد استرداد جديدة'),
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _disable,
-                    icon: const Icon(Icons.lock_open_rounded, size: 19),
+                    icon: const Icon(AppIcons.lockOpen, size: 20),
                     label: const Text('إيقاف المصادقة الثنائية'),
                     style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
                   ),
@@ -390,7 +391,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                 else if (_otpauthUri == null)
                   GradientButton.icon(
                     onPressed: _busy ? null : _startSetup,
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 20),
+                    icon: const Icon(AppIcons.scan, size: 20),
                     label: Text(_busy ? 'جاري التجهيز…' : 'ابدأ الإعداد'),
                   ),
               ],
@@ -449,7 +450,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                             await Clipboard.setData(ClipboardData(text: _secret ?? ''));
                             _snack('تم نسخ السر.');
                           },
-                          icon: const Icon(Icons.copy_rounded, size: 19),
+                          icon: const Icon(AppIcons.copy, size: 20),
                         ),
                       ],
                     ),
@@ -476,7 +477,7 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
                   const SizedBox(height: 12),
                   GradientButton.icon(
                     onPressed: _busy ? null : _enable,
-                    icon: const Icon(Icons.check_rounded, size: 20),
+                    icon: const Icon(AppIcons.check, size: 20),
                     label: Text(_busy ? 'جاري التفعيل…' : 'تفعيل'),
                   ),
                 ],

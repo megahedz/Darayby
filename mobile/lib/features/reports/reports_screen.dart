@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'export_service.dart';
+import '../../ui/app_icons.dart';
 
 /// التقارير — التبويبات الستة (المبيعات/المشتريات/المخزون/ميزان المراجعة/
 /// الميزانية/الأرباح والخسائر) بنفس منطق التقارير وبنظام التصميم الموحد.
@@ -43,7 +44,7 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
         actions: [
           IconButton(
             tooltip: 'تصدير PDF/Excel',
-            icon: Icon(Icons.ios_share, color: AppColors.navy, size: 20),
+            icon: Icon(AppIcons.share, color: AppColors.navy, size: 20),
             onPressed: () => shareReportExport(context, 'sales'),
           ),
         ],
@@ -109,7 +110,7 @@ class _SalesTab extends StatelessWidget {
       rowBuilder: (context, r) {
         final total = double.parse(r['total'] as String);
         return _ReportTile(
-          icon: Icons.receipt_long_rounded,
+          icon: AppIcons.receipt,
           title: r['customer_name'] as String? ?? 'عميل نقدي',
           subtitle: '${r['invoice_number']} — ${r['invoice_date']}'
               '${(r['is_credit'] as bool) ? ' — آجل' : ''}',
@@ -134,7 +135,7 @@ class _PurchasesTab extends StatelessWidget {
       rowBuilder: (context, r) {
         final total = double.parse(r['total'] as String);
         return _ReportTile(
-          icon: Icons.shopping_cart_rounded,
+          icon: AppIcons.cart,
           title: r['supplier_name'] as String? ?? 'مورد نقدي',
           subtitle: '${r['invoice_number']} — ${r['invoice_date']}'
               '${(r['is_credit'] as bool) ? ' — آجل' : ''}',
@@ -190,8 +191,8 @@ class _SalesByItemTabState extends State<_SalesByItemTab> {
               final count = r['invoice_count'] as int? ?? 0;
               return _ReportTile(
                 icon: _purchasesMode
-                    ? Icons.shopping_cart_rounded
-                    : Icons.sell_rounded,
+                    ? AppIcons.cart
+                    : AppIcons.tag,
                 title: r['label'] as String? ?? '—',
                 subtitle: 'العدد: ${AppFmt.num(qty)}${unit.isEmpty ? '' : ' $unit'}'
                     ' — في $count فاتورة',
@@ -227,7 +228,7 @@ class _InventoryTab extends StatelessWidget {
         final statusColor = isOut ? AppColors.red : (isLow ? AppColors.amber : AppColors.greenDark);
         final statusText = isOut ? 'نفد' : (isLow ? 'منخفض' : 'متوفر');
         return _ReportTile(
-          icon: Icons.inventory_2_rounded,
+          icon: AppIcons.inventory,
           title: title,
           subtitle: 'الرصيد: ${AppFmt.num(stock)} ${r['unit']} — القيمة: ${AppFmt.money(value)}',
           value: statusText,
@@ -360,7 +361,7 @@ class _DetailedReportListState extends State<_DetailedReportList> {
                   ),
                   OutlinedButton.icon(
                     onPressed: () => shareReportExport(context, widget.exportKey),
-                    icon: const Icon(Icons.ios_share, size: 16),
+                    icon: const Icon(AppIcons.share, size: 20),
                     label: const Text('تصدير', style: TextStyle(fontSize: 13)),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 40),
@@ -494,7 +495,7 @@ class _TrialBalanceTab extends StatelessWidget {
                       alignment: AlignmentDirectional.centerEnd,
                       child: OutlinedButton.icon(
                         onPressed: () => shareReportExport(context, 'trial_balance'),
-                        icon: const Icon(Icons.ios_share, size: 15),
+                        icon: const Icon(AppIcons.share, size: 20),
                         label: const Text('تصدير PDF/Excel', style: TextStyle(fontSize: 12.5)),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 36),
@@ -564,7 +565,7 @@ class _BalanceSheetTab extends StatelessWidget {
                     alignment: AlignmentDirectional.centerEnd,
                     child: OutlinedButton.icon(
                       onPressed: () => shareReportExport(context, 'balance_sheet'),
-                      icon: const Icon(Icons.ios_share, size: 15),
+                      icon: const Icon(AppIcons.share, size: 20),
                       label: const Text('تصدير PDF/Excel', style: TextStyle(fontSize: 12.5)),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 36),
@@ -633,7 +634,7 @@ class _ProfitLossTab extends StatelessWidget {
                     alignment: AlignmentDirectional.centerEnd,
                     child: OutlinedButton.icon(
                       onPressed: () => shareReportExport(context, 'profit_loss'),
-                      icon: const Icon(Icons.ios_share, size: 15),
+                      icon: const Icon(AppIcons.share, size: 20),
                       label: const Text('تصدير PDF/Excel', style: TextStyle(fontSize: 12.5)),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 36),

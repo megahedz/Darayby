@@ -7,8 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import '../core/app_config.dart';
 import '../core/app_installer.dart';
+import 'app_icons.dart';
+import 'phosphor_glyphs.dart';
 import 'page_layout.dart';
 import 'theme.dart';
+import 'app_icons.dart';
 
 /// تنسيق الأرقام بفواصل الآلاف وأرقام لاتينية (كما في التصميم المرجعي).
 class AppFmt {
@@ -304,6 +307,69 @@ class _LogoPainter extends CustomPainter {
 }
 
 /// أيقونة داخل مربع ملون (نظام الأيقونات الموحد بالمرجع).
+/// أيقونة بالنمط المزدوج: طبقة خلفية باهتة (20%) + طبقة أساسية.
+/// لو الأيقونة ملهاش نسخة مزدوجة، ترجع عادية — من غير كسر.
+class AppDuotoneIcon extends StatelessWidget {
+  const AppDuotoneIcon({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = AppIconSize.action,
+  });
+
+  final IconData icon;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = duotoneSecondary(icon);
+    final primary = duotonePrimary(icon) ?? icon;
+    if (secondary == null) return Icon(primary, color: color, size: size);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Icon(secondary, size: size, color: color.withValues(alpha: 0.20)),
+        Icon(primary, size: size, color: color),
+      ],
+    );
+  }
+}
+
+/// حركة ضغط خفيفة جدًا للأيقونة النشطة: 0.92 → 1.
+/// بتقف تمامًا لما النظام يطلب «تقليل الحركة» (disableAnimations).
+class PressScale extends StatefulWidget {
+  const PressScale({super.key, required this.child, this.scale = 0.92});
+
+  final Widget child;
+  final double scale;
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    return Listener(
+      onPointerDown: (_) => setState(() => _pressed = true),
+      onPointerUp: (_) => setState(() => _pressed = false),
+      onPointerCancel: (_) => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed && !reduceMotion ? widget.scale : 1,
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class IconTile extends StatelessWidget {
   const IconTile({
     super.key,
@@ -330,7 +396,15 @@ class IconTile extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: Icon(icon, color: color, size: size * 0.52),
+      // الكروت بتستخدم النمط المزدوج: طبقة ثانية باهتة بنفس اللون.
+      child: PressScale(
+        // البلاطة الكبيرة (56+) حالة فاضية/رسالة كبيرة: 32.
+        child: AppDuotoneIcon(
+          icon: icon,
+          color: color,
+          size: size >= 56 ? AppIconSize.empty : AppIconSize.action,
+        ),
+      ),
     );
   }
 }
@@ -525,7 +599,7 @@ class _InstallTopBannerState extends State<InstallTopBanner> {
       ),
       child: Row(
         children: [
-          Icon(Icons.install_mobile_rounded,
+          Icon(AppIcons.install,
               size: 20, color: AppColors.primary),
           SizedBox(width: 8),
           Expanded(
@@ -575,19 +649,19 @@ Future<void> _showIosSheet(BuildContext context) {
               SizedBox(height: 14),
               _IosStep(
                 number: '١',
-                icon: Icons.ios_share_rounded,
+                icon: AppIcons.share,
                 text: 'اضغط زر «مشاركة» في سفاري (المربّع اللي فيه سهم لفوق).',
               ),
               SizedBox(height: 12),
               _IosStep(
                 number: '٢',
-                icon: Icons.add_box_outlined,
+                icon: AppIcons.addSquare,
                 text: 'اختر «إضافة إلى الشاشة الرئيسية».',
               ),
               SizedBox(height: 12),
               _IosStep(
                 number: '٣',
-                icon: Icons.check_circle_outline_rounded,
+                icon: AppIcons.checkCircleOutline,
                 text: 'اضغط «إضافة» — التطبيق هيبقى أيقونة زي أي تطبيق تاني.',
               ),
             ],
@@ -617,7 +691,7 @@ class _IosStep extends StatelessWidget {
             color: AppColors.accentSoft,
             borderRadius: BorderRadius.circular(9),
           ),
-          child: Icon(icon, size: 18, color: AppColors.accent),
+          child: Icon(icon, size: 20, color: AppColors.accent),
         ),
         SizedBox(width: 12),
         Expanded(
@@ -666,7 +740,7 @@ class InstallAppCard extends StatelessWidget {
         child: Row(
           children: [
             IconTile(
-              icon: Icons.check_circle_rounded,
+              icon: AppIcons.checkCircle,
               background: AppColors.greenTint,
               color: AppColors.greenDark,
               size: 40,
@@ -690,7 +764,7 @@ class InstallAppCard extends StatelessWidget {
           Row(
             children: [
               IconTile(
-                icon: Icons.install_mobile_rounded,
+                icon: AppIcons.install,
                 background: AppColors.greenTint,
                 color: AppColors.greenDark,
                 size: 40,
@@ -712,7 +786,7 @@ class InstallAppCard extends StatelessWidget {
           SizedBox(height: 12),
           GradientButton.icon(
             onPressed: () => _install(context),
-            icon: Icon(Icons.download_rounded, size: 20),
+            icon: Icon(AppIcons.download, size: 20),
             label: Text('تثبيت الآن'),
           ),
         ],
@@ -1025,7 +1099,7 @@ class AppListTile extends StatelessWidget {
             ],
             if (trailingChevron) ...[
               const SizedBox(width: 4),
-              Icon(Icons.chevron_left_rounded, size: 20, color: AppColors.textSecondary),
+              Icon(AppIcons.chevronLeft, size: 20, color: AppColors.textSecondary),
             ],
           ],
         ),
@@ -1103,7 +1177,7 @@ class ItemRow extends StatelessWidget {
           // في RTL تظهر أيقونة الحذف في بداية الصف (يمين) كالمرجع.
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.delete_outline, color: AppColors.red, size: 20),
+            icon: Icon(AppIcons.delete, color: AppColors.red, size: 20),
             onPressed: onDelete,
           ),
           Expanded(child: child),
@@ -1227,7 +1301,7 @@ class KpiTile extends StatelessWidget {
                 ),
                 if (icon != null) ...[
                   const SizedBox(width: 6),
-                  Icon(icon, size: 16, color: AppColors.accent),
+                  Icon(icon, size: 20, color: AppColors.accent),
                 ],
               ],
             ),
@@ -1421,7 +1495,7 @@ class AppDrawer extends StatelessWidget {
                   leading: CircleAvatar(
                     radius: 17,
                     backgroundColor: AppColors.greenTint,
-                    child: Icon(Icons.person_outline_rounded, size: 19, color: AppColors.primary),
+                    child: Icon(AppIcons.user, size: 20, color: AppColors.primary),
                   ),
                   title: Text(userName,
                       maxLines: 1,
@@ -1430,7 +1504,7 @@ class AppDrawer extends StatelessWidget {
                   subtitle: const Text('تسجيل الخروج من الحساب', style: TextStyle(fontSize: 11)),
                   trailing: IconButton(
                     tooltip: 'تسجيل الخروج',
-                    icon: Icon(Icons.logout_rounded, size: 19, color: AppColors.red),
+                    icon: Icon(AppIcons.logout, size: 20, color: AppColors.red),
                     onPressed: onLogout,
                   ),
                   onTap: onLogout,
@@ -1532,7 +1606,7 @@ class _DrawerIcon extends StatelessWidget {
         color: active ? Colors.white.withOpacity(0.16) : color.withOpacity(0.10),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, size: 19, color: active ? Colors.white : color),
+      child: Icon(icon, size: 20, color: active ? Colors.white : color),
     );
   }
 }

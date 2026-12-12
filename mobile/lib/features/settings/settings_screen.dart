@@ -11,6 +11,7 @@ import '../home/home_shell.dart';
 import 'account_screen.dart';
 import 'team_screen.dart';
 import 'theme_mode_section.dart';
+import '../../ui/app_icons.dart';
 
 /// الإعدادات — بيانات المشروع، إعدادات الضريبة والسنة المالية،
 /// النسخ الاحتياطي والاستعادة، وتسجيل الخروج — بنفس نظام التصميم.
@@ -276,7 +277,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Row(
                               children: [
                                 IconTile(
-                                  icon: Icons.store_mall_directory_rounded,
+                                  icon: AppIcons.store,
                                   background: AppColors.blueTint,
                                   color: AppColors.primary,
                                   size: 40,
@@ -295,12 +296,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 TextField(
                                   controller: _name,
                                   decoration: const InputDecoration(
-                                      labelText: 'اسم المشروع', prefixIcon: Icon(Icons.badge_outlined, size: 20)),
+                                      labelText: 'اسم المشروع', prefixIcon: Icon(AppIcons.idCard, size: 20)),
                                 ),
                                 TextField(
                                   controller: _businessType,
                                   decoration: const InputDecoration(
-                                      labelText: 'نشاط المشروع', prefixIcon: Icon(Icons.category_outlined, size: 20)),
+                                      labelText: 'نشاط المشروع', prefixIcon: Icon(AppIcons.category, size: 20)),
                                 ),
                               ],
                             ),
@@ -316,8 +317,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             contentPadding: EdgeInsets.zero,
                             leading: IconTile(
                               icon: session.emailVerified
-                                  ? Icons.mark_email_read_rounded
-                                  : Icons.mark_email_unread_rounded,
+                                  ? AppIcons.emailRead
+                                  : AppIcons.emailUnread,
                               background: session.emailVerified
                                   ? AppColors.greenTint
                                   : AppColors.blueTint,
@@ -357,7 +358,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: IconTile(
-                                icon: Icons.groups_rounded,
+                                icon: AppIcons.team,
                                 background: AppColors.greenTint,
                                 color: AppColors.greenDark,
                                 size: 42,
@@ -371,7 +372,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     : 'عرض أعضاء المشروع وأدوارهم',
                                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                               ),
-                              trailing: Icon(Icons.chevron_left, color: AppColors.textSecondary),
+                              trailing: Icon(AppIcons.chevronLeft, color: AppColors.textSecondary),
                               onTap: () => Navigator.of(context)
                                   .push(MaterialPageRoute(builder: (_) => const TeamScreen())),
                             ),
@@ -388,7 +389,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Row(
                               children: [
                                 IconTile(
-                                  icon: Icons.receipt_long_rounded,
+                                  icon: AppIcons.receipt,
                                   background: AppColors.tealTint,
                                   color: AppColors.teal,
                                   size: 40,
@@ -499,7 +500,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     labelText: 'البطاقة الضريبية',
                                     hintText: 'الرقم الذي يظهر في إشعار الخصم',
                                     prefixIcon:
-                                        Icon(Icons.credit_card, size: 20)),
+                                        Icon(AppIcons.card, size: 20)),
                               ),
                               const SizedBox(height: 12),
                             ],
@@ -676,7 +677,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? const SizedBox(
                                 height: 18, width: 18,
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Icon(Icons.save_outlined, size: 20),
+                            : const Icon(AppIcons.save, size: 20),
                         label: const Text('حفظ الإعدادات'),
                       ),
                       const SizedBox(height: 14),
@@ -697,7 +698,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Row(
                               children: [
                                 IconTile(
-                                  icon: Icons.backup_rounded,
+                                  icon: AppIcons.backup,
                                   background: AppColors.purpleTint,
                                   color: AppColors.purple,
                                   size: 40,
@@ -718,7 +719,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             const SizedBox(height: 12),
                             OutlinedButton.icon(
                               onPressed: () => showBackupSheet(context),
-                              icon: const Icon(Icons.backup_outlined, size: 20),
+                              icon: const Icon(AppIcons.backup, size: 20),
                               label: const Text('إدارة النسخة الاحتياطية'),
                             ),
                           ],
@@ -734,7 +735,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               MaterialPageRoute(builder: (_) => const AccountScreen())),
                           leading: CircleAvatar(
                             backgroundColor: AppColors.blueTint,
-                            child: Icon(Icons.person, color: AppColors.primary),
+                            child: Icon(AppIcons.user, color: AppColors.primary),
                           ),
                           title: Text(session.userName ?? 'مستخدم',
                               style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
@@ -753,7 +754,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: () => AppSession.instance.logout(),
-                        icon: const Icon(Icons.logout, size: 20),
+                        icon: const Icon(AppIcons.logout, size: 20),
                         label: const Text('تسجيل الخروج'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.red,

@@ -37,6 +37,10 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.13.1
+  # Phosphor Icons: المصدر بس — الخطوط الثلاثة المستخدمة منسوخة في
+  # assets/fonts/phosphor، والأكواد في lib/ui/phosphor_glyphs.dart.
+  # الحزمة في dev_dependencies عشان ما تتحمّلش الأنماط الستة كلها في الويب.
+  phosphor_flutter: ^2.1.0
 
 # Run `dart run flutter_launcher_icons` (or let the CI workflow do it) to
 # regenerate android/app/src/main/res/mipmap-*/ from assets/icon/icon.png
@@ -56,6 +60,16 @@ flutter:
   # الخط العربي مضمّن مع التطبيق: على الويب لا يوجد خط عربي افتراضي
   # (النص كان يظهر مربّعات) وعلى أندرويد يضمن نفس الشكل على كل جهاز.
   fonts:
+    # طقم الأيقونات (Phosphor 2.1.0، رخصة MIT): ثلاثة أنماط بس.
+    - family: PhosphorRegular
+      fonts:
+        - asset: assets/fonts/phosphor/phosphor-regular.ttf
+    - family: PhosphorDuotone
+      fonts:
+        - asset: assets/fonts/phosphor/phosphor-duotone.ttf
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/fonts/phosphor/phosphor-fill.ttf
     # خط الواجهة المعتمد في المواصفة (IBM Plex Sans Arabic).
     - family: PlexArabic
       fonts:

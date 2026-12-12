@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// فئات الأصول المعروضة — الاسم ← دور الحساب (system_role) اللي السيرفر
 /// بيستخدمه لجلب حساب الأصل ومجمع الإهلاك. مفيش أكواد حسابات هنا.
@@ -353,7 +354,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
         foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onPressed: _addAsset,
-        icon: const Icon(Icons.add),
+        icon: const Icon(AppIcons.add),
         label: const Text('إضافة أصل'),
       ),
       body: _loading
@@ -373,7 +374,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                             Row(
                               children: [
                                 IconTile(
-                                  icon: Icons.domain_rounded,
+                                  icon: AppIcons.company,
                                   background: AppColors.greenTint,
                                   color: AppColors.greenDark,
                                   size: 48,

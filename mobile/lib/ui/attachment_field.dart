@@ -5,6 +5,7 @@ import '../core/api_client.dart';
 import '../core/app_config.dart';
 import '../features/reports/export_service.dart';
 import 'theme.dart';
+import 'app_icons.dart';
 
 /// صف مرفقات جاهز للإدراج في أي نموذج إدخال (عميل/مورد/بيع/شراء/قبض/دفع):
 /// زر «إرفاق صورة أو مستند» + قائمة المرفقات المرفوعة مع فتح/حذف.
@@ -137,7 +138,7 @@ class _AttachmentFieldState extends State<AttachmentField> {
         children: [
           Row(
             children: [
-              Icon(Icons.attach_file, size: 18, color: AppColors.navy),
+              Icon(AppIcons.attach, size: 20, color: AppColors.navy),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(widget.title,
@@ -150,7 +151,7 @@ class _AttachmentFieldState extends State<AttachmentField> {
                   : IconButton(
                       tooltip: 'إرفاق ملف',
                       visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.add_circle, color: AppColors.primary),
+                      icon: Icon(AppIcons.addCircle, color: AppColors.primary),
                       onPressed: _pickAndUpload,
                     ),
             ],
@@ -175,8 +176,8 @@ class _AttachmentFieldState extends State<AttachmentField> {
                   children: [
                     Icon(
                       (att['content_type'] as String) == 'application/pdf'
-                          ? Icons.picture_as_pdf_rounded
-                          : Icons.image_rounded,
+                          ? AppIcons.pdf
+                          : AppIcons.image,
                       size: 20,
                       color: (att['content_type'] as String) == 'application/pdf'
                           ? AppColors.red
@@ -202,13 +203,13 @@ class _AttachmentFieldState extends State<AttachmentField> {
                     IconButton(
                       tooltip: 'فتح',
                       visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.open_in_new, size: 18, color: AppColors.primary),
+                      icon: Icon(AppIcons.openInNew, size: 20, color: AppColors.primary),
                       onPressed: () => _open(att),
                     ),
                     IconButton(
                       tooltip: 'حذف',
                       visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.delete_outline, size: 18, color: AppColors.red),
+                      icon: Icon(AppIcons.delete, size: 20, color: AppColors.red),
                       onPressed: () => _delete(att),
                     ),
                   ],

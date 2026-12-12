@@ -8,6 +8,7 @@ import '../home/home_shell.dart';
 import '../../ui/attachment_field.dart';
 import 'supplier_model.dart';
 import 'supplier_statement_screen.dart';
+import '../../ui/app_icons.dart';
 
 /// الموردون — نفس تصميم شاشة العملاء تمامًا (نظام موحد): زر إضافة أزرق،
 /// بحث، ثم بطاقات (أيقونة + الاسم + الهاتف + الرصيد المستحق له).
@@ -59,7 +60,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
       appBar: AppHeader(title: 'الموردون', showBack: true, actions: [
         IconButton(
           tooltip: 'بحث',
-          icon: Icon(Icons.search, color: AppColors.navy),
+          icon: Icon(AppIcons.search, color: AppColors.navy),
           onPressed: () {},
         ),
       ]),
@@ -92,7 +93,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   children: [
                     GradientButton.icon(
                       onPressed: _openAddSupplierSheet,
-                      icon: const Icon(Icons.add_business, size: 20),
+                      icon: const Icon(AppIcons.addSquare, size: 20),
                       label: const Text('إضافة مورد'),
                     ),
                     const SizedBox(height: 12),
@@ -100,7 +101,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                       onChanged: (v) => setState(() => _query = v),
                       decoration: InputDecoration(
                         hintText: 'البحث عن مورد...',
-                        prefixIcon: Icon(Icons.search, color: AppColors.textSecondary),
+                        prefixIcon: Icon(AppIcons.search, color: AppColors.textSecondary),
                         contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -195,7 +196,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           return SectionCard(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             child: AppListTile(
-                              icon: s.noInvoice ? Icons.receipt_long_outlined : Icons.storefront_rounded,
+                              icon: s.noInvoice ? AppIcons.receipt : AppIcons.store,
                               title: s.noInvoice ? '${s.name} · بدون فاتورة' : s.name,
                               subtitle: s.contactLine,
                               trailingLabel: AppFmt.money(balance),
@@ -379,7 +380,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
               controller: _addressController,
               decoration: const InputDecoration(
                 labelText: 'العنوان',
-                prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.location, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -387,7 +388,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
               controller: _countryController,
               decoration: const InputDecoration(
                 labelText: 'البلد',
-                prefixIcon: Icon(Icons.public_rounded, size: 20),
+                prefixIcon: Icon(AppIcons.globe, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -396,7 +397,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
                 controller: _taxIdController,
                 decoration: const InputDecoration(
                   labelText: 'الرقم الضريبي',
-                  prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                  prefixIcon: Icon(AppIcons.idCard, size: 20),
                 ),
               ),
               const SizedBox(height: 12),
@@ -404,7 +405,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
                 controller: _taxFileController,
                 decoration: const InputDecoration(
                   labelText: 'رقم الملف الضريبي',
-                  prefixIcon: Icon(Icons.folder_shared_outlined, size: 20),
+                  prefixIcon: Icon(AppIcons.folderShared, size: 20),
                 ),
               ),
               const SizedBox(height: 12),
@@ -414,7 +415,7 @@ class _AddSupplierSheetState extends State<AddSupplierSheet> {
               controller: _nationalIdController,
               decoration: const InputDecoration(
                 labelText: 'الرقم القومي (للأفراد)',
-                prefixIcon: Icon(Icons.person_pin_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.userPin, size: 20),
               ),
             ),
             const SizedBox(height: 12),

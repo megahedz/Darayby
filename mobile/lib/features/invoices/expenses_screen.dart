@@ -5,6 +5,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// المصروفات — ملخص إجمالي المصروفات + إضافة مصروف، ثم تقرير المصروفات
 /// مجمّع على حساباته (من القيود مباشرة) في بطاقات النظام الموحد.
@@ -29,13 +30,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
 
   static List<_ExpenseAccount> get _accounts => <_ExpenseAccount>[
-    _ExpenseAccount('6100', 'إيجار', Icons.home_work_rounded, AppColors.purpleTint, AppColors.purple),
-    _ExpenseAccount('6200', 'كهرباء ومياه', Icons.bolt_rounded, AppColors.amberTint, AppColors.amber),
-    _ExpenseAccount('6300', 'مرتبات', Icons.badge_rounded, AppColors.blueTint, AppColors.primary),
-    _ExpenseAccount('6400', 'مواصلات', Icons.local_shipping_rounded, AppColors.tealTint, AppColors.teal),
-    _ExpenseAccount('6500', 'صيانة', Icons.build_rounded, AppColors.greyTint, AppColors.textSecondary),
-    _ExpenseAccount('6600', 'تسويق', Icons.campaign_rounded, AppColors.greenTint, AppColors.green),
-    _ExpenseAccount('6900', 'مصروفات أخرى', Icons.receipt_long_rounded, AppColors.redTint, AppColors.red),
+    _ExpenseAccount('6100', 'إيجار', AppIcons.company, AppColors.purpleTint, AppColors.purple),
+    _ExpenseAccount('6200', 'كهرباء ومياه', AppIcons.bolt, AppColors.amberTint, AppColors.amber),
+    _ExpenseAccount('6300', 'مرتبات', AppIcons.idCard, AppColors.blueTint, AppColors.primary),
+    _ExpenseAccount('6400', 'مواصلات', AppIcons.suppliers, AppColors.tealTint, AppColors.teal),
+    _ExpenseAccount('6500', 'صيانة', AppIcons.wrench, AppColors.greyTint, AppColors.textSecondary),
+    _ExpenseAccount('6600', 'تسويق', AppIcons.campaign, AppColors.greenTint, AppColors.green),
+    _ExpenseAccount('6900', 'مصروفات أخرى', AppIcons.receipt, AppColors.redTint, AppColors.red),
   ];
 
   Map<String, dynamic>? _report;
@@ -81,12 +82,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             // «مصروف مخصص»: اسم حر — ينشئ حسابًا دائمًا في دليل الحسابات.
             ListTile(
               leading: IconTile(
-                  icon: Icons.edit_note_rounded, background: AppColors.greyTint,
+                  icon: AppIcons.edit, background: AppColors.greyTint,
                   color: AppColors.navy, size: 40),
               title: const Text('مصروف مخصص (اكتب الاسم)',
                   style: TextStyle(fontWeight: FontWeight.w700)),
               onTap: () => Navigator.of(ctx).pop(
-                _ExpenseAccount('custom', 'مصروف مخصص', Icons.edit_note_rounded,
+                _ExpenseAccount('custom', 'مصروف مخصص', AppIcons.edit,
                     AppColors.greyTint, AppColors.navy),
               ),
             ),
@@ -218,7 +219,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onPressed: _addExpense,
-        icon: const Icon(Icons.add),
+        icon: const Icon(AppIcons.add),
         label: const Text('مصروف جديد'),
       ),
       body: RefreshIndicator(
@@ -260,7 +261,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               child: Row(
                 children: [
                   IconTile(
-                    icon: Icons.account_balance_wallet_rounded,
+                    icon: AppIcons.cashBank,
                     background: AppColors.redTint,
                     color: AppColors.red,
                     size: 48,
@@ -319,7 +320,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           child: Row(
                             children: [
                               IconTile(
-                                  icon: Icons.edit_note_rounded, background: AppColors.greyTint,
+                                  icon: AppIcons.edit, background: AppColors.greyTint,
                                   color: AppColors.navy, size: 40),
                               const SizedBox(width: 10),
                               Expanded(

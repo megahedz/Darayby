@@ -188,7 +188,9 @@ class AppTheme {
       // رمادي غير مقروء بدل قائمة بنفس لون سطح التطبيق.
       canvasColor: p.surface,
       splashFactory: InkSparkle.splashFactory,
-      iconTheme: IconThemeData(color: p.text, size: 22),
+      // الحجم الافتراضي لأي أيقونة: 24 (أزرار وكروت). القوائم 20
+      // والحالات الفاضية 32 — في AppIconSize.
+      iconTheme: IconThemeData(color: p.text, size: 24),
       textTheme: Typography.material2021(colorScheme: scheme).black.apply(
             bodyColor: p.text,
             displayColor: p.text,
@@ -201,7 +203,9 @@ class AppTheme {
         backgroundColor: p.surface,
         surfaceTintColor: Colors.transparent,
         foregroundColor: p.text,
-        iconTheme: IconThemeData(color: p.text, size: 22),
+        // الحجم الافتراضي لأي أيقونة: 24 (أزرار وكروت). القوائم 20
+      // والحالات الفاضية 32 — في AppIconSize.
+      iconTheme: IconThemeData(color: p.text, size: 24),
         titleTextStyle: title,
       ),
       cardTheme: CardThemeData(

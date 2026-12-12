@@ -6,6 +6,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// الخزنة والبنك — رصيد كل حساب (من القيود) + سجل حركاته (دفتر الأستاذ)
 /// + تحويل بين الخزينة والبنك، بتصميم النظام الموحد.
@@ -26,9 +27,9 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
 
   static (String, String, IconData, Color, Color) get _cash =>
-      ('1100', 'الخزينة', Icons.savings_rounded, AppColors.purple, AppColors.purpleTint);
+      ('1100', 'الخزينة', AppIcons.cashBank, AppColors.purple, AppColors.purpleTint);
   static (String, String, IconData, Color, Color) get _bank =>
-      ('1200', 'البنك', Icons.account_balance_rounded, AppColors.primary, AppColors.blueTint);
+      ('1200', 'البنك', AppIcons.bank, AppColors.primary, AppColors.blueTint);
 
   _LedgerSummary? _cashData;
   _LedgerSummary? _bankData;
@@ -113,7 +114,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                   ),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Icon(Icons.swap_horiz_rounded, color: AppColors.primary),
+                    child: Icon(AppIcons.swap, color: AppColors.primary),
                   ),
                   Expanded(
                     child: DropdownButtonFormField<String>(
@@ -218,7 +219,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
                       const SizedBox(height: 14),
                       GradientButton.icon(
                         onPressed: _transfer,
-                        icon: const Icon(Icons.swap_horiz_rounded, size: 20),
+                        icon: const Icon(AppIcons.swap, size: 20),
                         label: const Text('تحويل بين الخزينة والبنك'),
                       ),
                       const SizedBox(height: 14),

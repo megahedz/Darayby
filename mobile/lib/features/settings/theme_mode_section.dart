@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme_controller.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icons.dart';
 
 /// اختيار وضع العرض: تلقائي (يتبع الجهاز) / فاتح / داكن.
 /// الاختيار يتحفظ محليًا ويفضل بعد إعادة التشغيل.
@@ -22,7 +23,7 @@ class ThemeModeSection extends StatelessWidget {
               Row(
                 children: [
                   IconTile(
-                    icon: Icons.brightness_6_rounded,
+                    icon: AppIcons.brightness,
                     background: AppColors.purpleTint,
                     color: AppColors.purple,
                     size: 40,
@@ -41,17 +42,17 @@ class ThemeModeSection extends StatelessWidget {
                 segments: const [
                   ButtonSegment(
                     value: ThemeMode.system,
-                    icon: Icon(Icons.settings_suggest_rounded, size: 18),
+                    icon: Icon(AppIcons.settingsTune, size: 20),
                     label: Text('تلقائي'),
                   ),
                   ButtonSegment(
                     value: ThemeMode.light,
-                    icon: Icon(Icons.light_mode_rounded, size: 18),
+                    icon: Icon(AppIcons.sun, size: 20),
                     label: Text('فاتح'),
                   ),
                   ButtonSegment(
                     value: ThemeMode.dark,
-                    icon: Icon(Icons.dark_mode_rounded, size: 18),
+                    icon: Icon(AppIcons.moon, size: 20),
                     label: Text('داكن'),
                   ),
                 ],

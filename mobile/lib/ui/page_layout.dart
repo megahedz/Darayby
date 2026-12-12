@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'app_icons.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// نقاط القطع (Patch 14): موبايل < 720، تابلت 720–1099، ديسكتوب ≥ 1100.
 class AppBreakpoints {
@@ -236,10 +238,12 @@ class SideNavItem extends StatelessWidget {
         mainAxisAlignment:
             compact ? MainAxisAlignment.center : MainAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: 20,
-            color: active ? accent : AppColors.text2,
+          PressScale(
+            child: Icon(
+              AppIcons.nav(icon, selected: active),
+              size: AppIconSize.nav,
+              color: active ? accent : AppColors.text2,
+            ),
           ),
           if (!compact) ...[
             const SizedBox(width: 10),

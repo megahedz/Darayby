@@ -10,6 +10,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import 'dashboard_model.dart';
+import '../../ui/app_icons.dart';
 
 /// الرئيسية حسب مواصفة الواجهة: تحية، بطاقة صافي الربح باللون الأساسي،
 /// أربع بطاقات أرقام، تذكير بالإقرار الضريبي، ثم آخر العمليات.
@@ -61,7 +62,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ListTile(
                 title: Text(label, textAlign: TextAlign.center),
                 trailing:
-                    label == _periodLabel ? Icon(Icons.check, color: AppColors.accent) : null,
+                    label == _periodLabel ? Icon(AppIcons.check, color: AppColors.accent) : null,
                 onTap: () => Navigator.of(ctx).pop(label),
               ),
           ],
@@ -251,12 +252,12 @@ class _ProfitHero extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.calendar_today_rounded, size: 11, color: Colors.white),
+                      const Icon(AppIcons.calendar, size: 20, color: Colors.white),
                       const SizedBox(width: 5),
                       Text(periodLabel,
                           style: const TextStyle(
                               fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white)),
-                      const Icon(Icons.keyboard_arrow_down_rounded,
+                      const Icon(AppIcons.chevronDown,
                           size: 15, color: Colors.white),
                     ],
                   ),
@@ -338,7 +339,7 @@ class _KpiGrid extends StatelessWidget {
       KpiTile(
         label: 'الخزينة والبنوك',
         value: AppFmt.num(data.liquidity),
-        icon: Icons.account_balance_wallet_outlined,
+        icon: AppIcons.cashBank,
         valueColor: data.liquidity < 0 ? AppColors.danger : null,
         hint: data.liquidity < 0
             ? 'الرصيد سالب — راجع الأرصدة الافتتاحية'
@@ -348,17 +349,17 @@ class _KpiGrid extends StatelessWidget {
       KpiTile(
         label: 'مستحق عند العملاء',
         value: AppFmt.num(data.receivableFromCustomers),
-        icon: Icons.groups_outlined,
+        icon: AppIcons.team,
       ),
       KpiTile(
         label: 'مستحق للموردين',
         value: AppFmt.num(data.payableToSuppliers),
-        icon: Icons.local_shipping_outlined,
+        icon: AppIcons.suppliers,
       ),
       KpiTile(
         label: 'ض.ق.م المستحقة',
         value: AppFmt.num(data.vatDue),
-        icon: Icons.percent_rounded,
+        icon: AppIcons.taxReturns,
         hint: 'مخرجات − مدخلات',
       ),
     ];
@@ -402,7 +403,7 @@ class _TaxReminder extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.event_note_rounded, size: 20, color: AppColors.warnFg),
+          Icon(AppIcons.calendarNote, size: 20, color: AppColors.warnFg),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -448,7 +449,7 @@ class _OperationRow extends StatelessWidget {
             color: AppColors.accentSoft,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(Icons.receipt_long_rounded, size: 17, color: AppColors.accent),
+          child: Icon(AppIcons.receipt, size: 20, color: AppColors.accent),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -513,7 +514,7 @@ Future<void> showBackupSheet(BuildContext context) async {
                 style: TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.5)),
             const SizedBox(height: 16),
             FilledButton.icon(
-              icon: const Icon(Icons.download_outlined, size: 19),
+              icon: const Icon(AppIcons.download, size: 20),
               label: const Text('تنزيل نسخة احتياطية'),
               onPressed: () async {
                 Navigator.of(sheetContext).pop();
@@ -535,7 +536,7 @@ Future<void> showBackupSheet(BuildContext context) async {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              icon: const Icon(Icons.restore, size: 19),
+              icon: const Icon(AppIcons.restore, size: 20),
               label: const Text('استعادة من ملف'),
               onPressed: () async {
                 Navigator.of(sheetContext).pop();

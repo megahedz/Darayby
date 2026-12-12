@@ -8,6 +8,7 @@ import '../customers/customer_model.dart';
 import '../customers/customers_screen.dart' show AddCustomerSheet;
 import '../suppliers/supplier_model.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icons.dart';
 
 /// Opens the right quick-entry form for a dashboard action. All eight
 /// operations from the spec are wired to real backend calls now:
@@ -521,7 +522,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
                 if (_isCustomer)
                   TextButton.icon(
                     onPressed: _addCustomer,
-                    icon: const Icon(Icons.person_add_alt_1, size: 18),
+                    icon: const Icon(AppIcons.userAdd, size: 20),
                     label: const Text('مفيش عملاء، أضف عميل جديد'),
                   ),
               ],
@@ -547,7 +548,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
                   IconButton(
                     onPressed: _addCustomer,
                     tooltip: 'عميل جديد',
-                    icon: Icon(Icons.person_add_alt_1,
+                    icon: Icon(AppIcons.userAdd,
                         color: AppColors.primary),
                   ),
               ],
@@ -571,7 +572,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
                 labelText: 'خصم وإضافة (اختياري)',
                 helperText: 'بيتحسب وقت التحصيل/السداد على المبلغ قبل ض.ق.م',
                 border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.account_balance_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.bank, size: 20),
               ),
               items: const [
                 DropdownMenuItem(value: 'supply', child: Text('توريدات 1%')),
@@ -785,7 +786,7 @@ class _SimpleAmountFormState extends State<_SimpleAmountForm> {
               value: _expenseType,
               decoration: const InputDecoration(
                 labelText: 'نوع المصروف',
-                prefixIcon: Icon(Icons.category_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.category, size: 20),
                 border: OutlineInputBorder(),
               ),
               items: _expenseTypes

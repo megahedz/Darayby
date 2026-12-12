@@ -5,6 +5,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// الأصناف — كتالوج تعريفي بالأصناف/الخدمات اللي بتبيعها: الاسم، الوحدة،
 /// الوصف الحر، سعر الشراء والبيع. في وضع الأصناف (catalog_mode) لا يوجد
@@ -240,7 +241,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         foregroundColor: AppColors.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         onPressed: _addProduct,
-        icon: const Icon(Icons.add),
+        icon: const Icon(AppIcons.add),
         label: const Text('إضافة صنف'),
       ),
       body: _loading
@@ -260,7 +261,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             Row(
                               children: [
                                 IconTile(
-                                  icon: Icons.inventory_2_rounded,
+                                  icon: AppIcons.inventory,
                                   background: AppColors.amberTint,
                                   color: AppColors.amber,
                                   size: 44,
@@ -305,7 +306,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 const SizedBox(height: 12),
                                 GradientButton.icon(
                                   onPressed: _addProduct,
-                                  icon: const Icon(Icons.add, size: 18),
+                                  icon: const Icon(AppIcons.add, size: 20),
                                   label: const Text('إضافة أول صنف'),
                                 ),
                               ],
@@ -319,7 +320,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             children: [
                               for (final p in _products)
                                 AppListTile(
-                                  icon: Icons.inventory_2_rounded,
+                                  icon: AppIcons.inventory,
                                   title: p['name'] as String,
                                   subtitle: _catalogMode
                                       ? _catalogSubtitle(p)

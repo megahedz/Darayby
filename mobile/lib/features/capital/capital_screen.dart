@@ -6,6 +6,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// الأرصدة الافتتاحية الموحدة: شاشة واحدة بأقسام (الأصول، الخصوم، حقوق
 /// الملكية) بدل نموذج طويل واحد.
@@ -234,7 +235,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
     return SectionCard(
       child: Row(
         children: [
-          Icon(Icons.verified_rounded, color: AppColors.okFg, size: 26),
+          Icon(AppIcons.verified, color: AppColors.okFg, size: 24),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -272,7 +273,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
               decoration: const InputDecoration(
                 labelText: 'تاريخ بداية العمل',
                 floatingLabelBehavior: FloatingLabelBehavior.always,
-                prefixIcon: Icon(Icons.calendar_today_rounded, size: 18),
+                prefixIcon: Icon(AppIcons.calendar, size: 20),
               ),
               child: Text(_date.toIso8601String().substring(0, 10),
                   textDirection: TextDirection.ltr),
@@ -386,8 +387,8 @@ class _CapitalScreenState extends State<CapitalScreen> {
               children: [
                 Icon(
                   _assets == 0 || balanced
-                      ? Icons.check_circle_rounded
-                      : Icons.info_rounded,
+                      ? AppIcons.checkCircle
+                      : AppIcons.info,
                   size: 18,
                   color: _assets == 0 || balanced ? AppColors.okFg : AppColors.warnFg,
                 ),

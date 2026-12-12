@@ -26,6 +26,7 @@ import '../more/contact_form_sheet.dart';
 import '../taxes/taxes_screen.dart';
 import '../payroll/payroll_screen.dart';
 import '../operations/new_operation_sheet.dart';
+import '../../ui/app_icons.dart';
 
 /// الهيكل الرئيسي: شريط سفلي بخمس خانات وزر + كبير في الوسط على الموبايل،
 /// وقائمة جانبية ثابتة على الشاشات العريضة — حسب مواصفة الواجهة.
@@ -37,30 +38,30 @@ class HomeShell extends StatefulWidget {
 
   static const groups = <AppDrawerGroup>[
     AppDrawerGroup('نظرة عامة', [
-      ('الرئيسية', Icons.space_dashboard_rounded),
+      ('الرئيسية', AppIcons.dashboard),
     ]),
     AppDrawerGroup('المحاسبة اليومية', [
-      ('المبيعات', Icons.receipt_long_rounded),
-      ('المشتريات', Icons.shopping_bag_rounded),
-      ('المصروفات', Icons.payments_rounded),
-      ('الأصناف', Icons.inventory_2_rounded),
+      ('المبيعات', AppIcons.sales),
+      ('المشتريات', AppIcons.purchases),
+      ('المصروفات', AppIcons.expenses),
+      ('الأصناف', AppIcons.inventory),
     ]),
     AppDrawerGroup('الأطراف والأموال', [
-      ('العملاء', Icons.groups_rounded),
-      ('الموردون', Icons.local_shipping_rounded),
-      ('البنوك', Icons.account_balance_rounded),
-      ('الخزنة والبنك', Icons.account_balance_wallet_rounded),
-      ('الأصول الثابتة', Icons.apartment_rounded),
-      ('رأس المال والأرصدة الافتتاحية', Icons.savings_rounded),
+      ('العملاء', AppIcons.customers),
+      ('الموردون', AppIcons.suppliers),
+      ('البنوك', AppIcons.banks),
+      ('الخزنة والبنك', AppIcons.cashBank),
+      ('الأصول الثابتة', AppIcons.assets),
+      ('رأس المال والأرصدة الافتتاحية', AppIcons.capital),
     ]),
     AppDrawerGroup('الدفاتر والتقارير', [
-      ('شجرة الحسابات', Icons.account_tree_rounded),
-      ('التقارير', Icons.insights_rounded),
-      ('الإقرارات الضريبية', Icons.percent_rounded),
-      ('الأجور والمرتبات', Icons.badge_rounded),
+      ('شجرة الحسابات', AppIcons.accounts),
+      ('التقارير', AppIcons.reports),
+      ('الإقرارات الضريبية', AppIcons.taxReturns),
+      ('الأجور والمرتبات', AppIcons.payroll),
     ]),
     AppDrawerGroup('النظام', [
-      ('الإعدادات', Icons.settings_rounded),
+      ('الإعدادات', AppIcons.settings),
     ]),
   ];
 
@@ -269,12 +270,12 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = <(String, IconData, IconData)>[
-      ('الرئيسية', Icons.home_outlined, Icons.home_rounded),
-      ('العملاء', Icons.groups_outlined, Icons.groups_rounded),
-      ('__new__', Icons.add, Icons.add),
-      ('الموردون', Icons.local_shipping_outlined, Icons.local_shipping_rounded),
-      ('المزيد', Icons.grid_view_outlined, Icons.grid_view_rounded),
+    final tabs = <(String, IconData)>[
+      ('الرئيسية', AppIcons.home),
+      ('العملاء', AppIcons.customers),
+      ('__new__', AppIcons.add),
+      ('الموردون', AppIcons.suppliers),
+      ('المزيد', AppIcons.more),
     ];
     return SizedBox(
       key: const Key('app-bottom-bar'),
@@ -292,7 +293,7 @@ class _BottomBar extends StatelessWidget {
                 top: false,
                 child: Row(
                   children: [
-                    for (final (label, outline, filled) in tabs)
+                    for (final (label, outline) in tabs)
                       Expanded(
                         child: label == '__new__'
                             ? const SizedBox.shrink()
@@ -301,12 +302,15 @@ class _BottomBar extends StatelessWidget {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(
-                                      label == current ? filled : outline,
-                                      size: 23,
-                                      color: label == current
-                                          ? AppColors.accent
-                                          : AppColors.muted,
+                                    PressScale(
+                                      child: Icon(
+                                        AppIcons.nav(outline,
+                                            selected: label == current),
+                                        size: AppIconSize.nav,
+                                        color: label == current
+                                            ? AppColors.accent
+                                            : AppColors.muted,
+                                      ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
@@ -456,7 +460,7 @@ class _NewOperationButtonState extends State<_NewOperationButton>
                     turns: _opened ? 0.125 : 0,
                     duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutCubic,
-                    child: const Icon(Icons.add_rounded,
+                    child: const Icon(AppIcons.add,
                         color: Colors.white, size: 32),
                   ),
                 ),
@@ -535,7 +539,7 @@ class SideBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: FilledButton.icon(
                 onPressed: onNew,
-                icon: const Icon(Icons.add_rounded, size: 20),
+                icon: const Icon(AppIcons.add, size: 20),
                 label: const Text('عملية جديدة'),
                 style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 46),
@@ -578,7 +582,7 @@ class SideBar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
               child: SideNavItem(
                 title: 'تواصل معنا',
-                icon: Icons.chat_bubble_outline_rounded,
+                icon: AppIcons.chat,
                 active: false,
                 onTap: () => showContactFormSheet(context),
               ),
@@ -590,7 +594,7 @@ class SideBar extends StatelessWidget {
                   CircleAvatar(
                     radius: 16,
                     backgroundColor: AppColors.accentSoft,
-                    child: Icon(Icons.person_outline_rounded,
+                    child: Icon(AppIcons.user,
                         size: 18, color: AppColors.accent),
                   ),
                   const SizedBox(width: 10),
@@ -618,7 +622,7 @@ class SideBar extends StatelessWidget {
                   IconButton(
                     tooltip: 'تسجيل الخروج',
                     onPressed: () => AppSession.instance.logout(),
-                    icon: Icon(Icons.logout_rounded,
+                    icon: Icon(AppIcons.logout,
                         size: 20, color: AppColors.text2),
                   ),
                 ],
@@ -663,7 +667,7 @@ class _IconRail extends StatelessWidget {
             IconButton(
               tooltip: 'القائمة الكاملة',
               onPressed: () => HomeShell.scaffoldKey.currentState?.openDrawer(),
-              icon: const Icon(Icons.menu_rounded, size: 20),
+              icon: const Icon(AppIcons.menu, size: 20),
             ),
             const SizedBox(height: 2),
             Expanded(
@@ -687,7 +691,7 @@ class _IconRail extends StatelessWidget {
               child: IconButton.filled(
                 tooltip: 'عملية جديدة',
                 onPressed: onNew,
-                icon: const Icon(Icons.add_rounded, size: 22),
+                icon: const Icon(AppIcons.add, size: 24),
               ),
             ),
           ],
@@ -718,7 +722,7 @@ class _SyncBanner extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Row(
                 children: [
-                  Icon(offline ? Icons.cloud_off : Icons.cloud_sync,
+                  Icon(offline ? AppIcons.cloudOff : AppIcons.cloudSync,
                       size: 16, color: Colors.white),
                   const SizedBox(width: 8),
                   Expanded(
@@ -779,7 +783,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     final showLeading = desktop ? (showBack && canPop) : true;
     final bell = IconButton(
       tooltip: 'التنبيهات',
-      icon: const Icon(Icons.notifications_outlined),
+      icon: const Icon(AppIcons.notifications),
       onPressed: () => showNotificationsSheet(context),
     );
     return AppBar(
@@ -806,7 +810,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.ctl)),
                 ),
-                icon: Icon(Icons.arrow_forward_rounded,
+                icon: Icon(AppIcons.arrowForward,
                     size: 20, color: AppColors.text),
                 onPressed: () {
                   final nav = Navigator.of(context);
@@ -828,7 +832,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.ctl)),
                     ),
-                    icon: Icon(Icons.menu_rounded,
+                    icon: Icon(AppIcons.menu,
                         size: 20, color: AppColors.text),
                     onPressed: () {
                       final root = HomeShell.scaffoldKey.currentState;
@@ -890,7 +894,7 @@ class ThemeToggleButton extends StatelessWidget {
           onPressed: () => controller
               .setMode(dark ? ThemeMode.light : ThemeMode.dark),
           icon: Icon(
-            dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            dark ? AppIcons.sun : AppIcons.moon,
             color: dark ? AppColors.amber : AppColors.text2,
           ),
         );

@@ -7,6 +7,7 @@ import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../settings/two_factor_screen.dart';
+import '../../ui/app_icons.dart';
 
 /// «لوحة الإدارة» — أدمن المنصة فقط (Patch 6 + Patch 7).
 ///
@@ -391,7 +392,7 @@ class _AdminScreenState extends State<AdminScreen>
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () => _emailUser(email),
-                        icon: const Icon(Icons.email_outlined, size: 16),
+                        icon: const Icon(AppIcons.email, size: 20),
                         label: const Text('إيميل', style: TextStyle(fontSize: 12)),
                       ),
                     ),
@@ -401,7 +402,7 @@ class _AdminScreenState extends State<AdminScreen>
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () => _whatsAppUser(phone),
-                        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                        icon: const Icon(AppIcons.chat, size: 20),
                         label: const Text('واتساب', style: TextStyle(fontSize: 12)),
                       ),
                     ),
@@ -413,7 +414,7 @@ class _AdminScreenState extends State<AdminScreen>
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _deleteUser(user),
-                      icon: const Icon(Icons.block_rounded, size: 16,
+                      icon: const Icon(AppIcons.block, size: 20,
                           color: Colors.redAccent),
                       label: const Text('تعطيل الحساب',
                           style: TextStyle(fontSize: 12, color: Colors.redAccent)),
@@ -423,7 +424,7 @@ class _AdminScreenState extends State<AdminScreen>
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _purgeUser(user),
-                      icon: const Icon(Icons.delete_forever_outlined, size: 16,
+                      icon: const Icon(AppIcons.deleteForever, size: 20,
                           color: Colors.redAccent),
                       label: const Text('حذف نهائي',
                           style: TextStyle(fontSize: 12, color: Colors.redAccent)),
@@ -494,7 +495,7 @@ class _AdminScreenState extends State<AdminScreen>
                       onPressed: () => channel == 'whatsapp'
                           ? _whatsAppUser(email)
                           : _emailUser(email),
-                      icon: const Icon(Icons.reply_rounded, size: 16),
+                      icon: const Icon(AppIcons.reply, size: 20),
                       label: const Text('رد', style: TextStyle(fontSize: 12)),
                     ),
                   OutlinedButton(
@@ -532,7 +533,7 @@ class _AdminScreenState extends State<AdminScreen>
               child: StatCard(
                 label: 'المستخدمون',
                 value: '${_stats['total_users'] ?? 0}',
-                icon: Icons.groups_rounded,
+                icon: AppIcons.team,
                 background: AppColors.accentSoft,
                 iconColor: AppColors.accent,
               ),
@@ -542,7 +543,7 @@ class _AdminScreenState extends State<AdminScreen>
               child: StatCard(
                 label: 'الشركات',
                 value: '${_stats['total_companies'] ?? 0}',
-                icon: Icons.business_rounded,
+                icon: AppIcons.company,
                 background: AppColors.accentSoft,
                 iconColor: AppColors.accent,
               ),
@@ -556,7 +557,7 @@ class _AdminScreenState extends State<AdminScreen>
               child: StatCard(
                 label: 'أونلاين الآن',
                 value: '${_stats['online_now'] ?? 0}',
-                icon: Icons.bolt_rounded,
+                icon: AppIcons.bolt,
                 background: AppColors.accentSoft,
                 iconColor: AppColors.accent,
               ),
@@ -566,7 +567,7 @@ class _AdminScreenState extends State<AdminScreen>
               child: StatCard(
                 label: 'نشط 7 أيام',
                 value: '${_stats['active_7d'] ?? 0}',
-                icon: Icons.trending_up_rounded,
+                icon: AppIcons.trendingUp,
                 background: AppColors.accentSoft,
                 iconColor: AppColors.accent,
               ),
@@ -580,7 +581,7 @@ class _AdminScreenState extends State<AdminScreen>
               child: StatCard(
                 label: 'متوقف',
                 value: '${_stats['stopped'] ?? 0}',
-                icon: Icons.pause_circle_outline_rounded,
+                icon: AppIcons.pause,
                 background: AppColors.accentSoft,
                 iconColor: AppColors.accent,
               ),
@@ -590,7 +591,7 @@ class _AdminScreenState extends State<AdminScreen>
               child: StatCard(
                 label: 'جديد',
                 value: '${_stats['new_users'] ?? 0}',
-                icon: Icons.person_add_alt_rounded,
+                icon: AppIcons.userAdd,
                 background: AppColors.accentSoft,
                 iconColor: AppColors.accent,
               ),

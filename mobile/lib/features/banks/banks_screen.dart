@@ -6,6 +6,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'bank_model.dart';
+import '../../ui/app_icons.dart';
 
 /// البنوك — تعريف الحسابات البنكية التي تتعامل معها الشركة، بنفس نمط
 /// تعريف العملاء والموردين: زر إضافة، بحث، ثم بطاقة لكل بنك.
@@ -85,7 +86,7 @@ class _BanksScreenState extends State<BanksScreen> {
                   children: [
                     GradientButton.icon(
                       onPressed: _openAddBankSheet,
-                      icon: const Icon(Icons.add_rounded, size: 20),
+                      icon: const Icon(AppIcons.add, size: 20),
                       label: const Text('إضافة بنك'),
                     ),
                     const SizedBox(height: 12),
@@ -93,7 +94,7 @@ class _BanksScreenState extends State<BanksScreen> {
                       onChanged: (v) => setState(() => _query = v),
                       decoration: InputDecoration(
                         hintText: 'البحث باسم البنك أو رقم الحساب...',
-                        prefixIcon: Icon(Icons.search_rounded, color: AppColors.textSecondary),
+                        prefixIcon: Icon(AppIcons.search, color: AppColors.textSecondary),
                         contentPadding: EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -109,7 +110,7 @@ class _BanksScreenState extends State<BanksScreen> {
                           padding: EdgeInsets.all(24),
                           children: [
                             SizedBox(height: 40),
-                            Icon(Icons.account_balance_rounded,
+                            Icon(AppIcons.bank,
                                 size: 44, color: AppColors.borderStrong),
                             SizedBox(height: 12),
                             Text(
@@ -129,7 +130,7 @@ class _BanksScreenState extends State<BanksScreen> {
                             return SectionCard(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               child: AppListTile(
-                                icon: Icons.account_balance_rounded,
+                                icon: AppIcons.bank,
                                 iconColor: AppColors.primary,
                                 iconBackground: AppColors.blueTint,
                                 title: b.name,
@@ -164,7 +165,7 @@ class _BankBalanceHint extends StatelessWidget {
       padding: EdgeInsets.only(top: 6),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, size: 15, color: AppColors.textSecondary),
+          Icon(AppIcons.info, size: 20, color: AppColors.textSecondary),
           SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -193,7 +194,7 @@ class _BankDetailsSheet extends StatelessWidget {
           Row(
             children: [
               IconTile(
-                icon: Icons.account_balance_rounded,
+                icon: AppIcons.bank,
                 background: AppColors.blueTint,
                 color: AppColors.primary,
                 size: 46,
@@ -319,7 +320,7 @@ class _AddBankSheetState extends State<_AddBankSheet> {
               controller: _nameController,
               decoration: const InputDecoration(
                 labelText: 'اسم البنك',
-                prefixIcon: Icon(Icons.account_balance_rounded, size: 20),
+                prefixIcon: Icon(AppIcons.bank, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -328,7 +329,7 @@ class _AddBankSheetState extends State<_AddBankSheet> {
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: 'رقم الحساب (اختياري)',
-                prefixIcon: Icon(Icons.numbers_rounded, size: 20),
+                prefixIcon: Icon(AppIcons.numbers, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -337,7 +338,7 @@ class _AddBankSheetState extends State<_AddBankSheet> {
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
                 labelText: 'الآيبان IBAN (اختياري)',
-                prefixIcon: Icon(Icons.credit_card_rounded, size: 20),
+                prefixIcon: Icon(AppIcons.card, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -345,7 +346,7 @@ class _AddBankSheetState extends State<_AddBankSheet> {
               controller: _branchController,
               decoration: const InputDecoration(
                 labelText: 'الفرع (اختياري)',
-                prefixIcon: Icon(Icons.store_mall_directory_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.store, size: 20),
               ),
             ),
             const SizedBox(height: 12),

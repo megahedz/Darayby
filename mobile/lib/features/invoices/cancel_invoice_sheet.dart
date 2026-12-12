@@ -4,6 +4,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icons.dart';
 
 /// «إلغاء الفاتورة» (البند 2): الفاتورة المُرحَّلة لا تُعدَّل ولا تُحذف.
 ///
@@ -148,7 +149,7 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
               decoration: const InputDecoration(
                 labelText: 'رقم الفاتورة *',
                 hintText: 'مثال: INV-000012 أو PUR-000007',
-                prefixIcon: Icon(Icons.confirmation_number_outlined, size: 20),
+                prefixIcon: Icon(AppIcons.ticket, size: 20),
               ),
             ),
             const SizedBox(height: 12),
@@ -159,7 +160,7 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
               decoration: const InputDecoration(
                 labelText: 'سبب الإلغاء *',
                 hintText: 'مثال: فاتورة مكررة / بيانات خاطئة / مرتجع',
-                prefixIcon: Icon(Icons.edit_note_rounded, size: 20),
+                prefixIcon: Icon(AppIcons.edit, size: 20),
               ),
             ),
             const SizedBox(height: 18),
@@ -170,7 +171,7 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
                       height: 18,
                       width: 18,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.cancel_outlined, size: 20),
+                  : const Icon(AppIcons.cancel, size: 20),
               label: const Text('تأكيد الإلغاء'),
             ),
           ] else ...[
@@ -183,7 +184,7 @@ class _CancelInvoiceSheetState extends State<_CancelInvoiceSheet> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.check_circle_rounded,
+                  Icon(AppIcons.checkCircle,
                       color: AppColors.okFg, size: 22),
                   const SizedBox(width: 10),
                   Expanded(

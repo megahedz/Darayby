@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icons.dart';
 
 /// نص أخضر غامق ثابت للزر الأبيض فوق الكارت الأخضر: في الوضعين الزر
 /// خلفيته بيضاء، فلازم لون النص يفضل غامق ومقروء (accent الفاتح في
@@ -133,7 +134,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           IconButton(
             tooltip: 'معدلات السنة',
             onPressed: _openSettings,
-            icon: const Icon(Icons.tune_rounded, size: 20),
+            icon: const Icon(AppIcons.settingsTune, size: 20),
           ),
         ],
       ),
@@ -141,7 +142,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         onPressed: () => _editEmployee(),
         backgroundColor: AppColors.accentFill,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.person_add_alt_1_rounded),
+        icon: const Icon(AppIcons.userAdd),
         label: const Text('موظف جديد'),
       ),
       body: _loading
@@ -175,7 +176,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             child: _Stat(
                               label: 'الموظفون',
                               value: '${_employees.length}',
-                              icon: Icons.groups_rounded,
+                              icon: AppIcons.team,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -183,7 +184,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             child: _Stat(
                               label: 'ضريبة الشهر',
                               value: _money(run?['tax_total'] ?? 0),
-                              icon: Icons.percent_rounded,
+                              icon: AppIcons.taxReturns,
                               hint: run == null ? 'لا يوجد كشف بعد' : null,
                             ),
                           ),
@@ -211,7 +212,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                       '${e['job_title'] ?? 'بدون مسمى'} · تأميني ${e['insurance_no'] ?? '—'}',
                                       style: TextStyle(
                                           fontSize: 12, color: AppColors.muted)),
-                                  trailing: Icon(Icons.edit_outlined,
+                                  trailing: Icon(AppIcons.edit,
                                       size: 18, color: AppColors.muted),
                                   onTap: () => _editEmployee(e),
                                 ),
@@ -271,7 +272,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         onPressed: widget.onOpenSection == null
                             ? null
                             : () => widget.onOpenSection!('الإقرارات الضريبية'),
-                        icon: const Icon(Icons.description_outlined, size: 18),
+                        icon: const Icon(AppIcons.document, size: 20),
                         label: const Text('إقرار المرتبات (نموذج القطاع الخاص)'),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(46),
@@ -307,7 +308,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           if (run == null)
             FilledButton.icon(
               onPressed: _createRun,
-              icon: const Icon(Icons.add_rounded, size: 18),
+              icon: const Icon(AppIcons.add, size: 20),
               label: const Text('إنشاء كشف المرتبات'),
               style: const ButtonStyle(
                 backgroundColor: WidgetStatePropertyAll(Colors.white),
@@ -319,7 +320,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           else
             FilledButton.icon(
               onPressed: () => _openRun(run),
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              icon: const Icon(AppIcons.arrowForward, size: 20),
               label: const Text('فتح الكشف'),
               style: const ButtonStyle(
                 backgroundColor: WidgetStatePropertyAll(Colors.white),
@@ -629,7 +630,7 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
                         TextEditingController(text: 'بدل'),
                         TextEditingController(text: '0'),
                       ))),
-                  icon: const Icon(Icons.add_rounded, size: 16),
+                  icon: const Icon(AppIcons.add, size: 20),
                   label: const Text('بند'),
                 ),
               ],
@@ -663,7 +664,7 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
                                 _components[i].$2.dispose();
                                 _components.removeAt(i);
                               }),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                      icon: const Icon(AppIcons.delete, size: 20),
                     ),
                   ],
                 ),
