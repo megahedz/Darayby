@@ -118,13 +118,21 @@ class _HomeShellState extends State<HomeShell> {
       if (mounted) setState(() {});
     };
     HomeShell.onNavigate = _go;
+    // تبديل الشركة لازم يعيد بناء المحتوى عشان القسم الحالي يحمّل بيانات
+    // الشركة الجديدة — المفتاح تحت بيحمل companyId لكده.
+    AppSession.instance.addListener(_onSessionChanged);
   }
 
   @override
   void dispose() {
+    AppSession.instance.removeListener(_onSessionChanged);
     HomeShell.onSectionRefresh = null;
     HomeShell.onNavigate = null;
     super.dispose();
+  }
+
+  void _onSessionChanged() {
+    if (mounted) setState(() {});
   }
 
   void _openNewOperation() {
@@ -157,8 +165,11 @@ class _HomeShellState extends State<HomeShell> {
                 reservedWidth: desktop
                     ? AppBreakpoints.sidebarWidth
                     : (mobile ? 0 : AppBreakpoints.railWidth),
+                // companyId جزء من المفتاح: تبديل الشركة يخلق شاشة جديدة
+                // للقسم الحالي بدل ما يعيد استخدام بيانات الشركة القديمة.
                 child: KeyedSubtree(
-                    key: ValueKey(_current), child: _buildScreen(_current)),
+                    key: ValueKey('$_current|${session.companyId}'),
+                    child: _buildScreen(_current)),
               ),
             ),
           ),

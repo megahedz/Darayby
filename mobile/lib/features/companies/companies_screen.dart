@@ -6,7 +6,7 @@ import '../../core/session.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
-import '../home/home_shell.dart';
+import '../home/home_shell.dart' show AppHeader;
 import '../../ui/app_icons.dart';
 
 /// البند 17: «شركاتي» — قائمة الشركات اللي الحساب عضو فيها، مع تبديل
@@ -75,8 +75,8 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
     }
   }
 
-  /// تبديل الشركة النشطة ثم الرجوع للرئيسية عشان كل الشاشات تقرأ
-  /// `AppConfig.companyId` الجديد من أول طلب.
+  /// تبديل الشركة النشطة ثم الرجوع. الهيكل بيتابع الجلسة ويعيد بناء
+  /// القسم الحالي بمفتاح companyId الجديد، فبيحمل بيانات الشركة الجديدة.
   Future<void> _switchTo(Map<String, dynamic> company) async {
     final id = company['id'] as int;
     final name = company['name'] as String;
@@ -94,7 +94,6 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
       SnackBar(content: Text('اتبدّلت الشركة النشطة إلى «$name».')),
     );
     if (Navigator.of(context).canPop()) Navigator.of(context).pop();
-    HomeShell.onNavigate?.call('الرئيسية');
   }
 
   Future<void> _openQuickCreate() async {
@@ -198,7 +197,6 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
                           if (Navigator.of(context).canPop()) {
                             Navigator.of(context).pop();
                           }
-                          HomeShell.onNavigate?.call('الرئيسية');
                         } on ApiException catch (e) {
                           setSheetState(() {
                             _saving = false;
