@@ -15,6 +15,7 @@ import '../reports/export_service.dart';
 import '../suppliers/suppliers_screen.dart';
 import 'cancel_invoice_sheet.dart';
 import '../../ui/app_icons.dart';
+import '../inventory/barcode_scan_screen.dart';
 
 /// فاتورة مشتريات — نفس تصميم فاتورة المبيعات (نظام موحد) مع المورد بدل
 /// العميل، والأسعار شرائية (تدخل المخزون بالمتوسط المرجح تلقائيًا).
@@ -193,6 +194,21 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
 
   /// باركود مش موجود في الأصناف المحمّلة → نسأل السيرفر بعد توقف الكتابة
   /// (`/products/by-barcode`) قبل ما نعتبره صنفًا جديدًا.
+  /// البند 18-B: زر الكاميرا في بند الفاتورة.
+  Future<void> _scanForItem(_Item item) async {
+    final codes = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute(builder: (_) => const BarcodeScanScreen()),
+    );
+    if (!mounted || codes == null || codes.isEmpty) return;
+    final code = codes.first;
+    _bindProduct(item, code);
+    item.nameController.text = code;
+    item.nameController.selection =
+        TextSelection.collapsed(offset: code.length);
+    _maybeFetchBarcode(item, code);
+    setState(() {});
+  }
+
   void _maybeFetchBarcode(_Item item, String text) {
     final code = text.trim();
     if (!_barcodePattern.hasMatch(code)) return;
@@ -1186,8 +1202,14 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
           focusNode: focusNode,
           textInputAction: TextInputAction.next,
           style: const TextStyle(fontSize: 12.5),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             isDense: true,
+            suffixIcon: IconButton(
+              key: const Key('invoice-scan'),
+              tooltip: 'مسح الباركود',
+              onPressed: () => _scanForItem(item),
+              icon: const Icon(AppIcons.scan, size: 20),
+            ),
             hintText: 'اكتب اسم الصنف أو امسح الباركود…',
             hintStyle: TextStyle(fontSize: 12),
             contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),

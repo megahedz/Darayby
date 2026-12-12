@@ -29,6 +29,7 @@ dependencies:
   package_info_plus: ^9.0.1
   url_launcher: ^6.3.0            # فتح روابط خارجية (زي سياسة الخصوصية)
   qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
   # sqlite/drift + connectivity/sync packages are added in Phase 2 once
   # offline-first sync (spec §42) is implemented.
 

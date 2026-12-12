@@ -15,6 +15,7 @@ import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import 'cancel_invoice_sheet.dart';
 import '../../ui/app_icons.dart';
+import '../inventory/barcode_scan_screen.dart';
 
 /// فاتورة مبيعات — نفس بنية المرجع: رقم الفاتورة والتاريخ، العميل،
 /// نقدي/آجل، طريقة الدفع، جدول البنود (الصنف/الكمية/السعر/الإجمالي مع حذف)،
@@ -230,6 +231,22 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
 
   /// باركود مش موجود في الأصناف المحمّلة → نسأل السيرفر بعد توقف الكتابة
   /// (`/products/by-barcode`) قبل ما نعتبره صنفًا جديدًا.
+  /// البند 18-B: زر الكاميرا في بند الفاتورة — أول كود ممسوح يملا خانة
+  /// الصنف ويشغّل البحث المحلي ثم طلب السيرفر.
+  Future<void> _scanForItem(_InvoiceItem item) async {
+    final codes = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute(builder: (_) => const BarcodeScanScreen()),
+    );
+    if (!mounted || codes == null || codes.isEmpty) return;
+    final code = codes.first;
+    _bindProduct(item, code);
+    item.nameController.text = code;
+    item.nameController.selection =
+        TextSelection.collapsed(offset: code.length);
+    _maybeFetchBarcode(item, code);
+    setState(() {});
+  }
+
   void _maybeFetchBarcode(_InvoiceItem item, String text) {
     final code = text.trim();
     if (!_barcodePattern.hasMatch(code)) return;
@@ -1212,6 +1229,12 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
           style: TextStyle(fontSize: 12.5),
           decoration: InputDecoration(
             isDense: true,
+            suffixIcon: IconButton(
+              key: const Key('invoice-scan'),
+              tooltip: 'مسح الباركود',
+              onPressed: () => _scanForItem(item),
+              icon: const Icon(AppIcons.scan, size: 20),
+            ),
             hintText: 'اكتب اسم الصنف أو امسح الباركود…',
             hintStyle: TextStyle(fontSize: 12),
             contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),

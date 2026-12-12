@@ -6,12 +6,17 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import 'barcode_scan_screen.dart';
 
 /// الأصناف — كتالوج تعريفي بالأصناف/الخدمات اللي بتبيعها: الاسم، الوحدة،
 /// الوصف الحر، سعر الشراء والبيع. في وضع الأصناف (catalog_mode) لا يوجد
 /// جرد كميات — وكل صنف جاهز يُختار مباشرة في فاتورة البيع أو الشراء.
 class InventoryScreen extends StatefulWidget {
-  const InventoryScreen({super.key});
+  const InventoryScreen({super.key, this.scanner});
+
+  /// مصدر الأكواد الممسوحة — الافتراضي شاشة الكاميرا، والاختبارات بتمرر
+  /// دالة بترجع أكواد جاهزة بدل الكاميرا.
+  final Future<List<String>> Function()? scanner;
 
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
@@ -83,10 +88,52 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   double _d(String? v) => double.tryParse(v ?? '') ?? 0;
 
-  Future<void> _addProduct() async {
+  /// يفتح الكاميرا/القارئ ويرجع الأكواد. تستخدمه الأزرار والاختبارات.
+  Future<List<String>> _scanCodes() async {
+    final custom = widget.scanner;
+    if (custom != null) return custom();
+    final codes = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute(builder: (_) => const BarcodeScanScreen()),
+    );
+    return codes ?? const [];
+  }
+
+  /// البند 18-B: كود ممسوح → صنف موجود يتفتح للتعديل، وكود غير معروف
+  /// يفتح «إضافة صنف» بالباركود جاهزًا. عدة أكواد في مسح متتابع.
+  Future<void> _scanForProducts() async {
+    final codes = await _scanCodes();
+    if (!mounted || codes.isEmpty) return;
+    final unknown = <String>[];
+    for (final code in codes) {
+      final key = code.trim().toLowerCase();
+      Map<String, dynamic>? match;
+      for (final row in _products) {
+        final p = row as Map<String, dynamic>;
+        if ((p['barcode'] as String? ?? '').trim().toLowerCase() == key) {
+          match = p;
+          break;
+        }
+      }
+      if (match != null) {
+        await _editProduct(match);
+      } else {
+        unknown.add(code);
+      }
+    }
+    if (unknown.isNotEmpty && mounted) {
+      // أول كود غير معروف يفتح صنفًا جديدًا، والباقي يظهر في رسالة.
+      await _addProduct(barcode: unknown.first, isNewBarcode: true);
+      if (unknown.length > 1 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${unknown.length - 1} باركود آخر غير مسجّل — أضفه من زر المسح.')));
+      }
+    }
+  }
+
+  Future<void> _addProduct({String? barcode, bool isNewBarcode = false}) async {
     final name = TextEditingController();
     final sku = TextEditingController();
-    final barcode = TextEditingController();
+    final barcodeField = TextEditingController(text: barcode ?? '');
     final unit = TextEditingController(text: 'قطعة');
     final description = TextEditingController();
     final purchase = TextEditingController();
@@ -111,8 +158,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('إضافة صنف',
+                Text(isNewBarcode ? 'صنف جديد من الباركود' : 'إضافة صنف',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                if (isNewBarcode) ...[
+                  const SizedBox(height: 4),
+                  Text('الباركود $barcode مش مسجّل — كمّل اسم الصنف والأسعار.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ],
                 const SizedBox(height: 14),
                 TextField(
                   controller: name,
@@ -130,7 +182,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   key: const Key('product-barcode-field'),
-                  controller: barcode,
+                  controller: barcodeField,
                   textDirection: TextDirection.ltr,
                   decoration: const InputDecoration(
                     labelText: 'الباركود (اختياري)',
@@ -227,7 +279,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               AppConfig.companyId,
                               name: n,
                               sku: sku.text.trim(),
-                              barcode: barcode.text.trim(),
+                              barcode: barcodeField.text.trim(),
                               unit: unit.text.trim().isEmpty ? 'قطعة' : unit.text.trim(),
                               description: description.text.trim(),
                               purchasePrice: double.tryParse(purchase.text.trim()) ?? 0,
@@ -495,20 +547,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       ),
                       const SizedBox(height: 14),
                       // البند 18: بحث بالاسم/الكود/الباركود + فلتر حد الطلب.
-                      TextField(
-                        key: const Key('inventory-search'),
-                        controller: _search,
-                        decoration: InputDecoration(
-                          hintText: 'ابحث بالاسم أو الكود أو امسح الباركود…',
-                          prefixIcon: Icon(AppIcons.search, size: 20),
-                          suffixIcon: _search.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'مسح البحث',
-                                  onPressed: _search.clear,
-                                  icon: Icon(AppIcons.close, size: 20),
-                                ),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const Key('inventory-search'),
+                              controller: _search,
+                              decoration: InputDecoration(
+                                hintText: 'ابحث بالاسم أو الكود أو امسح الباركود…',
+                                prefixIcon: Icon(AppIcons.search, size: 20),
+                                suffixIcon: _search.text.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        tooltip: 'مسح البحث',
+                                        onPressed: _search.clear,
+                                        icon: Icon(AppIcons.close, size: 20),
+                                      ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            key: const Key('inventory-scan'),
+                            tooltip: 'مسح الباركود بالكاميرا',
+                            onPressed: _scanForProducts,
+                            icon: const Icon(AppIcons.scan, size: 24),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Row(
