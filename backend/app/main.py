@@ -6,6 +6,7 @@ AND membership in that specific company (via verify_company_access) —
 spec §44/§6. /auth/register and /auth/login are open; POST /companies
 requires login (creates the company AND makes the caller its owner).
 """
+import json
 import os
 import re
 import secrets
@@ -77,6 +78,7 @@ from app.accounting.detailed_reports import (
 from app.accounting.dashboard_stats import (
     low_stock_products, monthly_sales_series, period_purchases, top_selling_products,
 )
+from app.accounting import stocktake as stocktake_service
 from app.accounting.exports import (
     build_pdf, build_xlsx, EXPORTS, ExportError,
 )
@@ -1876,6 +1878,60 @@ def create_product(
         )
     db.commit()
     return {"id": product.id, "name": product.name}
+
+
+@scoped.get("/stock/reconciliation")
+def stock_reconciliation(company_id: int, db: Session = Depends(get_db)):
+    """مطابقة رصيد المخزون في الأستاذ مع قيمة الأصناف في النظام (البند 18-C)."""
+    return stocktake_service.reconciliation(db, company_id)
+
+
+@scoped.get("/reports/stock-movements")
+def report_stock_movements(company_id: int, limit: int = 200,
+                           db: Session = Depends(get_db)):
+    """حركات المخزون: شراء/بيع/تسوية — باسم الصنف وتكلفتها."""
+    limit = max(1, min(limit, 500))
+    return {"rows": stocktake_service.movements(db, company_id, limit)}
+
+
+def _parse_stocktake_items(raw: str) -> list[dict]:
+    """بنود الجرد من الواجهة: [{"product_id", "counted_qty"}] — أرقام كنصوص."""
+    try:
+        rows = json.loads(raw)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "صيغة بنود الجرد غير صحيحة.")
+    if not isinstance(rows, list) or not rows:
+        raise HTTPException(400, "الجرد لازم يحتوي صنفًا واحدًا على الأقل.")
+    parsed = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise HTTPException(400, "صيغة بنود الجرد غير صحيحة.")
+        parsed.append({
+            "product_id": row.get("product_id"),
+            "counted_qty": row.get("counted_qty"),
+        })
+    return parsed
+
+
+@scoped.post("/stocktake")
+def post_stocktake(company_id: int, items_json: str,
+                   entry_date: Optional[date] = None,
+                   record: CompanyUser = Depends(RoleChecker("record")),
+                   db: Session = Depends(get_db)):
+    """تطبيق جرد: الرصيد يصير الكمية المعدودة، والفرق يرحّل على فروق الجرد."""
+    try:
+        counts = _parse_stocktake_items(items_json)
+        from app.accounting.tax_returns import ensure_not_locked
+        entry = entry_date or date.today()
+        ensure_not_locked(db, company_id, entry.strftime("%Y-%m"))
+        result = stocktake_service.apply_stocktake(
+            db, company_id=company_id, entry_date=entry, counts=counts,
+        )
+        db.commit()
+        return result
+    except Exception as e:
+        db.rollback()
+        _friendly_error(e, db)
 
 
 @scoped.get("/dashboard")

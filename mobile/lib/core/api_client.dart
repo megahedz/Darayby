@@ -315,6 +315,38 @@ class ApiClient {
     });
   }
 
+  /// البند 18-C: مطابقة رصيد المخزون في الأستاذ مع قيمة الأصناف في النظام.
+  Future<Map<String, dynamic>> getStockReconciliation(int companyId) async {
+    return (await _get('/companies/$companyId/stock/reconciliation', cache: false))
+        as Map<String, dynamic>;
+  }
+
+  /// حركات المخزون: شراء/بيع/تسوية جرد — الأحدث أولًا.
+  Future<List<dynamic>> getStockMovements(int companyId, {int limit = 200}) async {
+    final res = await _get(
+        '/companies/$companyId/reports/stock-movements?limit=$limit',
+        cache: false) as Map<String, dynamic>;
+    return res['rows'] as List<dynamic>? ?? const [];
+  }
+
+  /// تطبيق جرد: [{'product_id': 1, 'counted_qty': '8'}] — السيرفر يسوّي
+  /// الرصيد على المعدود ويرحّل فرق الجرد على حسابه.
+  Future<Map<String, dynamic>> postStocktake(
+      int companyId, List<Map<String, dynamic>> counts) {
+    return _post(
+      '/companies/$companyId/stocktake',
+      {
+        'items_json': jsonEncode(counts
+            .map((c) => {
+                  'product_id': c['product_id'],
+                  'counted_qty': c['counted_qty'].toString(),
+                })
+            .toList()),
+      },
+      useQueryParams: true,
+    );
+  }
+
   /// Customer receivable balances: (customer_id → ledger balance).
   Future<Map<int, double>> getCustomerBalances(int companyId) async {
     final data = await _get('/companies/$companyId/customers/balances');

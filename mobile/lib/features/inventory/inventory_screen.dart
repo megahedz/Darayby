@@ -7,6 +7,8 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
 import 'barcode_scan_screen.dart';
+import 'stock_movements_screen.dart';
+import 'stocktake_screen.dart';
 
 /// الأصناف — كتالوج تعريفي بالأصناف/الخدمات اللي بتبيعها: الاسم، الوحدة،
 /// الوصف الحر، سعر الشراء والبيع. في وضع الأصناف (catalog_mode) لا يوجد
@@ -589,6 +591,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             '${visible.length} من ${_products.length}',
                             style: TextStyle(
                                 fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('inventory-stocktake'),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) => const StocktakeScreen()),
+                              ),
+                              icon: const Icon(AppIcons.scan, size: 20),
+                              label: const Text('جرد بالباركود'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('inventory-movements'),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const StockMovementsScreen()),
+                              ),
+                              icon: const Icon(AppIcons.receipt, size: 20),
+                              label: const Text('حركة المخزون'),
+                            ),
                           ),
                         ],
                       ),
