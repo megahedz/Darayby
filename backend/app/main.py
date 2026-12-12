@@ -1899,6 +1899,23 @@ def post_opening_balances(
     if fixed_assets:
         if not fixed_assets_account:
             raise HTTPException(400, "اختر حساب الأصول الثابتة (صافي) قبل الحفظ.")
+        fa_account = (
+            db.query(Account)
+            .filter(
+                Account.company_id == company_id,
+                Account.code == fixed_assets_account,
+            )
+            .one_or_none()
+        )
+        if (
+            fa_account is None
+            or not fa_account.is_postable
+            or not (fa_account.system_role or "").startswith("FA_")
+        ):
+            raise HTTPException(
+                400,
+                "حساب الأصول الثابتة لازم يكون حساب أصل من شجرة الحسابات.",
+            )
         lines.append(ErpLine(code=fixed_assets_account, debit=fixed_assets))
     if suppliers: lines.append(ErpLine(role="AP_CONTROL", credit=suppliers))
 

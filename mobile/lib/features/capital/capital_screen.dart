@@ -43,6 +43,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
   bool _saving = false;
 
   bool _capitalAuto = true;
+  bool _postDifference = false;
   bool _posted = false;
   String? _postedDate;
   String _postedTotal = '0.00';
@@ -81,8 +82,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
           .cast<Map<String, dynamic>>()
           .where((a) =>
               (a['system_role'] as String? ?? '').startsWith('FA_') &&
-              a['is_postable'] == true &&
-              a['system_role'] != 'FA_LAND')
+              a['is_postable'] == true)
           .toList();
       if (_fixedAccounts.length == 1) {
         _fixedAccount = _fixedAccounts.first['code'] as String?;
@@ -123,11 +123,17 @@ class _CapitalScreenState extends State<CapitalScreen> {
 
   String _fmt(double v) => AppFmt.money(v);
 
+  /// الفرق اليدوي لا يُرحَّل على الأرباح المرحّلة إلا بموافقة صريحة،
+  /// والسيرفر يرفضه بدون `post_difference_to_retained`.
+  bool get _differenceNeedsApproval =>
+      !_capitalAuto && _difference.abs() >= 0.005;
+
   bool get _canSave =>
       !_saving &&
       !_posted &&
       _assets > 0 &&
-      (_v(_fixed) == 0 || _fixedAccount != null);
+      (_v(_fixed) == 0 || _fixedAccount != null) &&
+      (!_differenceNeedsApproval || _postDifference);
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -155,7 +161,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
         suppliers: _v(_suppliers),
         capital: _capitalAuto ? null : _v(_capital),
         capitalAuto: _capitalAuto,
-        postDifferenceToRetained: !_capitalAuto,
+        postDifferenceToRetained: !_capitalAuto && _postDifference,
       );
       if (!mounted) return;
       setState(() => _posted = true);
@@ -208,6 +214,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
                 if (!_posted) ...[
                   const SizedBox(height: 16),
                   FilledButton(
+                    key: const Key('opening-save'),
                     onPressed: _canSave ? _save : null,
                     child: _saving
                         ? const SizedBox(
@@ -284,7 +291,12 @@ class _CapitalScreenState extends State<CapitalScreen> {
             key: const Key('opening-auto-capital'),
             contentPadding: EdgeInsets.zero,
             value: _capitalAuto,
-            onChanged: _posted ? null : (v) => setState(() => _capitalAuto = v),
+            onChanged: _posted
+                ? null
+                : (v) => setState(() {
+                      _capitalAuto = v;
+                      _postDifference = false;
+                    }),
             title: Text('احتساب رأس المال تلقائيًا',
                 style: TextStyle(
                     fontSize: 13.5,
@@ -376,6 +388,29 @@ class _CapitalScreenState extends State<CapitalScreen> {
                 _retainedDifference < 0 ? 'خسارة مرحّلة' : 'ربح مرحّل',
                 _retainedDifference.abs()),
           ],
+          if (_differenceNeedsApproval) ...[
+            const SizedBox(height: 4),
+            CheckboxListTile(
+              key: const Key('opening-post-difference'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _postDifference,
+              onChanged: _posted
+                  ? null
+                  : (v) => setState(() => _postDifference = v ?? false),
+              title: Text(
+                'ترحيل الفرق ${_fmt(_difference)} على الأرباح المرحّلة',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text2),
+              ),
+              subtitle: Text(
+                'بدون الترحيل لازم رأس المال يغطي الفرق بالظبط.',
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(12),
@@ -397,7 +432,9 @@ class _CapitalScreenState extends State<CapitalScreen> {
                   child: Text(
                     _assets == 0
                         ? 'أدخل الأرصدة الافتتاحية للبدء'
-                        : 'القيد متوازن — الفرق 0.00 ج.م',
+                        : balanced
+                            ? 'القيد متوازن — الفرق 0.00 ج.م'
+                            : 'القيد غير متوازن — الفرق ${_fmt(_difference)}',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,

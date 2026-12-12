@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.accounting.erp_chart import seed_erp_chart
+from app.accounting.erp_chart import account_by_role, seed_erp_chart
 from app.accounting.erp_reports import role_balance
 from app.accounting.fixed_assets import (
     FixedAssetError, create_asset, depreciate_asset, monthly_depreciation,
@@ -96,6 +96,30 @@ def test_manual_difference_needs_the_retained_flag(db, company):
     assert res["owner_capital"] == "3000.00"
     assert res["retained_difference"] == "2000.00"
     assert role_balance(db, company.id, "RETAINED_EARNINGS") == D("2000.00")
+
+
+def test_opening_fixed_assets_reject_a_non_asset_account(db, company):
+    cash_code = account_by_role(db, company.id, "CASH").code
+    with pytest.raises(HTTPException) as err:
+        post_opening_balances(
+            company_id=company.id, fixed_assets=D("5000"),
+            fixed_assets_account=cash_code, capital=D("5000"),
+            entry_date=date(2026, 12, 1), record=None, db=db,
+        )
+    assert err.value.status_code == 400
+    assert "حساب أصل" in str(err.value.detail)
+    assert db.query(JournalEntry).count() == 0
+
+
+def test_opening_fixed_assets_accept_an_asset_role_account(db, company):
+    fa_code = account_by_role(db, company.id, "FA_MACHINERY").code
+    res = post_opening_balances(
+        company_id=company.id, cash=D("2000"), fixed_assets=D("5000"),
+        fixed_assets_account=fa_code, capital_auto=True,
+        entry_date=date(2026, 12, 1), record=None, db=db,
+    )
+    assert res["owner_capital"] == "7000.00"
+    assert role_balance(db, company.id, "FA_MACHINERY") == D("5000.00")
 
 
 def test_opening_balance_respects_a_closed_period(db, company):

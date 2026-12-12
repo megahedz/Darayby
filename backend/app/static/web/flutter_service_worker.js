@@ -43,9 +43,9 @@ const RESOURCES = {"index.html": "9538d735ebebfcd9ad8f030fd2be4c38",
 "icons/Icon-192.png": "8bae2c205b94b0ea201615764fcddc32",
 "version.json": "3d95b2bd9beb64ef446b1d85559007d7",
 "flutter.js": "888483df48293866f9f41d3d9274a779",
-"main.dart.js": "1e1c0117c2af4cd3799430bf906f9cdc",
+"main.dart.js": "2c0f31672d8003c15b34a5411e55ffa8",
 "manifest.json": "286e549fd46c73aa60b91813fb3f52d6",
-"flutter_bootstrap.js": "29b634ee93c46830695756b562963b86",
+"flutter_bootstrap.js": "754abd39608d1886f704d85b2752221e",
 "favicon.png": "76996ac76fd097327b21f888d96a1dea",
 "manifest-dark.json": "acb373be41588e18db426d9584407836"};
 // The application shell files that are downloaded before a service worker can

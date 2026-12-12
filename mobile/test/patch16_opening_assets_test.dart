@@ -6,11 +6,12 @@ import 'package:hesabatak/features/capital/capital_screen.dart';
 import 'package:hesabatak/ui/theme.dart';
 
 /// البند 16 — شاشة الأرصدة الافتتاحية الموحدة وسجل الأصول المتعدد.
-Future<void> _pump(WidgetTester tester, Widget child, {double width = 390}) async {
+Future<void> _pump(WidgetTester tester, Widget child,
+    {double width = 390, double height = 900}) async {
   if (AppSession.instance.companyId == null) {
     AppSession.instance.setActiveCompany(id: 1, name: 'شركة تجريبية');
   }
-  tester.view.physicalSize = Size(width, 900);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -46,8 +47,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('الفرق يُعرض كربح مرحّل والقيد يفضل متوازنًا', (tester) async {
-    await _pump(tester, const CapitalScreen());
+  testWidgets('الفرق اليدوي يُعرض ولا يُرحَّل إلا بموافقة صريحة', (tester) async {
+    await _pump(tester, const CapitalScreen(), height: 1500);
     await tester.tap(find.byKey(const Key('opening-auto-capital')));
     await tester.pump();
 
@@ -56,7 +57,17 @@ void main() {
     await tester.pump();
 
     expect(find.text('ربح مرحّل'), findsOneWidget);
-    expect(find.text('القيد متوازن — الفرق 0.00 ج.م'), findsOneWidget);
+    expect(find.text('القيد غير متوازن — الفرق 5,000 ج.م'), findsOneWidget);
+    expect(find.byKey(const Key('opening-post-difference')), findsOneWidget);
+
+    // بدون تأكيد ترحيل الفرق يظل زر الاعتماد معطّلًا.
+    FilledButton save() =>
+        tester.widget<FilledButton>(find.byKey(const Key('opening-save')));
+    expect(save().onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('opening-post-difference')));
+    await tester.pump();
+    expect(save().onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 
