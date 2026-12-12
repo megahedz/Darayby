@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../admin/admin_screen.dart';
+import '../companies/companies_screen.dart';
 import '../auth/verify_email_sheet.dart';
 import '../home/home_shell.dart';
 import '../settings/account_screen.dart';
@@ -127,6 +128,10 @@ class _MoreScreenState extends State<MoreScreen> {
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AccountScreen()))),
             _MoreItem('الإعدادات والشركة', AppIcons.settings, 'الإعدادات'),
+            // البند 17: تبديل الشركة النشطة أو إنشاء شركة جديدة (لحد 5).
+            _MoreItem('شركاتي — تبديل أو إضافة', AppIcons.company, null,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const CompaniesScreen()))),
             // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد — قبل
             // كده الحوار كان بيظهر بعد التسجيل بس، فحساب موجود مكنش
             // يلاقي مكان يكتب فيه كود التحقق.

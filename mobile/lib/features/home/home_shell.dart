@@ -19,6 +19,7 @@ import '../banks/banks_screen.dart';
 import '../inventory/inventory_screen.dart';
 import '../treasury/treasury_screen.dart';
 import '../assets/fixed_assets_screen.dart';
+import '../companies/companies_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 import '../more/more_screen.dart';
@@ -531,6 +532,16 @@ class SideBar extends StatelessWidget {
                         ),
                       ],
                     ),
+                  ),
+                  // البند 17: تبديل الشركة أو إنشاء واحدة جديدة من الديسكتوب.
+                  IconButton(
+                    key: const Key('sidebar-companies'),
+                    tooltip: 'شركاتي — تبديل أو إضافة',
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (_) => const CompaniesScreen())),
+                    icon: Icon(AppIcons.company,
+                        size: 20, color: AppColors.text2),
                   ),
                 ],
               ),

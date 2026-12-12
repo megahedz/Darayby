@@ -1270,10 +1270,31 @@ def email_test(current_user: User = Depends(get_current_user)):
 # ======================================================================
 companies_router = APIRouter(prefix="/companies", tags=["companies"])
 
+# البند 17: كل حساب يقدر يملك لحد 5 شركات. الحد على دور المالك فقط —
+# عضو محاسب في شركات تانية لا يُحسب عليه.
+MAX_COMPANIES_PER_OWNER = 5
+
 
 @companies_router.post("")
 def create_company(name: str, business_type: str = "عام", current_user: User = Depends(get_current_user),
                     db: Session = Depends(get_db)):
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise HTTPException(400, "اسم الشركة مطلوب.")
+    if len(clean_name) > 200:
+        raise HTTPException(400, "اسم الشركة أطول من 200 حرف.")
+    owned = (db.query(CompanyUser)
+             .filter(CompanyUser.user_id == current_user.id,
+                     CompanyUser.role == "owner")
+             .count())
+    if owned >= MAX_COMPANIES_PER_OWNER:
+        raise HTTPException(
+            422,
+            f"وصلت للحد الأقصى: {MAX_COMPANIES_PER_OWNER} شركات لكل حساب. "
+            "الحد بيشمل الشركات اللي أنت مالكها فقط.",
+        )
+    name = clean_name
+    business_type = (business_type or "عام").strip() or "عام"
     company = Company(name=name, business_type=business_type, currency="EGP")
     db.add(company)
     db.flush()
@@ -1321,7 +1342,10 @@ def _ensure_current_financial_year(db: Session, company_id: int) -> FinancialYea
 def list_my_companies(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     memberships = db.query(CompanyUser).filter(CompanyUser.user_id == current_user.id).all()
     companies = db.query(Company).filter(Company.id.in_([m.company_id for m in memberships])).all()
-    return [{"id": c.id, "name": c.name} for c in companies]
+    roles = {m.company_id: m.role for m in memberships}
+    # role للعميل عشان يعدّ الشركات اللي هو مالكها ويعطّل «شركة جديدة» عند الحد.
+    return [{"id": c.id, "name": c.name, "role": roles.get(c.id, "staff")}
+            for c in companies]
 
 
 # ======================================================================
