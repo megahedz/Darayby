@@ -11,6 +11,8 @@ class DashboardData {
     required this.netProfit,
     required this.currencyLabel,
     required this.salesSeries,
+    required this.topProducts,
+    required this.lowStock,
     required this.vatDue,
     required this.recentOperations,
   });
@@ -27,6 +29,12 @@ class DashboardData {
 
   /// [(تسمية الشهر، قيمة المبيعات)] آخر 6 أشهر، الأقدم أولًا.
   final List<(String, double)> salesSeries;
+
+  /// أفضل الأصناف مبيعًا في الفترة (حتى 5).
+  final List<TopProduct> topProducts;
+
+  /// الأصناف التي وصلت لحد الطلب أو أقل.
+  final LowStock lowStock;
 
   /// صافي ض.ق.م المستحق (مخرجات − مدخلات).
   final double vatDue;
@@ -60,6 +68,11 @@ class DashboardData {
       netProfit: parse('صافي_الربح'),
       currencyLabel: json['العملة'] as String? ?? 'ج.م',
       salesSeries: series,
+      topProducts: (json['أفضل_الأصناف'] as List<dynamic>? ?? const [])
+          .map((e) => TopProduct.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      lowStock: LowStock.fromJson(
+          (json['أصناف_تحت_الحد'] as Map<String, dynamic>?) ?? const {}),
       vatDue: parse('الضريبة_المستحقة'),
       recentOperations: (json['آخر_العمليات'] as List<dynamic>? ?? const [])
           .map((e) => RecentOperation.fromJson(e as Map<String, dynamic>))
@@ -92,5 +105,57 @@ class RecentOperation {
         amount: double.tryParse(json['amount']?.toString() ?? '') ?? 0,
         kindLabel: json['kind_label'] as String? ?? 'قيد',
         status: json['status'] as String? ?? 'مرحّل',
+      );
+}
+
+/// صنف من قائمة «أفضل الأصناف» في الرئيسية.
+class TopProduct {
+  const TopProduct({
+    required this.name,
+    required this.quantity,
+    required this.total,
+  });
+
+  final String name;
+  final double quantity;
+  final double total;
+
+  factory TopProduct.fromJson(Map<String, dynamic> json) => TopProduct(
+        name: json['name'] as String? ?? '-',
+        quantity: double.tryParse(json['quantity']?.toString() ?? '') ?? 0,
+        total: double.tryParse(json['total']?.toString() ?? '') ?? 0,
+      );
+}
+
+/// عدّاد الأصناف تحت حد الطلب وأول أصناف منها.
+class LowStock {
+  const LowStock({required this.count, required this.items});
+
+  final int count;
+  final List<LowStockItem> items;
+
+  factory LowStock.fromJson(Map<String, dynamic> json) => LowStock(
+        count: (json['count'] as num?)?.toInt() ?? 0,
+        items: (json['items'] as List<dynamic>? ?? const [])
+            .map((e) => LowStockItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class LowStockItem {
+  const LowStockItem({
+    required this.name,
+    required this.currentStock,
+    required this.minimumStock,
+  });
+
+  final String name;
+  final double currentStock;
+  final double minimumStock;
+
+  factory LowStockItem.fromJson(Map<String, dynamic> json) => LowStockItem(
+        name: json['name'] as String? ?? '-',
+        currentStock: double.tryParse(json['current_stock']?.toString() ?? '') ?? 0,
+        minimumStock: double.tryParse(json['minimum_stock']?.toString() ?? '') ?? 0,
       );
 }

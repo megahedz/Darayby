@@ -74,7 +74,9 @@ from app.accounting.detailed_reports import (
     sales_report, purchases_report, inventory_report, expense_report,
     sales_by_item, purchases_by_item,
 )
-from app.accounting.dashboard_stats import monthly_sales_series, period_purchases
+from app.accounting.dashboard_stats import (
+    low_stock_products, monthly_sales_series, period_purchases, top_selling_products,
+)
 from app.accounting.exports import (
     build_pdf, build_xlsx, EXPORTS, ExportError,
 )
@@ -1893,6 +1895,8 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
         "المصروفات": str(pl_period["operating_expenses"]), "صافي_الربح": str(pl_period["net_profit"]),
         "العملة": "ج.م",
         "مبيعات_آخر_6أشهر": monthly_sales_series(db, company_id, months=6),
+        "أفضل_الأصناف": top_selling_products(db, company_id, month_start, today),
+        "أصناف_تحت_الحد": low_stock_products(db, company_id),
         "الضريبة_المستحقة": str(_vat_due(db, company_id)),
         "آخر_العمليات": _recent_entries(db, company_id),
     }

@@ -141,12 +141,190 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(height: 14),
                 _KpiGrid(data: data),
                 const SizedBox(height: 14),
+                _InsightsGrid(data: data),
+                const SizedBox(height: 14),
                 _LowerGrid(data: data),
                 const SizedBox(height: 8),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// وسط الرئيسية: حركة المبيعات آخر 6 أشهر + أفضل الأصناف، ثم تنبيه
+/// الأصناف التي وصلت لحد الطلب.
+class _InsightsGrid extends StatelessWidget {
+  const _InsightsGrid({required this.data});
+  final DashboardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final chart = _SalesTrend(data: data);
+    final top = _TopProducts(items: data.topProducts);
+    final banner = _LowStockBanner(lowStock: data.lowStock);
+    final children = AppBreakpoints.isDesktop(context)
+        ? [
+            Expanded(flex: 3, child: chart),
+            const SizedBox(width: 16),
+            Expanded(flex: 2, child: top),
+          ]
+        : <Widget>[chart, const SizedBox(height: 14), top];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (AppBreakpoints.isDesktop(context))
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: children)
+        else
+          ...children,
+        if (data.lowStock.count > 0) ...[
+          const SizedBox(height: 14),
+          banner,
+        ],
+      ],
+    );
+  }
+}
+
+class _SalesTrend extends StatelessWidget {
+  const _SalesTrend({required this.data});
+  final DashboardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader('حركة المبيعات'),
+          Text('آخر 6 أشهر — من قيود البيع المرحّلة',
+              style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
+          const SizedBox(height: 12),
+          SalesBarChart(data: data.salesSeries),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopProducts extends StatelessWidget {
+  const _TopProducts({required this.items});
+  final List<TopProduct> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader('أفضل الأصناف'),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text('لا توجد مبيعات أصناف في هذه الفترة.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ),
+            )
+          else
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) Divider(height: 18, color: AppColors.lineSoft),
+              Row(
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.accentSoft,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text('${i + 1}',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accent)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(items[i].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        Text('الكمية ${AppFmt.num(items[i].quantity)}',
+                            style: TextStyle(
+                                fontSize: 10.5, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    AppFmt.num(items[i].total),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.text,
+                        fontFeatures: [FontFeature.tabularFigures()]),
+                  ),
+                ],
+              ),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LowStockBanner extends StatelessWidget {
+  const _LowStockBanner({required this.lowStock});
+  final LowStock lowStock;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = lowStock.items.map((i) => i.name).take(3).join('، ');
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warnBg,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(AppIcons.inventory, size: 20, color: AppColors.warnFg),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${AppFmt.num(lowStock.count)} صنف وصل لحد الطلب',
+                  style: TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.warnFg),
+                ),
+                if (names.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    names,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: AppColors.warnFg),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Text('راجع المخزون واطلب الكميات الناقصة.',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.warnFg)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

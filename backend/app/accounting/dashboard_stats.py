@@ -65,6 +65,72 @@ def monthly_sales_series(db: Session, company_id: int, months: int = 6) -> list[
     return series
 
 
+def top_selling_products(db: Session, company_id: int, start: Optional[date] = None,
+                         end: Optional[date] = None, limit: int = 5) -> list[dict]:
+    """أفضل الأصناف مبيعًا في الفترة — من بنود فواتير البيع المؤكدة فقط.
+
+    البنود النصية (خدمة بدون صنف) تتجمع باسم وصفها، ونفس منطق تقرير
+    المبيعات بالصنف (`sales_by_item`) عشان الأرقام تتفق مع التقرير.
+    """
+    from sqlalchemy import func
+
+    from app.models.documents import DocumentStatus, SalesInvoice, SalesInvoiceItem
+    from app.models.inventory import Product
+
+    q = (
+        db.query(
+            Product.name,
+            SalesInvoiceItem.description,
+            func.sum(SalesInvoiceItem.quantity),
+            func.sum(SalesInvoiceItem.line_total),
+        )
+        .join(SalesInvoice, SalesInvoice.id == SalesInvoiceItem.sales_invoice_id)
+        .outerjoin(Product, Product.id == SalesInvoiceItem.product_id)
+        .filter(SalesInvoice.company_id == company_id,
+                SalesInvoice.status == DocumentStatus.CONFIRMED)
+    )
+    if start is not None:
+        q = q.filter(SalesInvoice.invoice_date >= start)
+    if end is not None:
+        q = q.filter(SalesInvoice.invoice_date <= end)
+    q = q.group_by(Product.name, SalesInvoiceItem.description)
+
+    rows = [{
+        "name": name or (description or "-"),
+        "quantity": str(Decimal(quantity or 0)),
+        "total": str(Decimal(total or 0).quantize(Decimal("0.01"))),
+    } for name, description, quantity, total in q.all()]
+    rows.sort(key=lambda r: -Decimal(r["total"]))
+    return rows[:limit]
+
+
+def low_stock_products(db: Session, company_id: int, limit: int = 5) -> dict:
+    """الأصناف التي وصلت لحد الطلب أو أقل منه ({count, items}).
+
+    `minimum_stock = 0` معناه «لا تنبيه» — نفس قاعدة تنبيهات المخزون.
+    """
+    from app.models.inventory import Product
+
+    q = db.query(Product).filter(
+        Product.company_id == company_id,
+        Product.minimum_stock > 0,
+        Product.current_stock <= Product.minimum_stock,
+    )
+    count = q.count()
+    items = (
+        q.order_by((Product.minimum_stock - Product.current_stock).desc(), Product.name)
+        .limit(limit).all()
+    )
+    return {
+        "count": count,
+        "items": [{
+            "id": p.id, "name": p.name,
+            "current_stock": str(p.current_stock),
+            "minimum_stock": str(p.minimum_stock),
+        } for p in items],
+    }
+
+
 def period_purchases(db: Session, company_id: int, start: Optional[date] = None) -> Decimal:
     """COGS + inventory receipts from the journal since `start` (default: this
     month's first day).
