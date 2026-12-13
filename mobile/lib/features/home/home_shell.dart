@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
+import '../../core/api_client.dart';
+import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../core/session.dart';
 import '../../core/sync_manager.dart';
 import '../../core/theme_controller.dart';
@@ -162,11 +165,29 @@ class _HomeShellState extends State<HomeShell> {
     // تبديل الشركة لازم يعيد بناء المحتوى عشان القسم الحالي يحمّل بيانات
     // الشركة الجديدة — المفتاح تحت بيحمل companyId لكده.
     AppSession.instance.addListener(_onSessionChanged);
+    // حالة المخزون (مفعّل/موقف) لازم تكون معروفة قبل رسم أي شاشة، عشان
+    // الكميات وتقارير المخزون تختفي فورًا لما المفتاح يتقفل (البند 20-5).
+    _loadFeatures();
+    CompanyFeatures.instance.addListener(_onFeaturesChanged);
+  }
+
+  /// إعدادات الشركة (المخزون/وضع الأصناف) — قراءة واحدة عند الفتح وكل
+  /// تبديل شركة، بدون تعطيل الرسم.
+  void _loadFeatures() {
+    CompanyFeatures.instance.load(
+      ApiClient(baseUrl: AppConfig.apiBaseUrl),
+      AppConfig.companyId,
+    );
+  }
+
+  void _onFeaturesChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _exitWindow?.cancel();
+    CompanyFeatures.instance.removeListener(_onFeaturesChanged);
     AppSession.instance.removeListener(_onSessionChanged);
     HomeShell.onSectionRefresh = null;
     HomeShell.onNavigate = null;
@@ -175,6 +196,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _onSessionChanged() {
     if (mounted) setState(() {});
+    _loadFeatures();
   }
 
   void _openNewOperation() {

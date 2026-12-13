@@ -579,13 +579,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          FilterChip(
-                            key: const Key('inventory-low-filter'),
-                            selected: _lowOnly,
-                            onSelected: (v) => setState(() => _lowOnly = v),
-                            label: Text('تحت حد الطلب ($lowCount)'),
-                          ),
-                          const SizedBox(width: 8),
+                          // كميات المخزون متخفية في وضع الأصناف (البند 20-5).
+                          if (!_catalogMode) ...[
+                            FilterChip(
+                              key: const Key('inventory-low-filter'),
+                              selected: _lowOnly,
+                              onSelected: (v) => setState(() => _lowOnly = v),
+                              label: Text('تحت حد الطلب ($lowCount)'),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           Text(
                             '${visible.length} من ${_products.length}',
                             style: TextStyle(
@@ -593,35 +596,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              key: const Key('inventory-stocktake'),
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                    builder: (_) => const StocktakeScreen()),
+                      if (!_catalogMode) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                key: const Key('inventory-stocktake'),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                      builder: (_) => const StocktakeScreen()),
+                                ),
+                                icon: const Icon(AppIcons.scan, size: 20),
+                                label: const Text('جرد بالباركود'),
                               ),
-                              icon: const Icon(AppIcons.scan, size: 20),
-                              label: const Text('جرد بالباركود'),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              key: const Key('inventory-movements'),
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                    builder: (_) =>
-                                        const StockMovementsScreen()),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                key: const Key('inventory-movements'),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                      builder: (_) =>
+                                          const StockMovementsScreen()),
+                                ),
+                                icon: const Icon(AppIcons.receipt, size: 20),
+                                label: const Text('حركة المخزون'),
                               ),
-                              icon: const Icon(AppIcons.receipt, size: 20),
-                              label: const Text('حركة المخزون'),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       if (_products.isEmpty)
                         SectionCard(

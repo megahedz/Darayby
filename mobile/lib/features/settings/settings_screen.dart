@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../core/session.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
@@ -163,6 +164,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]);
       final s = results[0] as Map<String, dynamic>;
       final me = results[1] as Map<String, dynamic>;
+      // تحديث حالة المخزون للتطبيق كله بعد أي حفظ/إعادة تحميل.
+      CompanyFeatures.instance.applySettings(s);
       if (!mounted) return;
       setState(() {
         _name.text = s['name'] as String? ?? '';

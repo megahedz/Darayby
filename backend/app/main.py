@@ -1907,9 +1907,31 @@ def create_product(
     return {"id": product.id, "name": product.name}
 
 
+def _stock_is_off(db: Session, company_id: int) -> bool:
+    """هل المخزون متوقف؟ (البند 20-5/20-6) — وضع الأصناف أو المفتاح مقفول."""
+    company = db.query(Company).filter(Company.id == company_id).one_or_none()
+    if company is None:
+        return False
+    # المصدر الوحيد للحالة: وضع الأصناف. الإيقاف من الإعدادات بيضبطه، وده
+    # اللي بيمنع أي شركة قديمة (الحقل inventory_enabled=false افتراضيًا)
+    # إنها تتقفل بالغلط.
+    return bool(company.catalog_mode)
+
+
+def _ensure_stock_on(db: Session, company_id: int) -> None:
+    """كميات المخزون وتقاريره ما تظهرش لما المفتاح مقفول — رفض واضح."""
+    if _stock_is_off(db, company_id):
+        raise HTTPException(
+            400,
+            "المخزون متوقف من إعدادات الشركة — الكميات وتقارير المخزون مش متاحة. "
+            "فعّل المخزون الأول؛ القيود والأرصدة القديمة زي ما هي.",
+        )
+
+
 @scoped.get("/stock/reconciliation")
 def stock_reconciliation(company_id: int, db: Session = Depends(get_db)):
     """مطابقة رصيد المخزون في الأستاذ مع قيمة الأصناف في النظام (البند 18-C)."""
+    _ensure_stock_on(db, company_id)
     return stocktake_service.reconciliation(db, company_id)
 
 
@@ -1917,6 +1939,7 @@ def stock_reconciliation(company_id: int, db: Session = Depends(get_db)):
 def report_stock_movements(company_id: int, limit: int = 200,
                            db: Session = Depends(get_db)):
     """حركات المخزون: شراء/بيع/تسوية — باسم الصنف وتكلفتها."""
+    _ensure_stock_on(db, company_id)
     limit = max(1, min(limit, 500))
     return {"rows": stocktake_service.movements(db, company_id, limit)}
 
@@ -1946,6 +1969,7 @@ def post_stocktake(company_id: int, items_json: str,
                    record: CompanyUser = Depends(RoleChecker("record")),
                    db: Session = Depends(get_db)):
     """تطبيق جرد: الرصيد يصير الكمية المعدودة، والفرق يرحّل على فروق الجرد."""
+    _ensure_stock_on(db, company_id)
     try:
         counts = _parse_stocktake_items(items_json)
         from app.accounting.tax_returns import ensure_not_locked
@@ -1978,14 +2002,21 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
         # البند 20-6: الربح = مبيعات − تكلفة المبيعات − مصروفات، والمشتريات
         # اللي لسه في المخزون بتتعرض لوحدها ومش ضمن الربح.
         "تكلفة_المبيعات": str(pl_period["cogs"]),
-        "مشتريات_المخزون": str(inventory_purchases(db, company_id, month_start)),
+        "مشتريات_المخزون": str(
+            Decimal("0.00") if _stock_is_off(db, company_id)
+            else inventory_purchases(db, company_id, month_start)),
         "أصناف_بدون_تكلفة": zero_cost_sold_products(
             db, company_id, month_start, today),
         "المصروفات": str(pl_period["operating_expenses"]), "صافي_الربح": str(pl_period["net_profit"]),
         "العملة": "ج.م",
         "مبيعات_آخر_6أشهر": monthly_sales_series(db, company_id, months=6),
         "أفضل_الأصناف": top_selling_products(db, company_id, month_start, today),
-        "أصناف_تحت_الحد": low_stock_products(db, company_id),
+        # المخزون متوقف → مفيش تنبيه كميات ولا أصناف تحت الحد.
+        "أصناف_تحت_الحد": (
+            {"count": 0, "items": []}
+            if _stock_is_off(db, company_id)
+            else low_stock_products(db, company_id)
+        ),
         "الضريبة_المستحقة": str(_vat_due(db, company_id)),
         "آخر_العمليات": _recent_entries(db, company_id),
     }
@@ -3268,6 +3299,7 @@ def _period_bounds(period: Optional[str], start: Optional[date],
 @scoped.get("/reports/inventory")
 def report_inventory(company_id: int, db: Session = Depends(get_db)):
     """تقرير المخزون: الكميات والقيمة بتكلفة المتوسط المرجح + القيمة البيعية (بند 39)."""
+    _ensure_stock_on(db, company_id)
     rep = inventory_report(db, company_id)
     return {
         "rows": [{"product_id": r.product_id, "name": r.name, "sku": r.sku, "unit": r.unit,

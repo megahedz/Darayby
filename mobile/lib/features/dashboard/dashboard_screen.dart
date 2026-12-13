@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../core/session.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/motion.dart';
@@ -185,7 +186,8 @@ class _InsightsGrid extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: children)
         else
           ...children,
-        if (data.lowStock.count > 0) ...[
+        // تنبيه الكميات ما يظهرش والمخزون متوقف (البند 20-5).
+        if (data.lowStock.count > 0 && !CompanyFeatures.instance.stockHidden) ...[
           const SizedBox(height: 14),
           banner,
         ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -20,18 +21,37 @@ class ReportsScreen extends StatefulWidget {
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProviderStateMixin {
+class _ReportsScreenState extends State<ReportsScreen> with TickerProviderStateMixin {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   late TabController _tabController;
+
+  /// تبويبات المخزون بتختفي لما المخزون يتوقف (البند 20-5) — عدد التبويبات
+  /// بيتغيّر معاها، فالمتحكم بيتعاد إنشاؤه برّه مرحلة البناء.
+  int get _tabCount => CompanyFeatures.instance.stockHidden ? 6 : 7;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 7, vsync: this);
+    _tabController = TabController(length: _tabCount, vsync: this);
+    CompanyFeatures.instance.addListener(_onFeaturesChanged);
+  }
+
+  void _onFeaturesChanged() {
+    if (!mounted) return;
+    final count = _tabCount;
+    if (count == _tabController.length) {
+      setState(() {});
+      return;
+    }
+    final index = _tabController.index.clamp(0, count - 1);
+    _tabController.dispose();
+    _tabController = TabController(length: count, vsync: this, initialIndex: index);
+    setState(() {});
   }
 
   @override
   void dispose() {
+    CompanyFeatures.instance.removeListener(_onFeaturesChanged);
     _tabController.dispose();
     super.dispose();
   }
@@ -64,14 +84,15 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
               indicatorColor: AppColors.primary,
               dividerColor: AppColors.border,
               labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-              tabs: const [
-                Tab(text: 'المبيعات'),
-                Tab(text: 'المشتريات'),
-                Tab(text: 'المبيعات بالصنف'),
-                Tab(text: 'الأصناف'),
-                Tab(text: 'ميزان المراجعة'),
-                Tab(text: 'الميزانية'),
-                Tab(text: 'الأرباح والخسائر'),
+              tabs: [
+                const Tab(text: 'المبيعات'),
+                const Tab(text: 'المشتريات'),
+                const Tab(text: 'المبيعات بالصنف'),
+                if (!CompanyFeatures.instance.stockHidden)
+                  const Tab(text: 'الأصناف'),
+                const Tab(text: 'ميزان المراجعة'),
+                const Tab(text: 'الميزانية'),
+                const Tab(text: 'الأرباح والخسائر'),
               ],
             ),
           ),
@@ -82,7 +103,8 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
                 _SalesTab(api: _api),
                 _PurchasesTab(api: _api),
                 _SalesByItemTab(api: _api),
-                _InventoryTab(api: _api),
+                if (!CompanyFeatures.instance.stockHidden)
+                  _InventoryTab(api: _api),
                 _TrialBalanceTab(api: _api),
                 _BalanceSheetTab(api: _api),
                 _ProfitLossTab(api: _api),
