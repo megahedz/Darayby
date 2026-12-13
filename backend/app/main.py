@@ -1724,7 +1724,8 @@ def _product_json(db: Session, p: Product) -> dict:
 
 @scoped.get("/products")
 def list_products(company_id: int, q: Optional[str] = None,
-                  low_stock: bool = False, db: Session = Depends(get_db)):
+                  low_stock: bool = False, limit: int = 50, offset: int = 0,
+                  db: Session = Depends(get_db)):
     """الأصناف، مع بحث اختياري (اسم/كود/باركود) وفلتر «تحت حد الطلب»."""
     has_description = product_description_available(db.get_bind())
     query = db.query(Product).filter(Product.company_id == company_id,
@@ -1746,7 +1747,11 @@ def list_products(company_id: int, q: Optional[str] = None,
         products = [p for p in products
                     if (p.minimum_stock or 0) > 0
                     and (p.current_stock or 0) <= (p.minimum_stock or 0)]
-    return [_product_json(db, p) for p in products]
+    # بند 22-2: ترقيم (افتراضي 50).
+    start = max(0, offset)
+    end = start + min(max(1, limit), 200)
+    page = products[start:end]
+    return [_product_json(db, p) for p in page]
 
 
 @scoped.get("/products/by-barcode/{barcode}")
@@ -2553,8 +2558,11 @@ def create_customer(
 
 
 @scoped.get("/customers")
-def list_customers(company_id: int, db: Session = Depends(get_db)):
-    customers = db.query(Customer).filter(Customer.company_id == company_id).all()
+def list_customers(company_id: int, limit: int = 50, offset: int = 0,
+                    db: Session = Depends(get_db)):
+    customers = (db.query(Customer).filter(Customer.company_id == company_id)
+                 .order_by(Customer.name)
+                 .offset(max(0, offset)).limit(min(max(1, limit), 200)).all())
     return [{"id": c.id, "name": c.name, "phone": c.phone,
              "address": c.address, "country": c.country,
              "tax_id": c.tax_id, "notes": c.notes,
@@ -2675,8 +2683,11 @@ def create_supplier(
 
 
 @scoped.get("/suppliers")
-def list_suppliers(company_id: int, db: Session = Depends(get_db)):
-    suppliers = db.query(Supplier).filter(Supplier.company_id == company_id).all()
+def list_suppliers(company_id: int, limit: int = 50, offset: int = 0,
+                    db: Session = Depends(get_db)):
+    suppliers = (db.query(Supplier).filter(Supplier.company_id == company_id)
+                 .order_by(Supplier.name)
+                 .offset(max(0, offset)).limit(min(max(1, limit), 200)).all())
     return [{"id": s.id, "name": s.name, "phone": s.phone,
              "address": s.address, "country": s.country,
              "tax_id": s.tax_id, "notes": s.notes,
