@@ -17,6 +17,26 @@ from sqlalchemy.types import TypeDecorator
 from app import crypto
 
 
+def _bind_encrypted(value, table: str, column: str):
+    """قيمة الحقل قبل الكتابة: فاضي/None يمشي زي ما هو، والمشفر أصلًا
+    يتأكد إنه بنفس المفتاح، والباقي يتشفّر. مشترك بين النص والمبلغ."""
+    if value is None:
+        return None
+    text = str(value)
+    if text == "":
+        return ""
+    if crypto.is_encrypted(text):
+        # إعادة كتابة قيمة كانت مشفّرة أصلًا (مثل نسخ صف من SQL خام أو
+        # استرجاع نسخة) — نتأكد إنها بنفس المفتاح بدل ما نشفّرها مرتين.
+        if crypto.encrypted_key_id(text) != crypto.key_fingerprint():
+            raise crypto.CryptoError(
+                "قيمة مشفّرة بمفتاح مختلف عن APP_MASTER_KEY الحالي — "
+                "لا يمكن كتابتها قبل الترحيل بالمفتاح الصحيح."
+            )
+        return text
+    return crypto.encrypt_value(text, table=table, column=column)
+
+
 class EncryptedString(TypeDecorator):
     """نص مشفّر: القيمة في القاعدة `enc:v1:<kid>:<payload>`، وفي بايثون نص عادي.
 
@@ -35,21 +55,7 @@ class EncryptedString(TypeDecorator):
         return self.__class__(self.table, self.column, **kw)
 
     def process_bind_param(self, value, dialect):  # noqa: ANN001
-        if value is None:
-            return None
-        text = str(value)
-        if text == "":
-            return ""
-        if crypto.is_encrypted(text):
-            # إعادة كتابة قيمة كانت مشفّرة أصلًا (مثل نسخ صف من SQL خام أو
-            # استرجاع نسخة) — نتأكد إنها بنفس المفتاح بدل ما نشفّرها مرتين.
-            if crypto.encrypted_key_id(text) != crypto.key_fingerprint():
-                raise crypto.CryptoError(
-                    "قيمة مشفّرة بمفتاح مختلف عن APP_MASTER_KEY الحالي — "
-                    "لا يمكن كتابتها قبل الترحيل بالمفتاح الصحيح."
-                )
-            return text
-        return crypto.encrypt_value(text, table=self.table, column=self.column)
+        return _bind_encrypted(value, self.table, self.column)
 
     def process_result_value(self, value, dialect):  # noqa: ANN001
         return crypto.decrypt_value(value, table=self.table, column=self.column)
@@ -81,19 +87,7 @@ class EncryptedDecimal(TypeDecorator):
         return self.__class__(self.table, self.column, **kw)
 
     def process_bind_param(self, value, dialect):  # noqa: ANN001
-        if value is None:
-            return None
-        text = str(value)
-        if text == "":
-            return ""
-        if crypto.is_encrypted(text):
-            if crypto.encrypted_key_id(text) != crypto.key_fingerprint():
-                raise crypto.CryptoError(
-                    "قيمة مشفّرة بمفتاح مختلف عن APP_MASTER_KEY الحالي — "
-                    "لا يمكن كتابتها قبل الترحيل بالمفتاح الصحيح."
-                )
-            return text
-        return crypto.encrypt_value(text, table=self.table, column=self.column)
+        return _bind_encrypted(value, self.table, self.column)
 
     def process_result_value(self, value, dialect):  # noqa: ANN001
         plain = crypto.decrypt_value(value, table=self.table, column=self.column)
