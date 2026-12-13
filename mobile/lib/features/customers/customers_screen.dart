@@ -12,6 +12,7 @@ import 'customer_model.dart';
 import 'customer_statement_screen.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
+import '../../ui/skeleton_box.dart';
 
 /// العملاء — كالمرجع: زر «+ إضافة عميل» أزرق بعرض الشاشة، ثم حقل البحث،
 /// ثم قائمة العملاء (أيقونة شخص زرقاء + الاسم + الهاتف + الرصيد + سهم).
@@ -78,7 +79,18 @@ class _CustomersScreenState extends State<CustomersScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: AppLoader());
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SkeletonBox(height: 16, width: 220),
+                  SizedBox(height: 8),
+                  SkeletonBox(height: 16, width: 180),
+                  SizedBox(height: 8),
+                  SkeletonBox(height: 16, width: 200),
+                ],
+              ),
+            );
           }
           if (snapshot.hasError) {
             return Center(

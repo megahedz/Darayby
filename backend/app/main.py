@@ -3778,6 +3778,78 @@ def export_report(company_id: int, report_key: str, fmt: str = "pdf",
     return Response(content=body, media_type=media, headers=headers)
 
 
+# ---------------------------------------------------------------- export jobs (background, بند 22-5)
+_EXPORT_JOBS: dict[str, dict] = {}
+
+
+def _run_export_job(job_id: str, company_id: int, report_key: str, fmt: str,
+                     start, end, account_code):
+    try:
+        with SessionLocal() as db:
+            builder = EXPORTS.get(report_key)
+            if builder is None:
+                raise ValueError("تقرير غير معروف للتصدير.")
+            fmt_key = "xlsx" if fmt.lower() in ("excel", "xlsx") else "pdf"
+            spec = builder(db, company_id, start, end) if report_key != "general_ledger" \
+                else builder(db, company_id, start, end, account_code)
+            if fmt_key == "xlsx":
+                body = build_xlsx(spec.title, spec.subtitle, spec.sheets)
+                media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ext = "xlsx"
+            else:
+                body = build_pdf(spec.title, spec.subtitle, spec.headers, spec.rows, spec.totals)
+                media = "application/pdf"
+                ext = "pdf"
+            ascii_name = f"{spec.file_name}-{date.today().isoformat()}.{ext}"
+            arabic_name = quote(f"{spec.display_name}-{date.today().isoformat()}.{ext}")
+            _EXPORT_JOBS[job_id] = {
+                "status": "ready", "body": body, "media": media,
+                "ascii_name": ascii_name, "arabic_name": arabic_name,
+            }
+    except Exception as e:  # noqa: BLE001
+        _EXPORT_JOBS[job_id] = {"status": "error", "error": str(e)}
+
+
+@scoped.post("/export/{report_key}/job")
+def start_export_job(company_id: int, report_key: str, fmt: str = "pdf",
+                     start: Optional[date] = None, end: Optional[date] = None,
+                     account_code: Optional[str] = None,
+                     background: BackgroundTasks = None,
+                     membership: CompanyUser = Depends(RoleChecker("export"))):
+    """بدء تصدير في الخلفية — بيرجع job_id مع status=preparing."""
+    import uuid as _uuid
+    job_id = _uuid.uuid4().hex
+    _EXPORT_JOBS[job_id] = {"status": "preparing"}
+    if background is not None:
+        background.add_task(_run_export_job, job_id, company_id, report_key,
+                            fmt, start, end, account_code)
+    return {"job_id": job_id, "status": "preparing"}
+
+
+@scoped.get("/export/jobs/{job_id}")
+def export_job_status(job_id: str):
+    job = _EXPORT_JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(404, "مهمة غير موجودة.")
+    return {"job_id": job_id, "status": job.get("status", "preparing"),
+            "error": job.get("error")}
+
+
+@scoped.get("/export/jobs/{job_id}/download")
+def export_job_download(job_id: str):
+    job = _EXPORT_JOBS.get(job_id)
+    if job is None or job.get("status") != "ready":
+        raise HTTPException(404, "الملف غير جاهز.")
+    headers = {
+        "Content-Disposition": (
+            f"attachment; filename=\"{job['ascii_name']}\"; "
+            f"filename*=UTF-8''{job['arabic_name']}"
+        ),
+        "Content-Type": job["media"],
+    }
+    return Response(content=job["body"], media_type=job["media"], headers=headers)
+
+
 # --------------------------------------------------------------------------
 # إشعار / شهادة خصم ضريبة الدخل — قانون 91 لسنة 2005 (بند الضرائب الجديدة)
 # --------------------------------------------------------------------------

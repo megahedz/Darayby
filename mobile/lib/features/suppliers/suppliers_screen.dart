@@ -11,6 +11,7 @@ import 'supplier_model.dart';
 import 'supplier_statement_screen.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
+import '../../ui/skeleton_box.dart';
 
 /// الموردون — نفس تصميم شاشة العملاء تمامًا (نظام موحد): زر إضافة أزرق،
 /// بحث، ثم بطاقات (أيقونة + الاسم + الهاتف + الرصيد المستحق له).
@@ -77,7 +78,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: AppLoader());
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SkeletonBox(height: 16, width: 220),
+                  SizedBox(height: 8),
+                  SkeletonBox(height: 16, width: 180),
+                  SizedBox(height: 8),
+                  SkeletonBox(height: 16, width: 200),
+                ],
+              ),
+            );
           }
           if (snapshot.hasError) {
             return Center(

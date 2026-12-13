@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'local_store.dart';
@@ -19,6 +20,10 @@ class ApiClient {
   ApiClient({required this.baseUrl});
 
   final String baseUrl;
+
+  /// طلبات GET متطابقة قيد التنفيذ: نعيد نفس Future بدل تكرار الطلب.
+  /// (معطّل في وضع التصحيح لتفادي مشاركة Future بين الاختبارات.)
+  final Map<String, Future<dynamic>> _inFlightGets = {};
 
   /// Render's free tier can leave the service asleep after inactivity, so the
   /// first request after a while may take noticeably longer than usual. Give
@@ -1184,7 +1189,18 @@ class ApiClient {
     return body as Map<String, dynamic>;
   }
 
-  Future<dynamic> _get(String path, {String? cacheKey, bool cache = true}) async {
+  Future<dynamic> _get(String path, {String? cacheKey, bool cache = true}) {
+    if (kDebugMode) return _doGet(path, cacheKey: cacheKey, cache: cache);
+    final key = '$path|${cacheKey ?? ''}|$cache';
+    final existing = _inFlightGets[key];
+    if (existing != null) return existing;
+    final future = _doGet(path, cacheKey: cacheKey, cache: cache);
+    _inFlightGets[key] = future;
+    future.whenComplete(() => _inFlightGets.remove(key));
+    return future;
+  }
+
+  Future<dynamic> _doGet(String path, {String? cacheKey, bool cache = true}) async {
     // Offline-first: every company-scoped GET is cached by its full path so
     // that ALL screens (not just a handful) can render their last-known data
     // when the device is offline. The explicit cacheKey (when given) is kept
