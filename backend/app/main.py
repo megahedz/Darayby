@@ -1990,6 +1990,11 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
     """Dashboard cards for the period starting at `start` (default: this month)."""
     today = date.today()
     month_start = start or today.replace(day=1)
+    from app.cache import get as cache_get, set as cache_set
+    _ck = ("dashboard", str(month_start))
+    _cached = cache_get(company_id, _ck)
+    if _cached is not None:
+        return _cached
     cash = party_ledger_balance(db, company_id, SystemAccountCode.CASH.value)
     bank = party_ledger_balance(db, company_id, SystemAccountCode.BANK.value)
     receivable = party_ledger_balance(db, company_id, SystemAccountCode.ACCOUNTS_RECEIVABLE.value)
@@ -2001,7 +2006,7 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
     # المبيعات − المشتريات − المصروفات.
     purchases = period_purchases(db, company_id, month_start)
     net_profit = pl_period["revenue"] - purchases - pl_period["operating_expenses"]
-    return {
+    _result = {
         "رصيد_الخزينة": str(cash), "رصيد_البنك": str(bank),
         "لدى_العملاء": str(receivable), "للموردين": str(payable),
         "مبيعات_الفترة": str(pl_period["revenue"]), "المشتريات": str(purchases),
@@ -2024,6 +2029,8 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
         "الضريبة_المستحقة": str(_vat_due(db, company_id)),
         "آخر_العمليات": _recent_entries(db, company_id),
     }
+    cache_set(company_id, _ck, _result, ttl=45)
+    return _result
 
 
 def _vat_due(db: Session, company_id: int) -> Decimal:
