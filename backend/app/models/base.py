@@ -27,11 +27,11 @@ def resolve_database_url(raw: str | None = None) -> str:
     """Resolve the DB connection string from the environment.
 
     Accepted DATABASE_URL forms (what Neon/Render/Supabase hand you):
-      postgresql://user:pass@host/db?sslmode=require
-      postgres://user:pass@host/db            (legacy scheme, normalized)
+      postgresql://<user>:<password>@<host>/<db>?sslmode=require
+      postgres://<user>:<password>@<host>/<db>   (legacy scheme, normalized)
 
     They are normalized to SQLAlchemy's psycopg2 driver form:
-      postgresql+psycopg2://user:pass@host/db?sslmode=require
+      postgresql+psycopg2://<user>:<password>@<host>/<db>?sslmode=require
 
     sslmode=require is appended automatically for remote hosts that don't
     specify it, so production connections are always encrypted (TLS).

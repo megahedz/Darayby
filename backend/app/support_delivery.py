@@ -188,8 +188,8 @@ def send_email(to: str, subject: str, body: str, reply_to: str | None = None) ->
         if server is not None:
             try:
                 server.quit()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 — إغلاق أفضل جهد
+                logger.debug("[support] smtp quit failed: %s", exc.__class__.__name__)
 
 
 def send_whatsapp(text: str) -> bool:

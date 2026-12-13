@@ -7,6 +7,7 @@ spec §44/§6. /auth/register and /auth/login are open; POST /companies
 requires login (creates the company AND makes the caller its owner).
 """
 import json
+import logging
 import os
 import re
 import secrets
@@ -19,6 +20,8 @@ import time
 # up once the process exits — which is why the deploy log jumped straight from
 # "Waiting for application startup" to "No open ports detected" with no clue.
 # Line buffering makes each startup line appear immediately.
+logger = logging.getLogger("app.main")
+
 try:  # pragma: no cover - depends on the host
     sys.stdout.reconfigure(line_buffering=True)
 except Exception:  # pragma: no cover
@@ -137,9 +140,7 @@ app = FastAPI(
 @app.exception_handler(Exception)
 async def _unhandled_exception_handler(request, exc):  # noqa: BLE001
     # لا تُظهر تفاصيل الـ traceback للمستخدم، لكن سجّلها للتشخيص.
-    import traceback
-    print(f"[error] unhandled {request.method} {request.url.path}: {exc!r}", flush=True)
-    traceback.print_exc()
+    logger.exception("unhandled %s %s: %r", request.method, request.url.path, exc)
     from fastapi.responses import JSONResponse
     return JSONResponse(status_code=500, content={"detail": "خطأ داخلي في الخادم"})
 
@@ -311,8 +312,8 @@ def _startup_prepare_schema() -> None:
     if IS_POSTGRES:
         try:
             end_stale_transactions(ddl_engine)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:  # noqa: BLE001 — تشخيص فقط، الإقلاع يكمل
+            logger.debug("could not end stale transactions", exc_info=True)
     try:
         with ddl_engine.begin() as conn:
             if IS_POSTGRES:
@@ -1974,7 +1975,7 @@ def _vat_due(db: Session, company_id: int) -> Decimal:
         total += vat_summary(db, company_id)["net_vat_due"]
     except Exception:
         # شركة لم تُزرع لها شجرة الأدوار بعد — الرقم القديم يكفي.
-        pass
+        logger.debug("erp vat summary unavailable", exc_info=True)
     return total
 
 

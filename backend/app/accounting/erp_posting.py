@@ -16,6 +16,7 @@ Guards implemented here (chart rules 1 + 2):
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -27,6 +28,8 @@ from app.models.accounts import Account
 from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.operations import CashTransaction, BankTransaction
 from app.accounting.erp_chart import account_by_role
+
+logger = logging.getLogger(__name__)
 
 TWOPLACES = Decimal("0.01")
 
@@ -125,7 +128,9 @@ class ErpLedger:
             cash_code = account_by_role(db, company_id, "CASH").code
             bank_code = account_by_role(db, company_id, "BANK").code
         except ValueError:
-            pass
+            # شركة على الشجرة القديمة بدون دوري CASH/BANK: النسخة النقدية
+            # بتتخطى، وده مقصود — نسجّله للتشخيص بدل ما يختفي.
+            logger.debug("cash/bank roles missing for company %s", company_id)
 
         for line, account in resolved:
             debit, credit = money(line.debit), money(line.credit)

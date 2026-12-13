@@ -12,12 +12,26 @@ PDF (Adobe/Chrome/الهاتف) بشكل صحيح.
 """
 from __future__ import annotations
 
+import logging
 import os
 from decimal import Decimal
 from typing import Any, Optional
 
 import arabic_reshaper
 from bidi.algorithm import get_display
+
+logger = logging.getLogger(__name__)
+
+
+def _read_and_remove(path: str) -> bytes:
+    """يقرأ ملف الـ PDF المؤقت ثم يحذفه — التنظيف أفضل جهد، مش خطأ حاسم."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    try:
+        os.remove(path)
+    except OSError as exc:
+        logger.debug("could not remove temp pdf %s: %s", path, exc)
+    return data
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -218,13 +232,7 @@ def build_report_pdf(title: str, subtitle: Optional[str], headers: list[str],
 
     c.showPage()
     c.save()
-    with open(buf_path, "rb") as fh:
-        data = fh.read()
-    try:
-        os.remove(buf_path)
-    except OSError:
-        pass
-    return data
+    return _read_and_remove(buf_path)
 
 
 # =====================================================================
@@ -356,10 +364,4 @@ def build_withholding_notice(
 
     c.showPage()
     c.save()
-    with open(buf_path, "rb") as fh:
-        data = fh.read()
-    try:
-        os.remove(buf_path)
-    except OSError:
-        pass
-    return data
+    return _read_and_remove(buf_path)
