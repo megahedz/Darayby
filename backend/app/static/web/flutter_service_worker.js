@@ -46,8 +46,8 @@ const RESOURCES = {"apple-touch-icon.png": "f361e8bdfeed3ad8f7b356ac0eef5131",
 "assets/NOTICES": "6ca1cbc3a3b5e53f8222b364e88f93a6",
 "assets/AssetManifest.json": "79fe21f74da5a4dcddf44a6514353a63",
 "flutter.js": "888483df48293866f9f41d3d9274a779",
-"flutter_bootstrap.js": "0ec240ce039a305bd2bc8d08ccc331b5",
-"main.dart.js": "3f5fd3a8358385f5419957f959b3a4fa"};
+"flutter_bootstrap.js": "153d05443b7bde402553ff63f09d2b8c",
+"main.dart.js": "57d86bf68685c95746df64dd0d03caea"};
 // The application shell files that are downloaded before a service worker can
 // start.
 const CORE = ["main.dart.js",
