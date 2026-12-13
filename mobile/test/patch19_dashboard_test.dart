@@ -122,7 +122,7 @@ void main() {
     );
   });
 
-  testWidgets('بطاقة الربح بتعرض تكلفة البيع والمشتريات اللي في المخزون',
+  testWidgets('بطاقة الربح بتعرض تكلفة البيع والتنبيهات',
       (tester) async {
     await _run(
       tester,
@@ -138,10 +138,9 @@ void main() {
       },
       body: (_) async {
         expect(find.text('تكلفة البيع'), findsOneWidget);
-        // «المشتريات» ما بقتش تظهر كأنها بتتخصم من الربح.
         expect(find.text('المشتريات'), findsNothing);
-        expect(find.textContaining('مشتريات (مخزون)'), findsOneWidget);
-        expect(find.textContaining('مش ضمن الربح'), findsOneWidget);
+        // المشتريات بقت ضمن تكلفة البيع، فمفيش سطر منفصل ليها.
+        expect(find.textContaining('مشتريات (مخزون)'), findsNothing);
         expect(find.textContaining('أصناف بيعت بدون تكلفة'), findsOneWidget);
         expect(find.byKey(const Key('zero-cost-warning')), findsOneWidget);
       },

@@ -1,10 +1,9 @@
 """البند 20-6 — بطاقة صافي الربح في الرئيسية.
 
 يتحقق من:
-  * مبيعات 10,000 + شراء مخزون 2,000 اتباع بتكلفته = ربح 8,000،
-    والمشتريات مش بتتخصم تاني.
-  * البطاقة بترجع تكلفة المبيعات والمصروفات، والمشتريات اللي لسه في المخزون
-    كسطر منفصل.
+  * تكلفة المبيعات = مشتريات الفترة، وصافي الربح =
+    المبيعات − المشتريات − المصروفات (برنامج حسابات بدون نظام تكاليف).
+  * مبيعات 10,000 وشراء مخزون 2,000 = ربح 8,000 حتى لو الصنف تكلفته صفر.
   * صنف اتباع وتكلفته صفر بيظهر في «أصناف_بدون_تكلفة».
 """
 import os
@@ -98,9 +97,33 @@ def test_unsold_inventory_is_reported_separately(db, company):
 
     data = dashboard(company.id, start=today.replace(day=1), db=db)
     assert data["مشتريات_المخزون"] == "2000.00"
-    # المشتريات مش مصروف: الربح صفر.
-    assert data["صافي_الربح"] == "0.00"
+    # البضاعة اللي في المخزون مشتريات، فبتتخصم من الربح.
+    assert data["تكلفة_المبيعات"] == "2000.00"
+    assert data["صافي_الربح"] == "-2000.00"
     assert inventory_purchases(db, company.id, today.replace(day=1)) == D("2000.00")
+
+
+def test_accounting_only_card_uses_purchases_as_cost(db, company):
+    """السيناريو اللي المستخدم بلّغ عنه: شراء 2,000 بدون بنود أصناف
+    وبيعة 10,000 لصنف تكلفته صفر — الربح لازم 8,000 مش 10,000."""
+    product = _product(db, company.id, "صنف بدون تكلفة", "0")
+    today = date.today()
+    record_purchase(
+        db, company_id=company.id, entry_date=today, amount=D("2000"),
+        is_credit=False, method="cash", goes_to_inventory=True,
+    )
+    record_sale(
+        db, company_id=company.id, entry_date=today, amount=D("10000"),
+        is_credit=False, method="cash",
+        items=[{"product_id": product.id, "quantity": 1, "unit_price": "10000"}],
+    )
+    db.commit()
+
+    data = dashboard(company.id, start=today.replace(day=1), db=db)
+    assert data["مبيعات_الفترة"] == "10000.00"
+    assert data["تكلفة_المبيعات"] == "2000.00"
+    assert data["المصروفات"] == "0.00"
+    assert data["صافي_الربح"] == "8000.00"
 
 
 def test_item_sold_with_zero_cost_is_flagged(db, company):
@@ -114,7 +137,8 @@ def test_item_sold_with_zero_cost_is_flagged(db, company):
     db.commit()
 
     data = dashboard(company.id, start=today.replace(day=1), db=db)
-    assert data["تكلفة_المبيعات"] == "0.00"
+    assert D(data["تكلفة_المبيعات"]) == D("0")
+    assert data["صافي_الربح"] == "500.00"
     names = [r["name"] for r in data["أصناف_بدون_تكلفة"]]
     assert names == ["صنف بدون تكلفة"]
     assert data["أصناف_بدون_تكلفة"][0]["id"] == product.id

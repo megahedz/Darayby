@@ -1995,19 +1995,23 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
     receivable = party_ledger_balance(db, company_id, SystemAccountCode.ACCOUNTS_RECEIVABLE.value)
     payable = party_ledger_balance(db, company_id, SystemAccountCode.ACCOUNTS_PAYABLE.value)
     pl_period = profit_and_loss(db, company_id, start=month_start, end=today)
+    # البند 20-6 (تعديل): البرنامج حسابات فقط — مفيش نظام تكاليف يفصل
+    # المشتريات اللي اتباعت من اللي لسه في المخزون، فتكلفة المبيعات =
+    # مشتريات الفترة (اللي في المخزون + اللي اتخصم منها)، وصافي الربح =
+    # المبيعات − المشتريات − المصروفات.
+    purchases = period_purchases(db, company_id, month_start)
+    net_profit = pl_period["revenue"] - purchases - pl_period["operating_expenses"]
     return {
         "رصيد_الخزينة": str(cash), "رصيد_البنك": str(bank),
         "لدى_العملاء": str(receivable), "للموردين": str(payable),
-        "مبيعات_الفترة": str(pl_period["revenue"]), "المشتريات": str(period_purchases(db, company_id, month_start)),
-        # البند 20-6: الربح = مبيعات − تكلفة المبيعات − مصروفات، والمشتريات
-        # اللي لسه في المخزون بتتعرض لوحدها ومش ضمن الربح.
-        "تكلفة_المبيعات": str(pl_period["cogs"]),
+        "مبيعات_الفترة": str(pl_period["revenue"]), "المشتريات": str(purchases),
+        "تكلفة_المبيعات": str(purchases),
         "مشتريات_المخزون": str(
             Decimal("0.00") if _stock_is_off(db, company_id)
             else inventory_purchases(db, company_id, month_start)),
         "أصناف_بدون_تكلفة": zero_cost_sold_products(
             db, company_id, month_start, today),
-        "المصروفات": str(pl_period["operating_expenses"]), "صافي_الربح": str(pl_period["net_profit"]),
+        "المصروفات": str(pl_period["operating_expenses"]), "صافي_الربح": str(net_profit),
         "العملة": "ج.م",
         "مبيعات_آخر_6أشهر": monthly_sales_series(db, company_id, months=6),
         "أفضل_الأصناف": top_selling_products(db, company_id, month_start, today),
