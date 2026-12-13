@@ -226,6 +226,8 @@ def template_headers(return_key: str) -> Optional[tuple[str, list[str], list[str
 # ======================================================================
 def _payroll_rows(db: Session, preview: dict, fill_computed: bool) -> list[list[Any]]:
     rows: list[list[Any]] = []
+    settings = preview.get("settings") or {}
+    exemption = _money_or_zero(settings.get("personal_exemption"))
     for entry in preview["rows"]:
         emp = entry["employee"]
         line = entry["line"]
@@ -248,22 +250,70 @@ def _payroll_rows(db: Session, preview: dict, fill_computed: bool) -> list[list[
             else:
                 out.append("")
         if fill_computed:
-            # A, X, AZ, BA, BO, BV, CC and the employer shares.
+            # الأعمدة المحسوبة: الفترية (W, X, AZ, BA, BB, BC, BO, BP, BV, CC,
+            # CP, CQ) والسنوية (BF, BQ, BR, BU).
+            #   BP = صافي دخل الفترة = AZ − BO (بعد التأمينات والمبالغ المعفاة،
+            #        وقبل الإعفاء الشخصي لأنه بند سنوي).
+            #   BQ = الوعاء السنوي = BP × 12، و BF = الإعفاء الشخصي السنوي،
+            #   BR/BU = الضريبة السنوية المستحقة، BV = نصيب الفترة.
+            non_insurable = money(sum(
+                (money(i.amount) for i in entry["items"]
+                 if (i.kind or "earning") == "earning" and not i.insurable),
+                Decimal("0.00")))
+            exempt = money(sum(
+                (money(i.amount) for i in entry["items"]
+                 if (i.kind or "earning") == "earning" and not i.taxable),
+                Decimal("0.00")))
+            deductions = money(line.employee_si + line.uhi_employee + exempt)
+            annual_tax = _annual_tax_of(line)
+            treatment = (getattr(emp, "tax_treatment_code", None) or "01")
+
             def put(code: str, value) -> None:
                 idx = next(i for i, (c, _l, _k) in enumerate(PAYROLL_COLUMNS) if c == code)
                 out[idx] = value
+
             put("A", len(rows) + 1)
+            put("W", non_insurable)
             put("X", money(line.insurable_wage))
             put("AZ", money(line.gross))
             put("BA", money(line.employee_si))
-            put("BO", money(line.employee_si + line.uhi_employee + line.tax
-                           + line.martyrs_fund + line.other_deductions))
+            put("BB", money(line.uhi_employee))
+            put("BC", exempt)
+            put("BF", exemption)
+            put("BO", deductions)
+            put("BP", money(line.gross - deductions))
+            put("BQ", money((line.gross - deductions) * Decimal("12")))
+            if treatment == "01":
+                # العمالة الأصلية فقط — الضريبة القطعية (معاملة 02/03) لها
+                # أعمدتها BS/BT ومش داخلة في BR.
+                put("BR", annual_tax)
+                put("BU", annual_tax)
             put("BV", money(line.tax))
             put("CC", money(line.net_pay))
             put("CP", money(line.employer_si))
             put("CQ", money(line.uhi_employer))
         rows.append(out)
     return rows
+
+
+def _money_or_zero(value: Any) -> Decimal:
+    try:
+        return money(Decimal(str(value)))
+    except (ArithmeticError, TypeError, ValueError):
+        return money(0)
+
+
+def _annual_tax_of(line) -> Decimal:
+    """الضريبة السنوية المحسوبة على السطر — محفوظة في breakdown."""
+    import json
+    raw = getattr(line, "breakdown", None)
+    if not raw:
+        return money(0)
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return money(0)
+    return _money_or_zero(data.get("annual_tax"))
 
 
 def _wht_rows(preview: dict, fill_computed: bool) -> list[list[Any]]:
@@ -367,6 +417,12 @@ def build_return_csv(db: Session, company_id: int, period: str, return_key: str,
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\r\n")
     writer.writerow(headers_ar)
+    if return_key == "payroll":
+        # نموذج المصلحة سطرين رأس: العربي (صف 1) وأكواد الحقول (صف 2) — الـCSV
+        # لازم يطابق الـxlsx وإلا الملف مش صالح للرفع.
+        _h, codes, _r = _return_table(db, preview, return_key,
+                                      fill_computed=fill_computed)
+        writer.writerow(codes)
     for row in rows:
         writer.writerow([_csv_cell(v) for v in row])
     content = ("\ufeff" + buf.getvalue()).encode("utf-8")

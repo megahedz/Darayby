@@ -28,6 +28,8 @@ PHASES: dict[str, tuple[EncryptedField, ...]] = {
         # بيانات اتصال الموظف الشخصية (mobile/email/address غير موجودة في
         # الموديل؛ `phone` هو الحقل الفعلي).
         EncryptedField("employees", "phone", "موبايل الموظف"),
+        # Patch 23: تعويض يدوي لحصة العامل في التأمينات — مبلغ حساس.
+        EncryptedField("employees", "insurance_override_amount", "تأمينات يدوية للموظف"),
         # هوية الأطراف في مستندات المصلحة.
         EncryptedField("customers", "national_id_or_passport", "هوية العميل"),
         EncryptedField("suppliers", "national_id_or_passport", "هوية المورد"),

@@ -399,6 +399,56 @@ class _Banner extends StatelessWidget {
 }
 
 /// تعريف موظف — الحقول التي يحتاجها إقرار المرتبات + هيكل الأجر الشهري.
+
+/// بند من بنود هيكل الأجر: اسم ومبلغ/ساعات ونوع حساب وأعلام الضريبة والتأمينات.
+class _Comp {
+  _Comp({
+    String name = 'بدل',
+    String amount = '0',
+    String hours = '0',
+    this.calcKind = 'fixed',
+    this.taxable = true,
+    this.insurable = true,
+    this.columnCode,
+  })  : name = TextEditingController(text: name),
+        amount = TextEditingController(text: amount),
+        hours = TextEditingController(text: hours);
+
+  final TextEditingController name;
+  final TextEditingController amount;
+  final TextEditingController hours;
+  String calcKind;          // fixed / overtime / holiday
+  bool taxable;
+  bool insurable;
+  String? columnCode;       // عمود الإقرار (AB..AY) — فاضي للمعفى
+
+  void dispose() {
+    name.dispose();
+    amount.dispose();
+    hours.dispose();
+  }
+}
+
+/// البنود اللي طلبها صاحب العمل. المصدر الرسمي هو الخادم
+/// (`/payroll/components/presets` ← backend/app/accounting/payroll_components.py)
+/// والقائمة دي لازم تفضل مطابقة له.
+const _presets = <(String, String?, bool, bool, String)>[
+  ('مكافأة', 'AC', true, true, 'fixed'),
+  ('بدل مواصلات', null, false, false, 'fixed'),
+  ('بدل وجبات', 'AN', true, true, 'fixed'),
+  ('بدل انتظام', 'AN', true, true, 'fixed'),
+  ('بدل إجازة', 'AK', true, true, 'fixed'),
+  ('ساعات عمل إضافي', 'AC', true, true, 'overtime'),
+  ('ساعات يوم عطلة رسمية', 'AC', true, true, 'holiday'),
+];
+
+/// خيارات نوع البند — نفس قيم calc_kind في الخادم.
+const _calcKindOptions = <(String, String)>[
+  ('fixed', 'مبلغ ثابت'),
+  ('overtime', 'ساعات إضافي'),
+  ('holiday', 'ساعات عطلة'),
+];
+
 class EmployeeSheet extends StatefulWidget {
   const EmployeeSheet({super.key, this.employee});
 
@@ -416,10 +466,12 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
   late final TextEditingController _phone;
   late final TextEditingController _job;
   late final TextEditingController _insuranceNo;
-  final List<(TextEditingController, TextEditingController)> _components = [];
+  late final TextEditingController _insuranceAmount;
+  final List<_Comp> _components = [];
   String _nationality = '01';
   String _treatment = '01';
   String _uhi = '01';
+  bool _insuranceOverride = false;
   bool _saving = false;
 
   @override
@@ -432,31 +484,36 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
     _phone = TextEditingController(text: e['phone'] as String? ?? '');
     _job = TextEditingController(text: e['job_title'] as String? ?? '');
     _insuranceNo = TextEditingController(text: e['insurance_no'] as String? ?? '');
+    _insuranceOverride = e['insurance_override'] == true;
+    final manual = e['insurance_override_amount'];
+    _insuranceAmount = TextEditingController(text: manual == null ? '' : '$manual');
     _nationality = e['nationality_code'] as String? ?? '01';
     _treatment = e['tax_treatment_code'] as String? ?? '01';
     _uhi = e['uhi_status'] as String? ?? '01';
     for (final c in (e['components'] as List<dynamic>? ?? const [])) {
       if (c is Map<String, dynamic>) {
-        _components.add((
-          TextEditingController(text: c['name_ar'] as String? ?? ''),
-          TextEditingController(text: c['amount'] as String? ?? '0'),
+        _components.add(_Comp(
+          name: c['name_ar'] as String? ?? '',
+          amount: '${c['amount'] ?? '0'}',
+          hours: '${c['hours'] ?? '0'}',
+          calcKind: c['calc_kind'] as String? ?? 'fixed',
+          taxable: c['taxable'] != false,
+          insurable: c['insurable'] != false,
+          columnCode: c['column_code'] as String?,
         ));
       }
     }
     if (_components.isEmpty) {
-      _components.add((
-        TextEditingController(text: 'أجر أساسي'),
-        TextEditingController(text: '0'),
-      ));
+      _components.add(_Comp(name: 'أجر أساسي', columnCode: 'AB'));
     }
   }
 
   @override
   void dispose() {
     for (final c in _components) {
-      c.$1.dispose();
-      c.$2.dispose();
+      c.dispose();
     }
+    _insuranceAmount.dispose();
     _name.dispose();
     _code.dispose();
     _nationalId.dispose();
@@ -479,6 +536,14 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
           .showSnackBar(const SnackBar(content: Text('الرقم القومي لازم يكون 14 رقمًا')));
       return;
     }
+    final manualInsurance = _insuranceAmount.text.trim();
+    if (_insuranceOverride &&
+        (manualInsurance.isEmpty ||
+            (double.tryParse(manualInsurance) ?? -1) < 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('اكتب مبلغ التأمينات اليدوي أو اقفل الخيار')));
+      return;
+    }
     setState(() => _saving = true);
     try {
       await _api.saveEmployee(
@@ -494,18 +559,29 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
           'tax_treatment_code': _treatment,
           'uhi_status': _uhi,
           'insurance_no': _insuranceNo.text.trim(),
+          'insurance_override': _insuranceOverride,
+          'insurance_override_amount':
+              _insuranceOverride ? manualInsurance : '',
           'components': [
-            for (var i = 0; i < _components.length; i++)
-              if (_components[i].$1.text.trim().isNotEmpty)
+            for (final c in _components)
+              if (c.name.text.trim().isNotEmpty)
                 {
-                  'name_ar': _components[i].$1.text.trim(),
+                  'name_ar': c.name.text.trim(),
                   'kind': 'earning',
-                  'column_code': i == 0 ? 'AB' : 'AC',
-                  'amount': _components[i].$2.text.trim().isEmpty
+                  'column_code': c.columnCode,
+                  'amount': c.calcKind == 'fixed'
+                      ? (c.amount.text.trim().isEmpty
+                          ? '0'
+                          : c.amount.text.trim())
+                      : '0',
+                  'hours': c.calcKind == 'fixed'
                       ? '0'
-                      : _components[i].$2.text.trim(),
-                  'taxable': true,
-                  'insurable': i == 0,
+                      : (c.hours.text.trim().isEmpty
+                          ? '0'
+                          : c.hours.text.trim()),
+                  'taxable': c.taxable,
+                  'insurable': c.insurable,
+                  'calc_kind': c.calcKind,
                 },
           ],
         },
@@ -621,6 +697,25 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
               onChanged: (v) => setState(() => _uhi = v ?? '01'),
             ),
             const SizedBox(height: 18),
+            // التأمينات: حساب تلقائي أو مبلغ يدوي لكل موظف (Patch 23).
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _insuranceOverride,
+              onChanged: (v) => setState(() => _insuranceOverride = v),
+              title: const Text('تأمينات بمبلغ يدوي',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                  'المبلغ ده هو اللي هيتخصم فعلًا وهيدخل وعاء الضريبة بدل حساب البرنامج.',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
+            ),
+            if (_insuranceOverride)
+              TextField(
+                controller: _insuranceAmount,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                    labelText: 'حصة العامل في التأمينات (ج.م شهريًا)'),
+              ),
+            const SizedBox(height: 18),
             Row(
               children: [
                 const Expanded(
@@ -628,49 +723,131 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                 ),
                 TextButton.icon(
-                  onPressed: () => setState(() => _components.add((
-                        TextEditingController(text: 'بدل'),
-                        TextEditingController(text: '0'),
-                      ))),
+                  onPressed: () => setState(() => _components.add(
+                      _Comp(columnCode: _components.isEmpty ? 'AB' : 'AN'))),
                   icon: const Icon(AppIcons.add, size: 20),
                   label: const Text('بند'),
                 ),
               ],
             ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final preset in _presets)
+                  ActionChip(
+                    label: Text(preset.$1,
+                        style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () => setState(() => _components.add(_Comp(
+                          name: preset.$1,
+                          columnCode: preset.$2,
+                          taxable: preset.$3,
+                          insurable: preset.$4,
+                          calcKind: preset.$5,
+                        ))),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
             for (var i = 0; i < _components.length; i++)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _components[i].$1,
-                        decoration: const InputDecoration(labelText: 'البند'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: _components[i].name,
+                            decoration: const InputDecoration(labelText: 'البند'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: DropdownButtonFormField<String>(
+                            value: _components[i].calcKind,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'النوع'),
+                            items: [
+                              for (final option in _calcKindOptions)
+                                DropdownMenuItem(
+                                  value: option.$1,
+                                  child: Text(option.$2,
+                                      style: const TextStyle(fontSize: 12)),
+                                ),
+                            ],
+                            onChanged: (v) => setState(
+                                () => _components[i].calcKind = v ?? 'fixed'),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _components.length == 1
+                              ? null
+                              : () => setState(() {
+                                    _components[i].dispose();
+                                    _components.removeAt(i);
+                                  }),
+                          icon: const Icon(AppIcons.delete, size: 20),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _components[i].$2,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'المبلغ'),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _components.length == 1
-                          ? null
-                          : () => setState(() {
-                                _components[i].$1.dispose();
-                                _components[i].$2.dispose();
-                                _components.removeAt(i);
-                              }),
-                      icon: const Icon(AppIcons.delete, size: 20),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _components[i].calcKind == 'fixed'
+                              ? TextField(
+                                  controller: _components[i].amount,
+                                  keyboardType: TextInputType.number,
+                                  decoration:
+                                      const InputDecoration(labelText: 'المبلغ'),
+                                )
+                              : TextField(
+                                  controller: _components[i].hours,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                      labelText: 'عدد الساعات (المبلغ يتحسب)'),
+                                ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                value: _components[i].taxable,
+                                onChanged: (v) => setState(
+                                    () => _components[i].taxable = v),
+                                title: const Text('خاضع للضريبة',
+                                    style: TextStyle(fontSize: 11.5)),
+                              ),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                value: _components[i].insurable,
+                                onChanged: (v) => setState(
+                                    () => _components[i].insurable = v),
+                                title: const Text('خاضع للتأمينات',
+                                    style: TextStyle(fontSize: 11.5)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+            Text(
+              'بنود الساعات: أجر الساعة = الأجر الثابت ÷ (أيام الشهر × ساعات اليوم)، '
+              'وساعة الإضافي = أجر الساعة + 35% (قانون العمل 14/2025 م.121)، '
+              'وساعة العطلة الرسمية = 3 أمثال أجر الساعة (م.129).',
+              style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+            ),
             const SizedBox(height: 8),
             Text(
               'الحساب تقريبي لحين اعتماد معدلات السنة من الإعدادات.',
@@ -709,8 +886,15 @@ class _PayrollSettingsSheetState extends State<PayrollSettingsSheet> {
     'insurable_max': 'الحد الأقصى لأجر التأمين',
     'employee_si_rate': 'نسبة العامل في التأمينات %',
     'employer_si_rate': 'نسبة صاحب العمل %',
+    'uhi_employee_rate': 'التأمين الصحي — العامل %',
+    'uhi_employer_rate': 'التأمين الصحي — صاحب العمل %',
     'personal_exemption': 'الإعفاء الشخصي السنوي',
     'flat_tax_rate': 'نسبة الضريبة القطعية %',
+    'overtime_day_premium': 'علاوة ساعة إضافي نهارًا % (ق. العمل 14/2025 م.121)',
+    'overtime_night_premium': 'علاوة ساعة إضافي ليلًا % (م.121)',
+    'holiday_premium': 'علاوة ساعة العطلة الرسمية % (م.129)',
+    'work_days_per_month': 'أيام الشهر (لحساب أجر الساعة)',
+    'work_hours_per_day': 'ساعات اليوم (لحساب أجر الساعة)',
   };
 
   @override
@@ -954,6 +1138,31 @@ class _PayrollRunScreenState extends State<PayrollRunScreen> {
                                       Expanded(child: _Cell('صافي', _money(line['net_pay']))),
                                     ],
                                   ),
+                                  if (line['insurance_manual'] == true)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        'تأمينات يدوية: ${_money(line['insurance_manual_amount'])} ج.م',
+                                        style: TextStyle(
+                                            fontSize: 11, color: AppColors.accent),
+                                      ),
+                                    ),
+                                  if ((line['items'] as List<dynamic>? ?? const [])
+                                      .isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        [
+                                          for (final item
+                                              in (line['items'] as List<dynamic>))
+                                            if (item is Map<String, dynamic>)
+                                              '${item['name_ar']}: ${_money(item['amount'])}'
+                                                  '${(item['calc_kind'] ?? 'fixed') == 'fixed' ? '' : ' (${_money(item['hours'])} ساعة)'}',
+                                        ].join(' · '),
+                                        style: TextStyle(
+                                            fontSize: 10.5, color: AppColors.muted),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),

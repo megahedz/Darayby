@@ -3979,6 +3979,10 @@ def _employee_payload(emp) -> dict:
         "original_employer_tax_reg_no": emp.original_employer_tax_reg_no,
         "insurance_status_code": emp.insurance_status_code,
         "insurance_no": emp.insurance_no,
+        "insurance_override": bool(emp.insurance_override),
+        "insurance_override_amount": (
+            str(emp.insurance_override_amount)
+            if emp.insurance_override_amount is not None else None),
         "insurance_start_date": emp.insurance_start_date.isoformat() if emp.insurance_start_date else None,
         "previous_period_instalment": str(emp.previous_period_instalment),
         "end_of_service_date": emp.end_of_service_date.isoformat() if emp.end_of_service_date else None,
@@ -3990,7 +3994,8 @@ def _employee_payload(emp) -> dict:
         "components": [
             {"id": c.id, "name_ar": c.name_ar, "kind": c.kind,
              "column_code": c.column_code, "amount": str(c.amount),
-             "taxable": c.taxable, "insurable": c.insurable}
+             "taxable": c.taxable, "insurable": c.insurable,
+             "calc_kind": c.calc_kind or "fixed", "hours": str(c.hours or 0)}
             for c in sorted(emp.components, key=lambda c: (c.position, c.id or 0))
         ],
     }
@@ -4262,6 +4267,17 @@ def update_wht_deduction(
 
 
 # ---------------------------------------------------------------- payroll
+@scoped.get("/payroll/components/presets")
+def payroll_component_presets(
+    company_id: int,
+    membership: CompanyUser = Depends(verify_company_access),
+):
+    """بنود المرتبات القياسية اللي طلبها صاحب العمل — مصدر واحد للواجهة."""
+    from app.accounting.payroll_components import presets_payload
+    _require_payroll(membership)
+    return {"components": presets_payload()}
+
+
 @scoped.get("/payroll/settings/{year}")
 def payroll_settings_get(
     company_id: int, year: int,
@@ -4283,6 +4299,11 @@ def payroll_settings_get(
         "flat_tax_rate": str(s.flat_tax_rate), "stamp_duty": str(s.stamp_duty),
         "martyrs_rate": str(s.martyrs_rate), "disability_rate": str(s.disability_rate),
         "max_days": s.max_days,
+        "overtime_day_premium": str(s.overtime_day_premium),
+        "overtime_night_premium": str(s.overtime_night_premium),
+        "holiday_premium": str(s.holiday_premium),
+        "work_days_per_month": s.work_days_per_month,
+        "work_hours_per_day": s.work_hours_per_day,
         "confirmed_at": s.confirmed_at.isoformat() if s.confirmed_at else None,
         "brackets": [
             {"up_to": str(b.up_to) if b.up_to is not None else None, "rate": str(b.rate)}
@@ -4304,12 +4325,14 @@ def payroll_settings_put(
     s = get_settings(db, company_id, year)
     numeric = ("insurable_min", "insurable_max", "employee_si_rate", "employer_si_rate",
                "uhi_employee_rate", "uhi_employer_rate", "personal_exemption",
-               "flat_tax_rate", "stamp_duty", "martyrs_rate", "disability_rate")
+               "flat_tax_rate", "stamp_duty", "martyrs_rate", "disability_rate",
+               "overtime_day_premium", "overtime_night_premium", "holiday_premium")
     for key in numeric:
         if key in payload and payload[key] not in (None, ""):
             setattr(s, key, Decimal(str(payload[key])))
-    if payload.get("max_days") not in (None, ""):
-        s.max_days = int(payload["max_days"])
+    for key in ("max_days", "work_days_per_month", "work_hours_per_day"):
+        if payload.get(key) not in (None, ""):
+            setattr(s, key, int(payload[key]))
     if isinstance(payload.get("brackets"), list) and payload["brackets"]:
         db.query(PayrollTaxBracket).filter(PayrollTaxBracket.settings_id == s.id).delete()
         for i, b in enumerate(payload["brackets"]):
@@ -4386,6 +4409,15 @@ def _fill_employee(emp, payload: dict) -> None:
             setattr(emp, key, date.fromisoformat(value) if value else None)
     if "previous_period_instalment" in payload and payload["previous_period_instalment"] not in (None, ""):
         emp.previous_period_instalment = Decimal(str(payload["previous_period_instalment"]))
+    # Patch 23: حصة التأمينات اليدوية — لو المفتاح مقفول المبلغ بيتشال.
+    if "insurance_override" in payload:
+        emp.insurance_override = bool(payload["insurance_override"])
+    if "insurance_override_amount" in payload:
+        value = payload["insurance_override_amount"]
+        emp.insurance_override_amount = (
+            Decimal(str(value)) if value not in (None, "") else None)
+    if emp.insurance_override and emp.insurance_override_amount is None:
+        raise HTTPException(400, "اكتب مبلغ التأمينات اليدوي أو اقفل الخيار.")
     for key in ("non_working_wives", "dependents"):
         if payload.get(key) not in (None, ""):
             setattr(emp, key, int(payload[key]))
@@ -4406,6 +4438,8 @@ def _replace_components(db: Session, emp, components: list) -> None:
             amount=Decimal(str(c.get("amount") or 0)),
             taxable=bool(c.get("taxable", True)), insurable=bool(c.get("insurable", True)),
             position=i,
+            calc_kind=(c.get("calc_kind") or "fixed"),
+            hours=Decimal(str(c.get("hours") or 0)),
         ))
     db.flush()
 
@@ -4518,6 +4552,11 @@ def payroll_run_get(
             "id": line.id, "employee_id": line.employee_id,
             "employee_name": emp.full_name if emp else "",
             "days_worked": line.days_worked,
+            "insurance_manual": bool(emp.insurance_override) if emp else False,
+            "insurance_manual_amount": (
+                str(emp.insurance_override_amount)
+                if emp is not None and emp.insurance_override
+                and emp.insurance_override_amount is not None else None),
             "gross": str(line.gross), "insurable_wage": str(line.insurable_wage),
             "employee_si": str(line.employee_si), "employer_si": str(line.employer_si),
             "uhi_employee": str(line.uhi_employee), "uhi_employer": str(line.uhi_employer),
@@ -4527,7 +4566,8 @@ def payroll_run_get(
             "breakdown": line.breakdown,
             "items": [
                 {"name_ar": i.name_ar, "kind": i.kind, "column_code": i.column_code,
-                 "amount": str(i.amount), "taxable": i.taxable, "insurable": i.insurable}
+                 "amount": str(i.amount), "taxable": i.taxable, "insurable": i.insurable,
+                 "calc_kind": i.calc_kind or "fixed", "hours": str(i.hours or 0)}
                 for i in sorted(line.items, key=lambda i: i.id)
             ],
         })
@@ -4578,6 +4618,8 @@ def payroll_line_update(
                     amount=Decimal(str(item.get("amount") or 0)),
                     taxable=bool(item.get("taxable", True)),
                     insurable=bool(item.get("insurable", True)),
+                    calc_kind=(item.get("calc_kind") or "fixed"),
+                    hours=Decimal(str(item.get("hours") or 0)),
                 ))
             db.flush()
         db.refresh(line)
