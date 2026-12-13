@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../core/friendly_error.dart';
 import '../../core/session.dart';
 import '../../core/unsaved_changes.dart';
@@ -497,9 +498,11 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
       mergedItems.add(i);
       if (i.productId != null) seenIds.add(i.productId!);
     }
-    // التحقق من كميات الأصناف (بعد الدمج) مقابل الرصيد المتاح.
+    // التحقق من كميات الأصناف (بعد الدمج) مقابل الرصيد المتاح — يتخطاه
+    // لما المخزون متوقف، لأن مفيش أرصدة أصلًا تتحقق (البند 20-5).
     for (final i in mergedItems) {
-      if (i.lineTotal > 0 && i.productId != null && i.currentStock > 0 &&
+      if (!CompanyFeatures.instance.stockHidden &&
+          i.lineTotal > 0 && i.productId != null && i.currentStock > 0 &&
           i.quantity > i.currentStock) {
         _toast('الكمية المطلوبة من «${i.name}» أكبر من الرصيد المتاح (${AppFmt.num(i.currentStock)})');
         return;
@@ -1176,7 +1179,10 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             padding: const EdgeInsets.only(top: 6, right: 36),
             child: Row(
               children: [
-                if (item.productId != null && item.currentStock >= 0)
+                // رصيد الصنف ما يظهرش والمخزون متوقف.
+                if (item.productId != null &&
+                    item.currentStock >= 0 &&
+                    !CompanyFeatures.instance.stockHidden)
                   Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Text(

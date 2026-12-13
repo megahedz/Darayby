@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/page_layout.dart';
@@ -212,6 +213,22 @@ class _StocktakeScreenState extends State<StocktakeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // المخزون متوقف → مفيش جرد. الشاشة مش في القوائم، ودي حماية لو اتفتحت
+    // من لينك قديم أو من مسح باركود (البند 20-5).
+    if (CompanyFeatures.instance.stockHidden) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: const AppHeader(title: 'الجرد بالباركود', showBack: true),
+        body: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(
+            'المخزون متوقف من إعدادات الشركة — الجرد مش متاح. '
+            'فعّل المخزون الأول؛ القيود والأرصدة القديمة زي ما هي.',
+            style: TextStyle(fontSize: 13.5, height: 1.6, color: AppColors.textSecondary),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: const AppHeader(title: 'الجرد بالباركود', showBack: true),

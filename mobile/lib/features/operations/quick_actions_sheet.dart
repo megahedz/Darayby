@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/company_features.dart';
 import '../../core/friendly_error.dart';
 import '../../ui/attachment_field.dart';
 import '../../ui/theme.dart';
@@ -141,7 +142,9 @@ class _InvoiceFormState extends State<_InvoiceForm> {
         res = await _api.postPurchase(
           companyId: AppConfig.companyId, amount: amount, isCredit: _isCredit,
           method: _method, supplierId: _isCredit ? _selectedPartyId : null,
-          goesToInventory: _goesToInventory,
+          // مفيش رصيد أصناف يتحرك والمخزون متوقف (البند 20-5).
+          goesToInventory:
+              _goesToInventory && !CompanyFeatures.instance.stockHidden,
         );
       }
       final savedId = res['invoice_id'] as int?;
@@ -244,9 +247,10 @@ class _InvoiceFormState extends State<_InvoiceForm> {
                 onChanged: (v) => setState(() => _selectedPartyId = v),
               ),
           ],
-          if (!_isSale) ...[
+          if (!_isSale && !CompanyFeatures.instance.stockHidden) ...[
             const SizedBox(height: 12),
             CheckboxListTile(
+              key: const Key('quick-goes-to-inventory'),
               value: _goesToInventory,
               onChanged: (v) => setState(() => _goesToInventory = v ?? false),
               title: const Text('بضاعة تُضاف إلى رصيد الأصناف'),
