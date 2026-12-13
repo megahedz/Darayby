@@ -361,7 +361,7 @@ class _BottomBar extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onNew;
 
-  static const double height = 98;
+  static const double height = 104;
 
   @override
   Widget build(BuildContext context) {
@@ -383,7 +383,7 @@ class _BottomBar extends StatelessWidget {
               left: 14,
               right: 14,
               bottom: 10,
-              height: 66,
+              height: 72,
               child: GlassSurface(
                 child: Material(
                   type: MaterialType.transparency,
@@ -437,14 +437,14 @@ class _BottomBar extends StatelessWidget {
                       pill: true,
                     )
                   : AppDuotoneIcon(
-                      icon: icon, color: AppColors.muted, size: 24),
+                      icon: icon, color: AppColors.muted, size: 28),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 11.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? AppColors.accent : AppColors.muted,
             ),

@@ -14,7 +14,7 @@ class AppIconBadgeSize {
   static const double card = 56;
 
   /// الشريط السفلي.
-  static const double nav = 28;
+  static const double nav = 32;
 }
 
 /// الشارة الوحيدة المسموح بها لعرض أيقونة داخل مربع/دائرة ملوّنة.
