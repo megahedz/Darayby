@@ -2040,11 +2040,57 @@ def list_accounts(company_id: int, db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------- opening balances
-def _opening_balance_entry(db: Session, company_id: int) -> Optional[JournalEntry]:
-    return db.query(JournalEntry).filter(
+def _live_opening_entry_list(db: Session, company_id: int) -> list[JournalEntry]:
+    """قيود الأرصدة الافتتاحية السارية: اللي لسه ما اتعملهاش قيد عكس (البند 20-2).
+
+    بعد التصحيح بيفضل القيد القديم في الدفاتر (ممنوع الحذف) لكنه ملغى بقيد
+    عكس، فبيخرج من القائمة دي.
+    """
+    entries = db.query(JournalEntry).filter(
         JournalEntry.company_id == company_id,
         JournalEntry.reference_type == "opening_balance",
-    ).order_by(JournalEntry.id.asc()).first()
+    ).order_by(JournalEntry.id.asc()).all()
+    reversed_ids = {
+        e.is_reversal_of
+        for e in db.query(JournalEntry).filter(
+            JournalEntry.company_id == company_id,
+            JournalEntry.is_reversal_of.isnot(None),
+        ).all()
+    }
+    return [e for e in entries if e.id not in reversed_ids]
+
+
+def _opening_balance_entry(db: Session, company_id: int) -> Optional[JournalEntry]:
+    live = _live_opening_entry_list(db, company_id)
+    return live[-1] if live else None
+
+
+def _opening_balances_of(entry: Optional[JournalEntry]) -> dict:
+    """أرصدة النموذج كما تُقرأ من القيد: كل مبلغ = مدين − دائن لحساب الدور."""
+    amounts: dict[str, Decimal] = {}
+    fixed_account: Optional[str] = None
+    if entry is not None:
+        for line in entry.lines:
+            role = (line.account.system_role or "").strip()
+            if not role:
+                continue
+            amounts[role] = amounts.get(role, Decimal("0.00")) + line.debit - line.credit
+            if role.startswith("FA_") and fixed_account is None:
+                fixed_account = line.account.code
+    fixed_assets = sum(
+        (v for k, v in amounts.items() if k.startswith("FA_")), Decimal("0.00")
+    )
+    return {
+        "cash": str(amounts.get("CASH", Decimal("0.00"))),
+        "bank": str(amounts.get("BANK", Decimal("0.00"))),
+        "customers": str(amounts.get("AR_CONTROL", Decimal("0.00"))),
+        "inventory": str(amounts.get("INVENTORY", Decimal("0.00"))),
+        "fixed_assets": str(fixed_assets),
+        "fixed_assets_account": fixed_account,
+        "suppliers": str(-amounts.get("AP_CONTROL", Decimal("0.00"))),
+        "capital": str(-amounts.get("OWNER_CAPITAL", Decimal("0.00"))),
+        "retained_difference": str(amounts.get("RETAINED_EARNINGS", Decimal("0.00"))),
+    }
 
 
 @scoped.get("/opening-balances")
@@ -2057,13 +2103,15 @@ def get_opening_balances(company_id: int, db: Session = Depends(get_db)):
     entry = _opening_balance_entry(db, company_id)
     if entry is None:
         return {"posted": False, "journal_entry_id": None, "entry_date": None,
-                "total": "0.00", "lines": []}
+                "total": "0.00", "lines": [],
+                "balances": _opening_balances_of(None)}
     debit = sum((l.debit for l in entry.lines), Decimal("0.00"))
     return {
         "posted": True,
         "journal_entry_id": entry.id,
         "entry_date": entry.entry_date.isoformat(),
         "total": str(debit),
+        "balances": _opening_balances_of(entry),
         "lines": [{
             "account": f"{l.account.code} — {l.account.name_ar}",
             "role": l.account.system_role,
@@ -2098,9 +2146,137 @@ def post_opening_balances(
     from app.accounting.erp_posting import ErpLine, ErpPostingError, opening_balance
     from app.accounting.periods import PeriodLockedError, ensure_period_open
 
-    existing = _opening_balance_entry(db, company_id)
-    if existing is not None:
-        raise HTTPException(400, "الأرصدة الافتتاحية مسجلة بالفعل. أي تعديل بعد الترحيل يكون بقيد عكس.")
+    if _live_opening_entry_list(db, company_id):
+        raise HTTPException(
+            400,
+            "الأرصدة الافتتاحية مسجلة بالفعل. أي تعديل بعد الترحيل يكون بقيد عكس "
+            "من «تصحيح الأرصدة الافتتاحية».",
+        )
+
+    entry_date = entry_date or date.today()
+    try:
+        ensure_period_open(db, company_id, entry_date)
+    except PeriodLockedError as e:
+        raise HTTPException(400, str(e))
+
+    lines, debit_total = _opening_lines(
+        db, company_id, cash=cash, bank=bank, customers=customers,
+        inventory=inventory, fixed_assets=fixed_assets,
+        fixed_assets_account=fixed_assets_account, suppliers=suppliers,
+        capital=capital, capital_auto=capital_auto,
+        post_difference_to_retained=post_difference_to_retained,
+    )
+
+    try:
+        entry = opening_balance(db, company_id=company_id, entry_date=entry_date, lines=lines)
+    except ErpPostingError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {
+        "journal_entry_id": entry.id, "status": "ok", "total": str(debit_total),
+        "owner_capital": str(sum((l.credit for l in lines if l.role == "OWNER_CAPITAL"),
+                                  Decimal("0.00"))),
+        "retained_difference": str(
+            sum((l.credit - l.debit for l in lines if l.role == "RETAINED_EARNINGS"),
+                Decimal("0.00"))),
+    }
+
+
+@scoped.post("/opening-balances/correct")
+def correct_opening_balances(
+    company_id: int,
+    reason: str = "",
+    cash: Decimal = Decimal("0"), bank: Decimal = Decimal("0"),
+    customers: Decimal = Decimal("0"), inventory: Decimal = Decimal("0"),
+    fixed_assets: Decimal = Decimal("0"), suppliers: Decimal = Decimal("0"),
+    capital: Optional[Decimal] = None,
+    fixed_assets_account: Optional[str] = None,
+    entry_date: Optional[date] = None,
+    capital_auto: bool = False,
+    post_difference_to_retained: bool = False,
+    record: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db)):
+    """تصحيح الأرصدة الافتتاحية (البند 20-2): عكس القيد القديم + قيد جديد.
+
+    القيد المرحّل لا يُعدَّل ولا يُحذف: الاتنين بيتسجلوا في معاملة واحدة،
+    والسبب بيتسجل في سجل التدقيق. الفترة المقفولة بترفض العملية كلها.
+    """
+    from app.accounting.engine import AccountingService
+    from app.accounting.erp_posting import ErpPostingError, opening_balance
+    from app.accounting.periods import PeriodLockedError, ensure_period_open
+
+    live = _live_opening_entry_list(db, company_id)
+    if not live:
+        raise HTTPException(404, "مفيش أرصدة افتتاحية مسجلة تتصحح.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise HTTPException(400, "سبب التصحيح مطلوب في سجل التدقيق.")
+
+    entry_date = entry_date or date.today()
+    try:
+        ensure_period_open(db, company_id, entry_date)
+    except PeriodLockedError as e:
+        raise HTTPException(400, str(e))
+
+    # كل التحقق بيحصل قبل أي كتابة، فالمعاملة إما تكمل كلها أو تتلغي كلها.
+    lines, debit_total = _opening_lines(
+        db, company_id, cash=cash, bank=bank, customers=customers,
+        inventory=inventory, fixed_assets=fixed_assets,
+        fixed_assets_account=fixed_assets_account, suppliers=suppliers,
+        capital=capital, capital_auto=capital_auto,
+        post_difference_to_retained=post_difference_to_retained,
+    )
+
+    try:
+        for old in live:
+            AccountingService.reverse_journal_entry(
+                db, company_id=company_id, original_entry=old,
+                entry_date=entry_date,
+                description=f"عكس أرصدة افتتاحية — {reason}",
+            )
+        entry = opening_balance(
+            db, company_id=company_id, entry_date=entry_date, lines=lines,
+            description=f"أرصدة افتتاحية (مصححة) — {reason}",
+        )
+        db.add(AuditLog(
+            company_id=company_id, user_id=getattr(record, "user_id", None),
+            action="correct_opening_balance", entity_type="journal_entry",
+            entity_id=entry.id,
+            old_value=",".join(str(o.id) for o in live),
+            new_value=f"{reason}|{debit_total}",
+        ))
+        db.commit()
+    except ErpPostingError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "journal_entry_id": entry.id, "status": "ok", "total": str(debit_total),
+        "reversed_entry_ids": [o.id for o in live],
+        "owner_capital": str(sum((l.credit for l in lines if l.role == "OWNER_CAPITAL"),
+                                  Decimal("0.00"))),
+        "retained_difference": str(
+            sum((l.credit - l.debit for l in lines if l.role == "RETAINED_EARNINGS"),
+                Decimal("0.00"))),
+    }
+
+
+def _opening_lines(
+    db: Session, company_id: int, *,
+    cash: Decimal = Decimal("0"), bank: Decimal = Decimal("0"),
+    customers: Decimal = Decimal("0"), inventory: Decimal = Decimal("0"),
+    fixed_assets: Decimal = Decimal("0"), suppliers: Decimal = Decimal("0"),
+    capital: Optional[Decimal] = None,
+    fixed_assets_account: Optional[str] = None,
+    capital_auto: bool = False,
+    post_difference_to_retained: bool = False,
+) -> tuple[list, Decimal]:
+    """سطور القيد الافتتاحي بعد التحقق — مستخدمة في التسجيل وفي التصحيح (20-2)."""
+    from app.accounting.erp_posting import ErpLine
 
     def amount(value: Decimal, label: str) -> Decimal:
         if value < 0:
@@ -2114,13 +2290,7 @@ def post_opening_balances(
     fixed_assets = amount(fixed_assets, "الأصول الثابتة")
     suppliers = amount(suppliers, "الموردون")
     capital_value = None if capital is None else amount(capital, "رأس المال")
-    entry_date = entry_date or date.today()
     fixed_assets_account = (fixed_assets_account or "").strip()
-
-    try:
-        ensure_period_open(db, company_id, entry_date)
-    except PeriodLockedError as e:
-        raise HTTPException(400, str(e))
 
     lines: list[ErpLine] = []
     if cash: lines.append(ErpLine(role="CASH", debit=cash))
@@ -2186,21 +2356,7 @@ def post_opening_balances(
         )
     if debit_total == 0:
         raise HTTPException(400, "أدخل رصيدًا واحدًا على الأقل.")
-
-    try:
-        entry = opening_balance(db, company_id=company_id, entry_date=entry_date, lines=lines)
-    except ErpPostingError as e:
-        db.rollback()
-        raise HTTPException(400, str(e))
-    db.commit()
-    return {
-        "journal_entry_id": entry.id, "status": "ok", "total": str(debit_total),
-        "owner_capital": str(sum((l.credit for l in lines if l.role == "OWNER_CAPITAL"),
-                                  Decimal("0.00"))),
-        "retained_difference": str(
-            sum((l.credit - l.debit for l in lines if l.role == "RETAINED_EARNINGS"),
-                Decimal("0.00"))),
-    }
+    return lines, debit_total
 
 
 # ---------------------------------------------------------------- fixed assets

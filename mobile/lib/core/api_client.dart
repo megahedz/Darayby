@@ -185,6 +185,39 @@ class ApiClient {
     }, useQueryParams: true);
   }
 
+  /// تصحيح الأرصدة الافتتاحية (البند 20-2): السيرفر يعمل قيد عكس للقيد
+  /// السابق ثم قيدًا جديدًا بنفس القيم المرسلة، في معاملة واحدة.
+  Future<Map<String, dynamic>> correctOpeningBalances({
+    required int companyId,
+    required String reason,
+    required String entryDate,
+    double cash = 0,
+    double bank = 0,
+    double customers = 0,
+    double inventory = 0,
+    double fixedAssets = 0,
+    String? fixedAssetsAccount,
+    double suppliers = 0,
+    double? capital,
+    bool capitalAuto = false,
+    bool postDifferenceToRetained = false,
+  }) {
+    return _post('/companies/$companyId/opening-balances/correct', {
+      'reason': reason,
+      'entry_date': entryDate,
+      'cash': cash.toString(),
+      'bank': bank.toString(),
+      'customers': customers.toString(),
+      'inventory': inventory.toString(),
+      'fixed_assets': fixedAssets.toString(),
+      if (fixedAssetsAccount != null) 'fixed_assets_account': fixedAssetsAccount,
+      'suppliers': suppliers.toString(),
+      if (capital != null) 'capital': capital.toString(),
+      'capital_auto': capitalAuto.toString(),
+      'post_difference_to_retained': postDifferenceToRetained.toString(),
+    }, useQueryParams: true);
+  }
+
   // ---------------------------------------------------------------- fixed assets
   Future<List<dynamic>> getFixedAssets(int companyId) async {
     final res = await _get('/companies/$companyId/fixed-assets');

@@ -35,6 +35,8 @@ class _CapitalScreenState extends State<CapitalScreen> {
   final _inventory = TextEditingController();
   final _fixed = TextEditingController();
   final _suppliers = TextEditingController();
+  /// سبب التصحيح — لازم قبل الحفظ عشان يتسجل في سجل التدقيق.
+  final _reason = TextEditingController();
 
   DateTime _date = DateTime.now();
   String? _fixedAccount;
@@ -46,13 +48,18 @@ class _CapitalScreenState extends State<CapitalScreen> {
   bool _capitalAuto = true;
   bool _postDifference = false;
   bool _posted = false;
+  /// وضع التصحيح (البند 20-2): النموذج اتفتح بالقيم المسجلة والحفظ بيعمل
+  /// قيد عكس للقديم وقيد جديد في معاملة واحدة.
+  bool _correcting = false;
   String? _postedDate;
   String _postedTotal = '0.00';
 
   @override
   void initState() {
     super.initState();
-    for (final c in [_capital, _cash, _bank, _customers, _inventory, _fixed, _suppliers]) {
+    for (final c in [
+      _capital, _cash, _bank, _customers, _inventory, _fixed, _suppliers, _reason,
+    ]) {
       c.addListener(() => setState(() {}));
     }
     _loadFixedAccounts();
@@ -67,6 +74,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
         _posted = status['posted'] == true;
         _postedDate = status['entry_date'] as String?;
         _postedTotal = status['total'] as String? ?? '0.00';
+        if (_posted) _applyPostedValues(status);
       });
     } catch (_) {
       // الشاشة تفضل شغالة: المستخدم يقدر يحاول الاعتماد، والسيرفر بيرفض
@@ -74,6 +82,39 @@ class _CapitalScreenState extends State<CapitalScreen> {
     } finally {
       if (mounted) setState(() => _loadingStatus = false);
     }
+  }
+
+  /// يعرض القيم المسجلة فعلًا في الحقول (كانت تفضل فاضية ومقفولة)، فالمستخدم
+  /// يشوف اللي اتحفظ ويقدر يعدّله في وضع التصحيح.
+  void _applyPostedValues(Map<String, dynamic> status) {
+    final b = status['balances'];
+    if (b is! Map) return;
+    String text(Object? v) {
+      final s = v?.toString() ?? '0';
+      final n = double.tryParse(s);
+      if (n == null) return '0';
+      return n == n.roundToDouble()
+          ? n.toStringAsFixed(0)
+          : n.toStringAsFixed(2);
+    }
+
+    _cash.text = text(b['cash']);
+    _bank.text = text(b['bank']);
+    _customers.text = text(b['customers']);
+    _inventory.text = text(b['inventory']);
+    _fixed.text = text(b['fixed_assets']);
+    _suppliers.text = text(b['suppliers']);
+    final capital = double.tryParse(b['capital']?.toString() ?? '') ?? 0;
+    final retained = double.tryParse(b['retained_difference']?.toString() ?? '') ?? 0;
+    final fa = b['fixed_assets_account'] as String?;
+    if (fa != null && fa.isNotEmpty) _fixedAccount = fa;
+    // الحالة الوحيدة اللي مستحيل تتكرر يدويًا هي العجز في رأس المال التلقائي.
+    _capitalAuto = retained < 0 && capital == 0;
+    _capital.text = text(capital);
+    _postDifference = !_capitalAuto && retained.abs() >= 0.005;
+    final d = status['entry_date'] as String?;
+    final parsed = d == null ? null : DateTime.tryParse(d);
+    if (parsed != null) _date = parsed;
   }
 
   Future<void> _loadFixedAccounts() async {
@@ -133,6 +174,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
       !_saving &&
       !_posted &&
       _assets > 0 &&
+      (!_correcting || _reason.text.trim().isNotEmpty) &&
       (_v(_fixed) == 0 || _fixedAccount != null) &&
       (!_differenceNeedsApproval || _postDifference);
 
@@ -149,25 +191,51 @@ class _CapitalScreenState extends State<CapitalScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
+    final correcting = _correcting;
     try {
-      await _api.postOpeningBalances(
-        companyId: AppConfig.companyId,
-        entryDate: _date.toIso8601String().substring(0, 10),
-        cash: _v(_cash),
-        bank: _v(_bank),
-        customers: _v(_customers),
-        inventory: _v(_inventory),
-        fixedAssets: _v(_fixed),
-        fixedAssetsAccount: _fixedAccount,
-        suppliers: _v(_suppliers),
-        capital: _capitalAuto ? null : _v(_capital),
-        capitalAuto: _capitalAuto,
-        postDifferenceToRetained: !_capitalAuto && _postDifference,
-      );
+      final date = _date.toIso8601String().substring(0, 10);
+      if (correcting) {
+        await _api.correctOpeningBalances(
+          companyId: AppConfig.companyId,
+          reason: _reason.text.trim(),
+          entryDate: date,
+          cash: _v(_cash),
+          bank: _v(_bank),
+          customers: _v(_customers),
+          inventory: _v(_inventory),
+          fixedAssets: _v(_fixed),
+          fixedAssetsAccount: _fixedAccount,
+          suppliers: _v(_suppliers),
+          capital: _capitalAuto ? null : _v(_capital),
+          capitalAuto: _capitalAuto,
+          postDifferenceToRetained: !_capitalAuto && _postDifference,
+        );
+      } else {
+        await _api.postOpeningBalances(
+          companyId: AppConfig.companyId,
+          entryDate: date,
+          cash: _v(_cash),
+          bank: _v(_bank),
+          customers: _v(_customers),
+          inventory: _v(_inventory),
+          fixedAssets: _v(_fixed),
+          fixedAssetsAccount: _fixedAccount,
+          suppliers: _v(_suppliers),
+          capital: _capitalAuto ? null : _v(_capital),
+          capitalAuto: _capitalAuto,
+          postDifferenceToRetained: !_capitalAuto && _postDifference,
+        );
+      }
       if (!mounted) return;
-      setState(() => _posted = true);
-      messenger.showSnackBar(
-          const SnackBar(content: Text('تم اعتماد الأرصدة الافتتاحية في قيد واحد')));
+      setState(() {
+        _posted = true;
+        _correcting = false;
+        _reason.clear();
+      });
+      messenger.showSnackBar(SnackBar(
+          content: Text(correcting
+              ? 'تم التصحيح: قيد عكس للقديم وقيد افتتاحي جديد'
+              : 'تم اعتماد الأرصدة الافتتاحية في قيد واحد')));
       HomeShell.refreshCurrent();
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(
@@ -185,7 +253,9 @@ class _CapitalScreenState extends State<CapitalScreen> {
 
   @override
   void dispose() {
-    for (final c in [_capital, _cash, _bank, _customers, _inventory, _fixed, _suppliers]) {
+    for (final c in [
+      _capital, _cash, _bank, _customers, _inventory, _fixed, _suppliers, _reason,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -203,6 +273,10 @@ class _CapitalScreenState extends State<CapitalScreen> {
               children: [
                 if (_posted) ...[
                   _postedCard(context),
+                  const SizedBox(height: 14),
+                ],
+                if (_correcting) ...[
+                  _correctionCard(),
                   const SizedBox(height: 14),
                 ],
                 _startCard(),
@@ -224,7 +298,9 @@ class _CapitalScreenState extends State<CapitalScreen> {
                             child: CircularProgressIndicator(
                                 strokeWidth: 2, color: Colors.white),
                           )
-                        : const Text('اعتماد الأرصدة الافتتاحية'),
+                        : Text(_correcting
+                            ? 'حفظ التصحيح'
+                            : 'اعتماد الأرصدة الافتتاحية'),
                   ),
                 ],
                 const SizedBox(height: 8),
@@ -241,26 +317,92 @@ class _CapitalScreenState extends State<CapitalScreen> {
 
   Widget _postedCard(BuildContext context) {
     return SectionCard(
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(AppIcons.verified, color: AppColors.okFg, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('الأرصدة الافتتاحية مسجلة',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink)),
-                const SizedBox(height: 2),
-                Text('تاريخ القيد ${_postedDate ?? ''} — الإجمالي $_postedTotal ج.م',
-                    style: TextStyle(fontSize: 12, color: AppColors.text2)),
-                const SizedBox(height: 2),
-                Text('التعديل بقيد عكس من شاشة القيود اليومية.',
-                    style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
-              ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(AppIcons.verified, color: AppColors.okFg, size: 24),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('الأرصدة الافتتاحية مسجلة',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink)),
+                    const SizedBox(height: 2),
+                    Text(
+                        'تاريخ القيد ${_postedDate ?? ''} — الإجمالي $_postedTotal ج.م',
+                        style: TextStyle(fontSize: 12, color: AppColors.text2)),
+                    const SizedBox(height: 2),
+                    Text(
+                        'القيم دي هي المحفوظة في القيد. للتعديل استخدم «تصحيح الأرصدة الافتتاحية».',
+                        style:
+                            TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const Key('opening-correct'),
+            onPressed: _correcting
+                ? null
+                : () => setState(() {
+                      _posted = false;
+                      _correcting = true;
+                    }),
+            icon: const Icon(AppIcons.edit, size: 18),
+            label: const Text('تصحيح الأرصدة الافتتاحية'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// وضع التصحيح: القيد القديم بيتعكس أول ما تتحفظ القيم الجديدة، والسبب
+  /// إلزامي عشان يتسجل في سجل التدقيق.
+  Widget _correctionCard() {
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader('تصحيح الأرصدة الافتتاحية'),
+          Text(
+            'هيتعمل قيد عكس للقيد المسجل، وبعدين قيد افتتاحي جديد بالقيم اللي تحت — '
+            'الاتنين في معاملة واحدة. عدّل القيم وسجّل السبب.',
+            style: TextStyle(fontSize: 12, height: 1.6, color: AppColors.text2),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('opening-correction-reason'),
+            controller: _reason,
+            maxLines: 2,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'سبب التصحيح (إلزامي)',
+              hintText: 'مثال: رصيد الخزينة الافتتاحي كان خطأ',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              key: const Key('opening-correct-cancel'),
+              onPressed: _saving
+                  ? null
+                  : () => setState(() {
+                        _correcting = false;
+                        _reason.clear();
+                        _posted = true;
+                        _loadStatus();
+                      }),
+              child: const Text('إلغاء التصحيح'),
             ),
           ),
         ],
