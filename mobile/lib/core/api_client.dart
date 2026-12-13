@@ -235,6 +235,11 @@ class ApiClient {
     int? usefulLifeYears,
     double salvageValue = 0,
     bool isOpening = false,
+    int? supplierId,
+    double paidNow = 0,
+    String paymentSource = 'cash',
+    double vatRate = 0,
+    bool priceIncludesVat = false,
   }) {
     return _post('/companies/$companyId/fixed-assets', {
       'name': name,
@@ -245,6 +250,11 @@ class ApiClient {
       if (usefulLifeYears != null) 'useful_life_years': usefulLifeYears.toString(),
       'salvage_value': salvageValue.toString(),
       'is_opening': isOpening.toString(),
+      if (supplierId != null) 'supplier_id': supplierId.toString(),
+      'paid_now': paidNow.toString(),
+      'payment_source': paymentSource,
+      'vat_rate': vatRate.toString(),
+      'price_includes_vat': priceIncludesVat.toString(),
     }, useQueryParams: true);
   }
 

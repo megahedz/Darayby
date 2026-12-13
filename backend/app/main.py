@@ -2384,9 +2384,17 @@ def add_fixed_asset(
     salvage_value: Decimal = Decimal("0"),
     notes: Optional[str] = None,
     is_opening: bool = False,
+    supplier_id: Optional[int] = None,
+    paid_now: Decimal = Decimal("0"),
+    payment_source: str = "cash",
+    vat_rate: Decimal = Decimal("0"),
+    price_includes_vat: bool = False,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
-    """إضافة أصل: من الخزينة/البنك بقيد شراء، أو أصل افتتاحي بدون قيد."""
+    """إضافة أصل: من الخزينة/البنك/مورد آجل بقيد شراء، أو أصل افتتاحي بدون قيد.
+
+    البند 20-3: مورد آجل + مدفوع الآن اختياري، وضريبة المدخلات لو الشركة مسجلة.
+    """
     from app.accounting.fixed_assets import (
         FixedAssetError, asset_row, create_asset,
     )
@@ -2399,6 +2407,9 @@ def add_fixed_asset(
             category=category, source=source,
             useful_life_years=useful_life_years, salvage_value=salvage_value,
             notes=notes, is_opening=is_opening,
+            supplier_id=supplier_id, paid_now=paid_now,
+            payment_source=payment_source, vat_rate=vat_rate,
+            price_includes_vat=price_includes_vat,
         )
         db.commit()
     except (FixedAssetError, PeriodLockedError) as e:

@@ -93,6 +93,27 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
     String source = 'cash';
     bool opening = false;
     bool saving = false;
+    final paidNow = TextEditingController();
+    String paySource = 'cash';
+    bool priceIncludesVat = false;
+
+    // مورد (آجل) الضريبة: قائمة الموردين وإعدادات الشركة لازم تكون جاهزة
+    // قبل فتح الورقة، وإلا المستخدم مايشوفش الاختيار الجديد (البند 20-3).
+    var suppliers = <Map<String, dynamic>>[];
+    int? supplierId;
+    double vatRate = 0;
+    try {
+      final rows = await _api.getSuppliers(AppConfig.companyId);
+      suppliers = rows.cast<Map<String, dynamic>>();
+    } catch (_) {}
+    try {
+      final settings = await _api.getSettings(AppConfig.companyId);
+      if (settings['vat_registered'] == true && settings['vat_enabled'] == true) {
+        vatRate = double.tryParse(settings['vat_rate']?.toString() ?? '') ?? 0;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    if (suppliers.isNotEmpty) supplierId = suppliers.first['id'] as int?;
 
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -121,8 +142,8 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                           color: AppColors.ink)),
                   const SizedBox(height: 6),
                   Text(
-                    'الأصل الجديد من الخزينة أو البنك يُسجَّل بقيد شراء. '
-                    'الأصل الافتتاحي يُسجَّل في السجل فقط لأن قيد الأرصدة يغطيه.',
+                    'الأصل الجديد يُسجَّل بقيد شراء من الخزينة أو البنك أو مورد '
+                    'بالآجل. الأصل الافتتاحي يُسجَّل في السجل فقط لأن قيد الأرصدة يغطيه.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.text2),
                   ),
                   const SizedBox(height: 14),
@@ -207,11 +228,131 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                       segments: const [
                         ButtonSegment(value: 'cash', label: Text('من الخزينة')),
                         ButtonSegment(value: 'bank', label: Text('من البنك')),
+                        ButtonSegment(value: 'supplier', label: Text('من مورد (آجل)')),
                       ],
+                      showSelectedIcon: false,
                       selected: {source},
                       onSelectionChanged: (s) =>
                           setSheetState(() => source = s.first),
                     ),
+                    if (source == 'supplier') ...[
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<int>(
+                        initialValue: supplierId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'المورد'),
+                        hint: const Text('اختر المورد'),
+                        items: [
+                          for (final s in suppliers)
+                            DropdownMenuItem(
+                              value: s['id'] as int,
+                              child: Text(s['name'] as String? ?? '',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                        ],
+                        onChanged: (v) => setSheetState(() => supplierId = v),
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          key: const Key('fixed-asset-new-supplier'),
+                          onPressed: () async {
+                            final newName = TextEditingController();
+                            final created = await showDialog<Map<String, dynamic>>(
+                              context: sheetCtx,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('مورد جديد'),
+                                content: TextField(
+                                  controller: newName,
+                                  autofocus: true,
+                                  decoration: const InputDecoration(
+                                      labelText: 'اسم المورد'),
+                                ),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.of(dCtx).pop(),
+                                      child: const Text('إلغاء')),
+                                  FilledButton(
+                                    onPressed: () async {
+                                      final n = newName.text.trim();
+                                      if (n.isEmpty) return;
+                                      try {
+                                        final row = await _api.createSupplier(
+                                            companyId: AppConfig.companyId,
+                                            name: n);
+                                        if (dCtx.mounted) {
+                                          Navigator.of(dCtx).pop(row);
+                                        }
+                                      } on ApiException catch (e) {
+                                        _snack(e.serverMessage ??
+                                            'تعذر إضافة المورد.');
+                                      } on ApiNetworkException {
+                                        _snack(
+                                            'تعذر الاتصال بالسيرفر. حاول مرة أخرى.');
+                                      }
+                                    },
+                                    child: const Text('إضافة'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            newName.dispose();
+                            if (created != null && sheetCtx.mounted) {
+                              setSheetState(() {
+                                suppliers = [...suppliers, created];
+                                supplierId = created['id'] as int?;
+                              });
+                            }
+                          },
+                          icon: const Icon(AppIcons.add, size: 16),
+                          label: const Text('مورد جديد'),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      TextField(
+                        controller: paidNow,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'المدفوع الآن (اختياري)',
+                          suffixText: 'ج.م',
+                          helperText: 'الباقي يتسجل على المورد في كشف حسابه',
+                        ),
+                      ),
+                      if (_num(paidNow.text.trim()) > 0) ...[
+                        const SizedBox(height: 8),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                                value: 'cash', label: Text('الدفع من الخزينة')),
+                            ButtonSegment(
+                                value: 'bank', label: Text('الدفع من البنك')),
+                          ],
+                          showSelectedIcon: false,
+                          selected: {paySource},
+                          onSelectionChanged: (s) =>
+                              setSheetState(() => paySource = s.first),
+                        ),
+                      ],
+                    ],
+                    if (!opening && vatRate > 0) ...[
+                      const SizedBox(height: 6),
+                      SwitchListTile(
+                        key: const Key('fixed-asset-vat-included'),
+                        contentPadding: EdgeInsets.zero,
+                        value: priceIncludesVat,
+                        onChanged: (v) =>
+                            setSheetState(() => priceIncludesVat = v),
+                        title: Text('السعر شامل ضريبة القيمة المضافة',
+                            style: TextStyle(
+                                fontSize: 13.5, color: AppColors.text2)),
+                        subtitle: Text(
+                          'ض.ق.م ${vatRate.toStringAsFixed(vatRate == vatRate.roundToDouble() ? 0 : 2)}٪ '
+                          'تتسجل ضريبة مدخلات على الأصل',
+                          style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+                        ),
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 16),
                   GradientButton(
@@ -228,6 +369,12 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                               _snack('حدد العمر الافتراضي بالسنين لهذا الأصل');
                               return;
                             }
+                            if (!opening && source == 'supplier' &&
+                                supplierId == null) {
+                              _snack('اختر المورد اللي اشتريت منه الأصل');
+                              return;
+                            }
+                            final paid = _num(paidNow.text.trim());
                             setSheetState(() => saving = true);
                             try {
                               await _api.createFixedAsset(
@@ -241,6 +388,12 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                                 usefulLifeYears: depreciable ? years : null,
                                 salvageValue: _num(salvage.text.trim()),
                                 isOpening: opening,
+                                supplierId:
+                                    source == 'supplier' ? supplierId : null,
+                                paidNow: paid,
+                                paymentSource: paySource,
+                                vatRate: vatRate,
+                                priceIncludesVat: priceIncludesVat,
                               );
                               if (sheetCtx.mounted) Navigator.of(sheetCtx).pop(true);
                             } on ApiException catch (e) {
@@ -272,6 +425,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
     cost.dispose();
     life.dispose();
     salvage.dispose();
+    paidNow.dispose();
     if (ok == true) {
       _load();
       HomeShell.refreshCurrent();

@@ -15,7 +15,9 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.models.company import Company
 from app.models.operations import FixedAsset
+from app.models.parties import Supplier
 from app.accounting.erp_chart import account_by_role
 from app.accounting.erp_posting import ErpLedger, ErpLine, ErpPostingError, depreciate, money
 from app.accounting.periods import ensure_period_open
@@ -39,6 +41,7 @@ ASSET_CATEGORIES: dict[str, str] = {
 NON_DEPRECIABLE = {"FA_LAND", "FA_CWIP"}
 
 # مصدر الدفع: الاسم اللي الواجهة بتبعته ← دور الحساب الدائن.
+# "supplier" مش هنا: الآجل بيروح على حساب الموردين بالمتبقي.
 PAYMENT_SOURCES = {"cash": "CASH", "bank": "BANK"}
 
 
@@ -101,9 +104,20 @@ def create_asset(
     salvage_value=0,
     notes: Optional[str] = None,
     is_opening: bool = False,
+    supplier_id: Optional[int] = None,
+    paid_now=0,
+    payment_source: str = "cash",
+    vat_rate=0,
+    price_includes_vat: bool = False,
 ) -> FixedAsset:
-    """تسجيل أصل جديد. الشراء من الخزينة/البنك يُرحَّل قيد واحد؛ الأصل
-    الافتتاحي يُسجَّل في السجل فقط لأن قيد الأرصدة الافتتاحية هو اللي بيغطيه."""
+    """تسجيل أصل جديد.
+
+    مصادر الشراء: الخزينة، البنك، أو مورد آجل (البند 20-3). الآجل يقبل دفعة
+    الآن من الخزينة/البنك والباقي على حساب الموردين، فالأصل يظهر في كشف
+    حساب المورد ويدخل في الدفع اللاحق. الضريبة (لو الشركة مسجلة) تسجل
+    ضريبة مدخلات على حساب VAT_INPUT، واحتسابها من السعر شامل أو غير شامل.
+    الأصل الافتتاحي يُسجَّل في السجل فقط لأن قيد الأرصدة الافتتاحية يغطيه.
+    """
     name = (name or "").strip()
     if not name:
         raise FixedAssetError("اسم الأصل مطلوب.")
@@ -130,19 +144,72 @@ def create_asset(
     from_code = ""
     if not is_opening:
         source = (source or "cash").strip().lower()
-        role = PAYMENT_SOURCES.get(source)
-        if role is None:
-            raise FixedAssetError("مصدر الدفع لازم يكون الخزينة أو البنك.")
-        try:
+
+        # ضريبة المدخلات: net = تكلفة الأصل بلا ضريبة (هي اللي تتحسب عليها
+        # الإهلاك)، وvat = ضريبة المدخلات المنفصلة.
+        rate = _dec(vat_rate)
+        if rate < 0 or rate > 100:
+            raise FixedAssetError("نسبة الضريبة غير معقولة.")
+        net = cost
+        vat = Decimal("0.00")
+        if rate > 0:
+            company = db.query(Company).filter(Company.id == company_id).one_or_none()
+            if company is None or not company.vat_registered:
+                raise FixedAssetError(
+                    "الشركة غير مسجلة في ض.ق.م — مفيش ضريبة على شراء الأصل."
+                )
+            if price_includes_vat:
+                net = (cost * Decimal(100) / (Decimal(100) + rate)).quantize(
+                    TWOPLACES, rounding=ROUND_HALF_UP)
+                vat = cost - net
+            else:
+                vat = (cost * rate / Decimal(100)).quantize(
+                    TWOPLACES, rounding=ROUND_HALF_UP)
+        total = net + vat
+
+        lines: list[ErpLine] = [ErpLine(role=category, debit=net)]
+        if vat > 0:
+            lines.append(ErpLine(role="VAT_INPUT", debit=vat))
+
+        if source == "supplier":
+            if supplier_id is None:
+                raise FixedAssetError("اختر المورد اللي اشتريت منه الأصل.")
+            supplier = (
+                db.query(Supplier)
+                .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
+                .one_or_none()
+            )
+            if supplier is None:
+                raise FixedAssetError("المورد غير موجود في هذه الشركة.")
+            paid = _dec(paid_now)
+            if paid < 0 or paid > total:
+                raise FixedAssetError(
+                    "المدفوع الآن لازم يكون بين صفر وإجمالي قيمة الأصل بالضريبة."
+                )
+            remaining = total - paid
+            if remaining > 0:
+                lines.append(ErpLine(role="AP_CONTROL", credit=remaining,
+                                     supplier_id=supplier_id))
+            if paid > 0:
+                pay_role = PAYMENT_SOURCES.get((payment_source or "cash").strip().lower())
+                if pay_role is None:
+                    raise FixedAssetError("المدفوع الآن يكون من الخزينة أو البنك.")
+                lines.append(ErpLine(role=pay_role, credit=paid))
+            from_code = account_by_role(db, company_id, "AP_CONTROL").code
+        else:
+            role = PAYMENT_SOURCES.get(source)
+            if role is None:
+                raise FixedAssetError("مصدر الدفع لازم يكون الخزينة أو البنك.")
+            lines.append(ErpLine(role=role, credit=total))
             from_code = account_by_role(db, company_id, role).code
+
+        cost = net
+        try:
             entry = ErpLedger.post(
                 db, company_id=company_id, entry_date=acquisition_date,
                 reference_type="fixed_asset",
                 description=f"شراء أصل ثابت: {name}",
-                lines=[
-                    ErpLine(role=category, debit=cost),
-                    ErpLine(role=role, credit=cost),
-                ],
+                lines=lines,
             )
         except ErpPostingError as e:
             raise FixedAssetError(str(e)) from e
