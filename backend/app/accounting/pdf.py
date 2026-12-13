@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from decimal import Decimal
 from typing import Any, Optional
 
@@ -161,7 +162,9 @@ def build_report_pdf(title: str, subtitle: Optional[str], headers: list[str],
     for w in widths:
         xs.append(xs[-1] + w)
 
-    buf_path = f"/tmp/hesabatak-report-{os.getpid()}-{abs(hash(title)) % 10**8}.pdf"
+    # ملف مؤقت آمن (mkstemp) بدل اسم مبني على pid/hash في /tmp.
+    fd, buf_path = tempfile.mkstemp(prefix="hesabatak-report-", suffix=".pdf")
+    os.close(fd)
     c = rl_canvas.Canvas(buf_path, pagesize=A4)
     c.setTitle(str(title))
 

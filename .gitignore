@@ -1,3 +1,6 @@
 .venv/
 *.pyc
 __pycache__/
+
+# desloppify tool state (نواتج فحص محلية، مش جزء من الكود)
+.desloppify/

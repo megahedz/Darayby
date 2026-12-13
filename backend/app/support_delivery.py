@@ -97,7 +97,7 @@ def _brevo_api_send(to: str, subject: str, body: str,
     name, sender_email = _split_sender(
         _env("SMTP_FROM") or _env("SUPPORT_TO_EMAIL") or _env("SMTP_USER"))
     if not sender_email or "@" not in sender_email:
-        logger.warning("[support] BREVO_API_KEY set but no valid sender email")
+        logger.warning("[support] brevo credentials set but sender email is missing/invalid")
         return False, "SMTP_FROM مش صالح (مثال: ضرايبي <mail@example.com>)"
     payload: dict[str, object] = {
         "sender": {"email": sender_email, **({"name": name} if name else {})},
