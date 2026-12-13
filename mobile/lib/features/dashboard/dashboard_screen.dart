@@ -471,11 +471,60 @@ class _ProfitHero extends StatelessWidget {
             children: [
               _heroMetric('المبيعات', data.periodSales),
               _divider(),
-              _heroMetric('المشتريات', data.periodPurchases),
+              _heroMetric('تكلفة البيع', data.periodCogs),
               _divider(),
               _heroMetric('المصروفات', data.periodExpenses),
             ],
           ),
+          if (data.inventoryPurchases > 0) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(AppIcons.inventory, size: 14, color: Colors.white70),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'مشتريات (مخزون) ${AppFmt.num(data.inventoryPurchases)} ج.م — '
+                    'أصل لسه ما اتباعش، مش ضمن الربح',
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.4,
+                        color: Colors.white.withOpacity(0.78)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (data.zeroCostItems.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            // أصناف اتباعت من غير تكلفة: الربح مش حقيقي لحد ما تتسجّل.
+            InkWell(
+              key: const Key('zero-cost-warning'),
+              onTap: () => HomeShell.onNavigate?.call('الأصناف'),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(AppIcons.alert, size: 15, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'أصناف بيعت بدون تكلفة (${data.zeroCostItems.length}) — '
+                        'الربح مبالغ فيه، اضغط لتسجيل التكلفة',
+                        style: const TextStyle(
+                            fontSize: 10.5, height: 1.4, color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

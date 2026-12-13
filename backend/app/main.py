@@ -79,7 +79,8 @@ from app.accounting.detailed_reports import (
     sales_by_item, purchases_by_item,
 )
 from app.accounting.dashboard_stats import (
-    low_stock_products, monthly_sales_series, period_purchases, top_selling_products,
+    inventory_purchases, low_stock_products, monthly_sales_series,
+    period_purchases, top_selling_products, zero_cost_sold_products,
 )
 from app.accounting import stocktake as stocktake_service
 from app.accounting.exports import (
@@ -1974,6 +1975,12 @@ def dashboard(company_id: int, start: Optional[date] = None, db: Session = Depen
         "رصيد_الخزينة": str(cash), "رصيد_البنك": str(bank),
         "لدى_العملاء": str(receivable), "للموردين": str(payable),
         "مبيعات_الفترة": str(pl_period["revenue"]), "المشتريات": str(period_purchases(db, company_id, month_start)),
+        # البند 20-6: الربح = مبيعات − تكلفة المبيعات − مصروفات، والمشتريات
+        # اللي لسه في المخزون بتتعرض لوحدها ومش ضمن الربح.
+        "تكلفة_المبيعات": str(pl_period["cogs"]),
+        "مشتريات_المخزون": str(inventory_purchases(db, company_id, month_start)),
+        "أصناف_بدون_تكلفة": zero_cost_sold_products(
+            db, company_id, month_start, today),
         "المصروفات": str(pl_period["operating_expenses"]), "صافي_الربح": str(pl_period["net_profit"]),
         "العملة": "ج.م",
         "مبيعات_آخر_6أشهر": monthly_sales_series(db, company_id, months=6),

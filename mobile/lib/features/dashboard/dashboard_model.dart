@@ -7,6 +7,9 @@ class DashboardData {
     required this.payableToSuppliers,
     required this.periodSales,
     required this.periodPurchases,
+    required this.periodCogs,
+    required this.inventoryPurchases,
+    required this.zeroCostItems,
     required this.periodExpenses,
     required this.netProfit,
     required this.currencyLabel,
@@ -23,6 +26,15 @@ class DashboardData {
   final double payableToSuppliers;
   final double periodSales;
   final double periodPurchases;
+
+  /// تكلفة البضاعة المباعة — بتتخصم فعلاً من الربح (البند 20-6).
+  final double periodCogs;
+
+  /// مشتريات لسه في المخزون — أصل، مش مصروف.
+  final double inventoryPurchases;
+
+  /// أصناف اتباعت وتكلفتها صفر (اسم + كمية).
+  final List<ZeroCostItem> zeroCostItems;
   final double periodExpenses;
   final double netProfit;
   final String currencyLabel;
@@ -64,6 +76,11 @@ class DashboardData {
       payableToSuppliers: parse('للموردين'),
       periodSales: parse('مبيعات_الفترة'),
       periodPurchases: parse('المشتريات'),
+      periodCogs: parse('تكلفة_المبيعات'),
+      inventoryPurchases: parse('مشتريات_المخزون'),
+      zeroCostItems: (json['أصناف_بدون_تكلفة'] as List<dynamic>? ?? const [])
+          .map((e) => ZeroCostItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
       periodExpenses: parse('المصروفات'),
       netProfit: parse('صافي_الربح'),
       currencyLabel: json['العملة'] as String? ?? 'ج.م',
@@ -79,6 +96,21 @@ class DashboardData {
           .toList(),
     );
   }
+}
+
+/// صنف اتباع وتكلفته صفر — بيخلي الربح مبالغ فيه لحد ما تتسجل تكلفته.
+class ZeroCostItem {
+  const ZeroCostItem({required this.id, required this.name, required this.quantity});
+
+  final int id;
+  final String name;
+  final double quantity;
+
+  factory ZeroCostItem.fromJson(Map<String, dynamic> json) => ZeroCostItem(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        name: json['name'] as String? ?? '-',
+        quantity: double.tryParse(json['quantity']?.toString() ?? '') ?? 0,
+      );
 }
 
 class RecentOperation {

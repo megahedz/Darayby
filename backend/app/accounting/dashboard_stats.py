@@ -131,6 +131,50 @@ def low_stock_products(db: Session, company_id: int, limit: int = 5) -> dict:
     }
 
 
+def inventory_purchases(db: Session, company_id: int, start: Optional[date] = None) -> Decimal:
+    """نمو المخزون (1400) خلال الفترة = مشتريات لسه ما اتباعتش.
+
+    البند 20-6: المشتريات للمخزون أصل مش مصروف، فبتتعرض كسطر منفصل برّه
+    حساب الربح.
+    """
+    if start is None:
+        start = _month_start(date.today())
+    end_balances = get_account_balances(db, company_id, as_of=date.today())
+    before_balances = get_account_balances(db, company_id, as_of=start - timedelta(days=1))
+    inv_end = sum((b.balance for b in end_balances if b.code == "1400"), Decimal("0"))
+    inv_before = sum((b.balance for b in before_balances if b.code == "1400"), Decimal("0"))
+    growth = inv_end - inv_before
+    return growth if growth > 0 else Decimal("0.00")
+
+
+def zero_cost_sold_products(db: Session, company_id: int,
+                            start: Optional[date] = None,
+                            end: Optional[date] = None,
+                            limit: int = 5) -> list[dict]:
+    """أصناف اتباعت وتكلفتها صفر — بتخلي صافي الربح مبالغ فيه (البند 20-6)."""
+    from sqlalchemy import func
+
+    from app.models.documents import DocumentStatus, SalesInvoice, SalesInvoiceItem
+    from app.models.inventory import Product
+
+    q = (
+        db.query(Product.id, Product.name, func.sum(SalesInvoiceItem.quantity))
+        .join(SalesInvoiceItem, SalesInvoiceItem.product_id == Product.id)
+        .join(SalesInvoice, SalesInvoice.id == SalesInvoiceItem.sales_invoice_id)
+        .filter(SalesInvoice.company_id == company_id,
+                SalesInvoice.status == DocumentStatus.CONFIRMED,
+                Product.company_id == company_id,
+                Product.purchase_price <= 0)
+    )
+    if start is not None:
+        q = q.filter(SalesInvoice.invoice_date >= start)
+    if end is not None:
+        q = q.filter(SalesInvoice.invoice_date <= end)
+    rows = q.group_by(Product.id, Product.name).all()
+    return [{"id": pid, "name": name, "quantity": str(Decimal(qty or 0))}
+            for pid, name, qty in rows][:limit]
+
+
 def period_purchases(db: Session, company_id: int, start: Optional[date] = None) -> Decimal:
     """COGS + inventory receipts from the journal since `start` (default: this
     month's first day).

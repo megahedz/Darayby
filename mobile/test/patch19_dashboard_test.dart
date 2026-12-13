@@ -122,6 +122,32 @@ void main() {
     );
   });
 
+  testWidgets('بطاقة الربح بتعرض تكلفة البيع والمشتريات اللي في المخزون',
+      (tester) async {
+    await _run(
+      tester,
+      {
+        ..._dashboard(),
+        'مبيعات_الفترة': '10000.00',
+        'تكلفة_المبيعات': '2000.00',
+        'صافي_الربح': '8000.00',
+        'مشتريات_المخزون': '500.00',
+        'أصناف_بدون_تكلفة': [
+          {'id': 9, 'name': 'محرك مياه', 'quantity': '1'},
+        ],
+      },
+      body: (_) async {
+        expect(find.text('تكلفة البيع'), findsOneWidget);
+        // «المشتريات» ما بقتش تظهر كأنها بتتخصم من الربح.
+        expect(find.text('المشتريات'), findsNothing);
+        expect(find.textContaining('مشتريات (مخزون)'), findsOneWidget);
+        expect(find.textContaining('مش ضمن الربح'), findsOneWidget);
+        expect(find.textContaining('أصناف بيعت بدون تكلفة'), findsOneWidget);
+        expect(find.byKey(const Key('zero-cost-warning')), findsOneWidget);
+      },
+    );
+  });
+
   testWidgets('من غير مبيعات أصناف ولا أصناف تحت الحد مفيش تنبيه',
       (tester) async {
     await _run(tester, _dashboard(), body: (_) async {
