@@ -197,14 +197,16 @@ class _ReturnCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                _Figure(label: 'صفوف', value: '${data['rows'] ?? 0}'),
+                Expanded(child: _Figure(label: 'صفوف', value: '${data['rows'] ?? 0}')),
                 for (var i = 0; i < figures.length && i < 2; i++)
-                  _Figure(
-                    label: i == 0 ? 'الصافي' : 'الضريبة',
-                    value: _money(figures[i]),
+                  Expanded(
+                    child: _Figure(
+                      label: i == 0 ? 'الصافي' : 'الضريبة',
+                      value: _money(figures[i]),
+                    ),
                   ),
                 if ((data['warnings'] ?? 0) > 0)
-                  _Figure(label: 'ملاحظات', value: '${data['warnings']}'),
+                  Expanded(child: _Figure(label: 'ملاحظات', value: '${data['warnings']}')),
               ],
             ),
           ],
@@ -221,20 +223,18 @@ class _Figure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: TextStyle(fontSize: 11, color: AppColors.muted)),
-          const SizedBox(height: 2),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: TextStyle(fontSize: 11, color: AppColors.muted)),
+        const SizedBox(height: 2),
+        Text(value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
+      ],
     );
   }
 }
@@ -502,10 +502,10 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      _Figure(label: 'الإجمالي', value: _money(row['gross'])),
-                      _Figure(label: 'تأمينات', value: _money(row['employee_si'])),
-                      _Figure(label: 'ضريبة', value: _money(row['tax'])),
-                      _Figure(label: 'الصافي', value: _money(row['net_pay'])),
+                      Expanded(child: _Figure(label: 'الإجمالي', value: _money(row['gross']))),
+                      Expanded(child: _Figure(label: 'تأمينات', value: _money(row['employee_si']))),
+                      Expanded(child: _Figure(label: 'ضريبة', value: _money(row['tax']))),
+                      Expanded(child: _Figure(label: 'الصافي', value: _money(row['net_pay']))),
                     ],
                   ),
                 ],
