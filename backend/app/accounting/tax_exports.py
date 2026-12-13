@@ -268,9 +268,13 @@ def _payroll_rows(db: Session, preview: dict, fill_computed: bool) -> list[list[
 
 def _wht_rows(preview: dict, fill_computed: bool) -> list[list[Any]]:
     rows = []
-    for row in preview["rows"]:
+    for index, row in enumerate(preview["rows"], start=1):
         row = list(row)
-        if not fill_computed:
+        if fill_computed:
+            # العمود A (المسلسل) فاضي في المعاينة لأن البوابة بترقّم الصفوف،
+            # فبنعبّيه هنا برقم الصف (البند 20-4).
+            row[0] = index
+        else:
             # A, F, G, M, N, O stay empty — the portal fills them.
             row[0] = ""
             row[5] = ""
@@ -297,16 +301,9 @@ def preview_for(db: Session, company_id: int, period: str, return_key: str) -> d
     raise TaxExportError("نوع إقرار غير معروف.")
 
 
-def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str,
-                      *, fill_computed: bool = False) -> tuple[str, bytes, dict]:
-    """(file_name, xlsx bytes, preview) — refuses blocked or locked returns."""
-    preview = preview_for(db, company_id, period, return_key)
-    if preview["blocking"]:
-        raise TaxExportError(
-            f"في {preview['blocking']} خطأ مانع — صلحه قبل التصدير.")
-    if is_locked(db, company_id, return_key, period):
-        raise TaxExportError("الفترة مقفولة بعد التقديم.")
-
+def _return_table(db: Session, preview: dict, return_key: str, *,
+                  fill_computed: bool = False):
+    """(headers, codes, rows) بنفس ترتيب أعمدة المصلحة — يستخدمه Excel وCSV وPDF."""
     columns = preview["columns"]
     headers_ar = [c["label"] for c in columns]
     codes = [c["code"] for c in columns]
@@ -316,7 +313,6 @@ def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str
         codes = [""] * len(codes)
         for i in range(min(len(codes), len(PAYROLL_EXPORT_CODES))):
             codes[i] = PAYROLL_EXPORT_CODES[i]
-    sheet = RETURN_LABELS[return_key]
 
     if return_key == "payroll":
         rows = _payroll_rows(db, preview, fill_computed)
@@ -327,10 +323,103 @@ def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str
 
     tpl = template_headers(return_key)
     if tpl is not None:
-        sheet, tpl_row1, tpl_row2 = tpl
+        _sheet, tpl_row1, tpl_row2 = tpl
         n = max(len(rows[0]) if rows else 0, len(codes))
         headers_ar = (tpl_row1 + [""] * n)[:n]
         codes = (tpl_row2 + [""] * n)[:n]
+    return headers_ar, codes, rows
+
+
+def _export_preview(db: Session, company_id: int, period: str, return_key: str) -> dict:
+    """المعاينة مع رفض التصدير لو فيه خطأ مانع أو الفترة مقفولة."""
+    preview = preview_for(db, company_id, period, return_key)
+    if preview["blocking"]:
+        raise TaxExportError(
+            f"في {preview['blocking']} خطأ مانع — صلحه قبل التصدير.")
+    if is_locked(db, company_id, return_key, period):
+        raise TaxExportError("الفترة مقفولة بعد التقديم.")
+    return preview
+
+
+def _csv_cell(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, Decimal):
+        return f"{value:.2f}"
+    return str(value)
+
+
+TOTAL_LABELS = (
+    ("rows", "عدد الصفوف"), ("gross", "القيمة"), ("net", "الصافي"),
+    ("tax", "الضريبة"), ("withheld", "المخصوم"),
+)
+
+
+def build_return_csv(db: Session, company_id: int, period: str, return_key: str,
+                     *, fill_computed: bool = False) -> tuple[str, bytes]:
+    """CSV بترميز UTF-8 مع BOM — إكسل بيفتح العربي صح من غير أي إعداد."""
+    import csv
+
+    preview = _export_preview(db, company_id, period, return_key)
+    headers_ar, _codes, rows = _return_table(
+        db, preview, return_key, fill_computed=fill_computed)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(headers_ar)
+    for row in rows:
+        writer.writerow([_csv_cell(v) for v in row])
+    content = ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+    file_name = f"{return_key}-{period}.csv"
+    totals = preview["totals"]
+    db.add(TaxReturnExport(
+        company_id=company_id, return_key=return_key, period=period,
+        file_name=file_name, row_count=int(totals.get("rows", len(rows))),
+        total_net=money(totals.get("net", totals.get("gross", 0)) or 0),
+        total_tax=money(totals.get("tax", totals.get("withheld", 0)) or 0),
+        fill_computed=fill_computed, content=content,
+    ))
+    db.flush()
+    return file_name, content
+
+
+def build_return_pdf(db: Session, company_id: int, period: str, return_key: str,
+                     *, fill_computed: bool = False) -> tuple[str, bytes]:
+    """نسخة PDF للطباعة/الأرشفة من نفس صفوف الإقرار وأعمدته."""
+    from app.accounting.pdf import build_report_pdf
+
+    preview = _export_preview(db, company_id, period, return_key)
+    headers_ar, _codes, rows = _return_table(
+        db, preview, return_key, fill_computed=fill_computed)
+    totals = preview["totals"]
+    totals_rows = [
+        (label, totals[key]) for key, label in TOTAL_LABELS if totals.get(key) is not None
+    ]
+    content = build_report_pdf(
+        RETURN_LABELS[return_key], f"فترة {period}", headers_ar, rows, totals_rows)
+    file_name = f"{return_key}-{period}.pdf"
+    db.add(TaxReturnExport(
+        company_id=company_id, return_key=return_key, period=period,
+        file_name=file_name, row_count=int(totals.get("rows", len(rows))),
+        total_net=money(totals.get("net", totals.get("gross", 0)) or 0),
+        total_tax=money(totals.get("tax", totals.get("withheld", 0)) or 0),
+        fill_computed=fill_computed, content=content,
+    ))
+    db.flush()
+    return file_name, content
+
+
+def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str,
+                      *, fill_computed: bool = False) -> tuple[str, bytes, dict]:
+    """(file_name, xlsx bytes, preview) — refuses blocked or locked returns."""
+    preview = _export_preview(db, company_id, period, return_key)
+    headers_ar, codes, rows = _return_table(
+        db, preview, return_key, fill_computed=fill_computed)
+    sheet = RETURN_LABELS[return_key]
+    tpl = template_headers(return_key)
+    if tpl is not None:
+        sheet = tpl[0]
 
     content = build_xlsx(sheet, headers_ar, codes, rows)
     file_name = f"{return_key}-{period}.xlsx"

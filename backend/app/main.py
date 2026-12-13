@@ -3978,6 +3978,59 @@ def tax_return_unlock(
         _friendly_error(e, db)
 
 
+def _tax_export_response(file_name: str, content: bytes, media_type: str) -> Response:
+    return Response(
+        content=content, media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    )
+
+
+@scoped.post("/tax-returns/{return_key}/export-csv")
+def tax_return_export_csv(
+    company_id: int, return_key: str, period: str = Query(...),
+    fill_computed: bool = False,
+    membership: CompanyUser = Depends(RoleChecker("export")),
+    db: Session = Depends(get_db),
+):
+    """تصدير CSV بترميز UTF-8 مع BOM (البند 20-4) — إكسل يفتح العربي."""
+    from app.accounting.tax_exports import TaxExportError, build_return_csv
+    if return_key == "payroll":
+        _require_payroll(membership)
+    try:
+        file_name, content = build_return_csv(
+            db, company_id, period, return_key, fill_computed=fill_computed)
+        db.commit()
+    except TaxExportError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        _friendly_error(e, db)
+    return _tax_export_response(file_name, content, "text/csv; charset=utf-8")
+
+
+@scoped.post("/tax-returns/{return_key}/export-pdf")
+def tax_return_export_pdf(
+    company_id: int, return_key: str, period: str = Query(...),
+    fill_computed: bool = False,
+    membership: CompanyUser = Depends(RoleChecker("export")),
+    db: Session = Depends(get_db),
+):
+    """نسخة PDF للطباعة من نفس صفوف الإقرار (البند 20-4)."""
+    from app.accounting.tax_exports import TaxExportError, build_return_pdf
+    if return_key == "payroll":
+        _require_payroll(membership)
+    try:
+        file_name, content = build_return_pdf(
+            db, company_id, period, return_key, fill_computed=fill_computed)
+        db.commit()
+    except TaxExportError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        _friendly_error(e, db)
+    return _tax_export_response(file_name, content, "application/pdf")
+
+
 @scoped.get("/tax-lookups")
 def tax_lookups(
     company_id: int,

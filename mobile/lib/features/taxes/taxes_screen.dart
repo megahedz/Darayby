@@ -300,14 +300,25 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
     }
   }
 
-  Future<void> _export() async {
+  /// فورمات التصدير: xlsx (نموذج المصلحة)، csv (بـ BOM للإكسل)، pdf للطباعة.
+  Future<void> _export([String format = 'xlsx']) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final file = await _api.exportTaxReturn(
-          returnKey: widget.returnKey,
-          period: widget.period,
-          fillComputed: _fillComputed);
+      final file = switch (format) {
+        'csv' => await _api.exportTaxReturnCsv(
+            returnKey: widget.returnKey,
+            period: widget.period,
+            fillComputed: _fillComputed),
+        'pdf' => await _api.exportTaxReturnPdf(
+            returnKey: widget.returnKey,
+            period: widget.period,
+            fillComputed: _fillComputed),
+        _ => await _api.exportTaxReturn(
+            returnKey: widget.returnKey,
+            period: widget.period,
+            fillComputed: _fillComputed),
+      };
       await shareBytes(file.bytes, file.fileName, widget.label);
     } catch (_) {
       messenger.showSnackBar(const SnackBar(
@@ -380,8 +391,38 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
                               (preview?['blocking'] ?? 1) > 0 ||
                               (preview?['locked'] == true)
                           ? null
-                          : _export,
+                          : () => _export('xlsx'),
                       child: Text(_busy ? 'جارٍ التجهيز…' : 'تصدير Excel بنموذج المصلحة'),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('tax-export-csv'),
+                            onPressed: _busy ||
+                                    (preview?['blocking'] ?? 1) > 0 ||
+                                    (preview?['locked'] == true)
+                                ? null
+                                : () => _export('csv'),
+                            icon: const Icon(AppIcons.download, size: 18),
+                            label: const Text('تصدير CSV'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            key: const Key('tax-export-pdf'),
+                            onPressed: _busy ||
+                                    (preview?['blocking'] ?? 1) > 0 ||
+                                    (preview?['locked'] == true)
+                                ? null
+                                : () => _export('pdf'),
+                            icon: const Icon(AppIcons.document, size: 18),
+                            label: const Text('تصدير PDF'),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
@@ -472,45 +513,94 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
             ),
       ];
     }
+    if (rows.isEmpty) {
+      return const [
+        _MessageCard(text: 'مفيش صفوف في الفترة دي — الإقرار فاضي.'),
+      ];
+    }
+    // عمود فاضي في كل الصفوف ما ياخدش مساحة على الموبايل — ده سبب «العمود
+    // الرمادي الفاضي» اللي كان بيظهر في نموذج 41 (عمود المسلسل).
+    final visible = <int>[
+      for (var i = 0; i < labels.length; i++)
+        if (rows.any((r) => r is List && i < r.length && '${r[i]}'.trim().isNotEmpty))
+          i,
+    ];
+    if (visible.isEmpty) {
+      return const [
+        _MessageCard(text: 'مفيش بيانات لعرضها في الإقرار ده.'),
+      ];
+    }
     return [
-      for (final row in rows.take(80))
-        SectionCard(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < row.length && i < labels.length; i++)
-                if ('${row[i]}'.isNotEmpty &&
-                    _presetColumns.contains(labels[i]) == false)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 120,
-                          child: Text(labels[i],
-                              style: TextStyle(
-                                  fontSize: 11.5, color: AppColors.muted)),
-                        ),
-                        Expanded(
-                          child: Text(_text(row[i]),
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.text)),
-                        ),
-                      ],
-                    ),
-                  ),
-            ],
-          ),
-        ),
+      ReportTable(
+        labels: [for (final i in visible) labels[i]],
+        rows: [
+          for (final row in rows)
+            if (row is List)
+              [for (final i in visible) _text(i < row.length ? row[i] : '')],
+        ],
+      ),
     ];
   }
+}
 
-  /// الأعمدة التي تُعرض دايمًا (حتى لو فاضية في الصف) — نعرض غيرها.
-  static const _presetColumns = <String>{'المسلسل', 'مكتب الضرائب', 'كود المكتب'};
+/// جدول الإقرار على الموبايل: رؤوس أعمدة ثابتة وصفوف بتمرير أفقي، بدل
+/// الأعمدة الضيقة أو الفراغ الرمادي اللي كان بيظهر في نموذج 41.
+class ReportTable extends StatelessWidget {
+  const ReportTable({super.key, required this.labels, required this.rows});
+
+  final List<String> labels;
+  final List<List<String>> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('استنى على الجنب لتشوف باقي الأعمدة',
+              style: TextStyle(fontSize: 11, color: AppColors.muted)),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingRowHeight: 42,
+              dataRowMinHeight: 38,
+              dataRowMaxHeight: 46,
+              columnSpacing: 18,
+              horizontalMargin: 8,
+              headingRowColor:
+                  WidgetStatePropertyAll(AppColors.neutralBg),
+              border: TableBorder(horizontalInside: BorderSide(color: AppColors.line)),
+              columns: [
+                for (final label in labels)
+                  DataColumn(
+                    label: Text(label,
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.text2)),
+                  ),
+              ],
+              rows: [
+                for (final row in rows)
+                  DataRow(
+                    cells: [
+                      for (var i = 0; i < labels.length; i++)
+                        DataCell(Text(
+                          i < row.length ? row[i] : '',
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.text),
+                        )),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _MessageCard extends StatelessWidget {

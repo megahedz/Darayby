@@ -1040,6 +1040,38 @@ class ApiClient {
     return BackupFile(bytes: res.bodyBytes, fileName: '$returnKey-$period.xlsx');
   }
 
+  /// CSV بترميز UTF-8 مع BOM — إكسل يفتح العربي.
+  Future<BackupFile> exportTaxReturnCsv({
+    required String returnKey,
+    required String period,
+    bool fillComputed = false,
+  }) async {
+    final cid = AppSession.instance.companyId;
+    final res = await _send(() => http.post(
+          Uri.parse('$baseUrl/companies/$cid/tax-returns/$returnKey/export-csv'
+              '?period=$period&fill_computed=$fillComputed'),
+          headers: _headers,
+        ));
+    _checkOk(res);
+    return BackupFile(bytes: res.bodyBytes, fileName: '$returnKey-$period.csv');
+  }
+
+  /// نسخة PDF قابلة للطباعة من نفس صفوف الإقرار.
+  Future<BackupFile> exportTaxReturnPdf({
+    required String returnKey,
+    required String period,
+    bool fillComputed = false,
+  }) async {
+    final cid = AppSession.instance.companyId;
+    final res = await _send(() => http.post(
+          Uri.parse('$baseUrl/companies/$cid/tax-returns/$returnKey/export-pdf'
+              '?period=$period&fill_computed=$fillComputed'),
+          headers: _headers,
+        ));
+    _checkOk(res);
+    return BackupFile(bytes: res.bodyBytes, fileName: '$returnKey-$period.pdf');
+  }
+
   Future<Map<String, dynamic>> submitTaxReturn(String returnKey, String period) {
     final cid = AppSession.instance.companyId;
     return _post('/companies/$cid/tax-returns/$returnKey/submit',
