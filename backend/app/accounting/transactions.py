@@ -117,6 +117,7 @@ def record_sale(
     withholding_rate: Optional[Decimal] = None,
     tax: Optional[dict] = None,
     reference: Optional[str] = None,
+    e_invoice_number: Optional[str] = None,
 ) -> SalesInvoice:
     """
     One sale = invoice + (optional) invoice items + stock consumption +
@@ -148,9 +149,20 @@ def record_sale(
     if wh_amount > 0:
         ensure_company_accounts(db, company_id)
 
+    # رقم الفاتورة الإلكترونية: اللي المستخدم كتبه، أو تسلسل الشركة لو سابه فاضي.
+    from app.accounting.numbering import e_invoice_number_error, next_e_invoice_number
+    e_number = (e_invoice_number or "").strip()
+    if e_number:
+        problem = e_invoice_number_error(db, company_id, e_number)
+        if problem:
+            raise AccountingError(problem)
+    else:
+        e_number = next_e_invoice_number(db, company_id)
+
     invoice = SalesInvoice(
         company_id=company_id,
         invoice_number=next_sales_invoice_number(db, company_id),
+        e_invoice_number=e_number,
         invoice_date=entry_date,
         customer_id=customer_id,
         payment_method=PaymentMethod.BANK if method == "bank" else PaymentMethod.CASH,

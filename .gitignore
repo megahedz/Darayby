@@ -4,3 +4,6 @@ __pycache__/
 
 # desloppify tool state (نواتج فحص محلية، مش جزء من الكود)
 .desloppify/
+
+# قاعدة الاختبارات المحلية
+hesabatak.db

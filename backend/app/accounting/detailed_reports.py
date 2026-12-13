@@ -40,6 +40,9 @@ class SalesRow:
     subtotal: Decimal
     vat_amount: Decimal
     total: Decimal
+    # رقم الفاتورة الإلكترونية (internalId) + uuid المصلحة لو اتخزن.
+    e_invoice_number: Optional[str] = None
+    eta_uuid: Optional[str] = None
 
 
 @dataclass
@@ -120,6 +123,7 @@ def sales_report(db: Session, company_id: int, start: Optional[date] = None,
         customer_name=name, is_credit=bool(inv.is_credit),
         payment_method=inv.payment_method.value,
         subtotal=money(inv.subtotal), vat_amount=money(inv.vat_amount), total=money(inv.total),
+        e_invoice_number=inv.e_invoice_number, eta_uuid=inv.eta_uuid,
     ) for inv, name in invoices]
 
     total_count = len(rows)
