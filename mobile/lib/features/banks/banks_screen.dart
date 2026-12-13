@@ -7,6 +7,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'bank_model.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// البنوك — تعريف الحسابات البنكية التي تتعامل معها الشركة، بنفس نمط
 /// تعريف العملاء والموردين: زر إضافة، بحث، ثم بطاقة لكل بنك.
@@ -55,7 +56,7 @@ class _BanksScreenState extends State<BanksScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return Center(

@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// شجرة الحسابات — نفس بيانات المواصفة: الكود، الاسم، النوع، الدور في النظام،
 /// وحالة الترحيل. الحساب الرئيسي لا يقبل القيود، وحسابات الرقابة تُحدَّث من
@@ -60,7 +61,7 @@ class _ChartOfAccountsScreenState extends State<ChartOfAccountsScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return _state(

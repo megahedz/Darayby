@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../settings/two_factor_screen.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// «لوحة الإدارة» — أدمن المنصة فقط (Patch 6 + Patch 7).
 ///
@@ -315,7 +316,7 @@ class _AdminScreenState extends State<AdminScreen>
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _error != null
               ? Center(
                   child: Padding(

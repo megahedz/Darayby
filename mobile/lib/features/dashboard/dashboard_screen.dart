@@ -5,12 +5,14 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
 import '../../ui/page_layout.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import 'dashboard_model.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// الرئيسية حسب مواصفة الواجهة: تحية، بطاقة صافي الربح باللون الأساسي،
 /// أربع بطاقات أرقام، تذكير بالإقرار الضريبي، ثم آخر العمليات.
@@ -98,7 +100,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return Center(
@@ -118,7 +120,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onRefresh: () async => _reload(),
             color: AppColors.accent,
             child: ListView(
-              padding: PageContainer.allOf(context),
+              padding: PageContainer.allOf(context) +
+                  EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
               children: [
                 Text(
                   userName.isEmpty ? 'أهلاً بك' : 'أهلاً يا ${userName.split(' ').first}',
@@ -133,17 +136,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: TextStyle(fontSize: 12.5, color: AppColors.muted),
                 ),
                 const SizedBox(height: 16),
-                _ProfitHero(
-                  data: data,
-                  periodLabel: _periodLabel,
-                  onTapPeriod: _pickPeriod,
+                Reveal(
+                  child: _ProfitHero(
+                    data: data,
+                    periodLabel: _periodLabel,
+                    onTapPeriod: _pickPeriod,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 _KpiGrid(data: data),
                 const SizedBox(height: 14),
-                _InsightsGrid(data: data),
+                Reveal(index: 5, child: _InsightsGrid(data: data)),
                 const SizedBox(height: 14),
-                _LowerGrid(data: data),
+                Reveal(index: 6, child: _LowerGrid(data: data)),
                 const SizedBox(height: 8),
               ],
             ),
@@ -447,7 +452,7 @@ class _ProfitHero extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
-            child: Text(
+            child: CountUpText(
               AppFmt.money(data.netProfit),
               textDirection: TextDirection.ltr,
               style: const TextStyle(
@@ -494,7 +499,7 @@ class _ProfitHero extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
-              child: Text(AppFmt.num(value),
+              child: CountUpText(AppFmt.num(value),
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(
                       fontSize: 14,
@@ -528,16 +533,19 @@ class _KpiGrid extends StatelessWidget {
         label: 'مستحق عند العملاء',
         value: AppFmt.num(data.receivableFromCustomers),
         icon: AppIcons.team,
+        tone: TileColors.blue,
       ),
       KpiTile(
         label: 'مستحق للموردين',
         value: AppFmt.num(data.payableToSuppliers),
         icon: AppIcons.suppliers,
+        tone: TileColors.amber,
       ),
       KpiTile(
         label: 'ض.ق.م المستحقة',
         value: AppFmt.num(data.vatDue),
         icon: AppIcons.taxReturns,
+        tone: TileColors.violet,
         hint: 'مخرجات − مدخلات',
       ),
     ];
@@ -545,11 +553,24 @@ class _KpiGrid extends StatelessWidget {
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 700 ? 4 : 2;
         final spacing = 10.0;
-        final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [for (final t in tiles) SizedBox(width: width, child: t)],
+        // صفوف متساوية الارتفاع: الكارت اللي فيه سطر توضيح ما يطولش لوحده.
+        return Column(
+          children: [
+            for (var i = 0; i < tiles.length; i += columns) ...[
+              if (i > 0) SizedBox(height: spacing),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = i; j < i + columns; j++) ...[
+                      if (j > i) SizedBox(width: spacing),
+                      Expanded(child: Reveal(index: j + 1, child: tiles[j])),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
         );
       },
     );

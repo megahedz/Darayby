@@ -9,6 +9,7 @@ import '../../ui/attachment_field.dart';
 import 'supplier_model.dart';
 import 'supplier_statement_screen.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// الموردون — نفس تصميم شاشة العملاء تمامًا (نظام موحد): زر إضافة أزرق،
 /// بحث، ثم بطاقات (أيقونة + الاسم + الهاتف + الرصيد المستحق له).
@@ -68,7 +69,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return Center(

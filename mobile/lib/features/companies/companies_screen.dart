@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart' show AppHeader;
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// البند 17: «شركاتي» — قائمة الشركات اللي الحساب عضو فيها، مع تبديل
 /// الشركة النشطة وإنشاء شركة جديدة بسرعة.
@@ -241,7 +242,7 @@ class _CompaniesScreenState extends State<CompaniesScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'شركاتي'),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? Center(
                   child: Column(

@@ -8,6 +8,8 @@ import 'package:intl/intl.dart' show NumberFormat;
 import '../core/app_config.dart';
 import '../core/app_installer.dart';
 import 'app_icons.dart';
+import 'fancy.dart';
+import 'motion.dart';
 import 'phosphor_glyphs.dart';
 import 'page_layout.dart';
 import 'theme.dart';
@@ -879,9 +881,19 @@ class SalesBarChart extends StatelessWidget {
                 end: 0,
                 top: 0,
                 bottom: 0,
-                child: Row(
+                // الأعمدة بتطلع من تحت واحد ورا التاني.
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: MediaQuery.of(context).disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 1100),
+                  builder: (context, t, _) => Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
-                  children: data.map((d) {
+                  children: data.indexed.map((e) {
+                    final d = e.$2;
+                    final start = 0.4 * e.$1 / data.length;
+                    final grow = Curves.easeOutBack.transform(
+                        ((t - start) / 0.6).clamp(0.0, 1.0));
                     final ratio = top == 0 ? 0.0 : (d.$2 / top).clamp(0.02, 1.0);
                     return Expanded(
                       child: Padding(
@@ -889,7 +901,7 @@ class SalesBarChart extends StatelessWidget {
                         child: Align(
                           alignment: Alignment.bottomCenter,
                           child: FractionallySizedBox(
-                            heightFactor: ratio,
+                            heightFactor: (ratio * grow).clamp(0.0, 1.0),
                             child: Container(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
@@ -905,6 +917,7 @@ class SalesBarChart extends StatelessWidget {
                       ),
                     );
                   }).toList(),
+                  ),
                 ),
               ),
             ],
@@ -1263,8 +1276,10 @@ class KpiTile extends StatelessWidget {
     this.onTap,
     this.valueColor,
     this.hintColor,
+    this.tone = TileColors.emerald,
   });
 
+  final Color tone;
   final String label;
   final String value;
   final IconData? icon;
@@ -1288,28 +1303,22 @@ class KpiTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 12, height: 1.35, color: AppColors.muted),
-                  ),
-                ),
-                if (icon != null) ...[
-                  const SizedBox(width: 6),
-                  Icon(icon, size: 20, color: AppColors.accent),
-                ],
-              ],
+            if (icon != null) ...[
+              GradientIconTile(icon: AppIcons.fill(icon!), color: tone, size: 34),
+              const SizedBox(height: 10),
+            ],
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 12, height: 1.35, color: AppColors.muted),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
-              child: Text(
+              child: CountUpText(
                 value,
                 textDirection: TextDirection.ltr,
                 style: TextStyle(

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
+import '../../ui/fancy.dart';
 import '../../ui/page_layout.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../admin/admin_screen.dart';
@@ -55,7 +57,8 @@ class _MoreScreenState extends State<MoreScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'المزيد'),
       body: ListView(
-        padding: PageContainer.paddingOf(context, top: 16, bottom: 24),
+        padding: PageContainer.paddingOf(context,
+            top: 16, bottom: 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           InkWell(
             borderRadius: BorderRadius.circular(AppRadius.card),
@@ -102,28 +105,28 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          _group(context, 'المحاسبة اليومية', [
+          Reveal(index: 0, child: _group(context, 'المحاسبة اليومية', [
             _MoreItem('المبيعات', AppIcons.receipt, 'المبيعات'),
             _MoreItem('المشتريات', AppIcons.bag, 'المشتريات'),
             _MoreItem('المصروفات', AppIcons.payments, 'المصروفات'),
             _MoreItem('الأصناف', AppIcons.inventory, 'الأصناف'),
-          ]),
+          ])),
           const SizedBox(height: 16),
-          _group(context, 'الأموال', [
+          Reveal(index: 1, child: _group(context, 'الأموال', [
             _MoreItem('البنوك والخزينة', AppIcons.bank, 'البنوك'),
             _MoreItem('الأصول الثابتة', AppIcons.company, 'الأصول الثابتة'),
             _MoreItem('رأس المال والأرصدة الافتتاحية',
                 AppIcons.cashBank, 'رأس المال والأرصدة الافتتاحية'),
-          ]),
+          ], TileColors.blue)),
           const SizedBox(height: 16),
-          _group(context, 'الدفاتر والتقارير', [
+          Reveal(index: 2, child: _group(context, 'الدفاتر والتقارير', [
             _MoreItem('شجرة الحسابات', AppIcons.accounts, 'شجرة الحسابات'),
             _MoreItem('التقارير والقوائم المالية', AppIcons.reportsLine, 'التقارير'),
             _MoreItem('الإقرارات الضريبية', AppIcons.taxReturns, 'الإقرارات الضريبية'),
             _MoreItem('الأجور والمرتبات', AppIcons.idCard, 'الأجور والمرتبات'),
-          ]),
+          ], TileColors.violet)),
           const SizedBox(height: 16),
-          _group(context, 'النظام', [
+          Reveal(index: 3, child: _group(context, 'النظام', [
             _MoreItem('حسابي', AppIcons.user, null,
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AccountScreen()))),
@@ -145,12 +148,12 @@ class _MoreScreenState extends State<MoreScreen> {
               _MoreItem('لوحة الإدارة', AppIcons.admin, null,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const AdminScreen()))),
-          ]),
+          ], TileColors.amber)),
           const SizedBox(height: 16),
-          _group(context, 'المساعدة', [
+          Reveal(index: 4, child: _group(context, 'المساعدة', [
             _MoreItem('تواصل معنا', AppIcons.chat, null,
                 onTap: () => _showContactForm(context)),
-          ]),
+          ], TileColors.rose)),
           const SizedBox(height: 16),
           _group(context, 'لاحقًا', [
             _MoreItem('قيود اليومية', AppIcons.book, null),
@@ -191,7 +194,8 @@ class _MoreScreenState extends State<MoreScreen> {
     }
   }
 
-  Widget _group(BuildContext context, String title, List<_MoreItem> items) {
+  Widget _group(BuildContext context, String title, List<_MoreItem> items,
+      [Color tone = TileColors.emerald]) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -224,20 +228,11 @@ class _MoreScreenState extends State<MoreScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                     child: Row(
                       children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: items[i].enabled
-                                ? AppColors.accentSoft
-                                : AppColors.lineSoft,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Icon(items[i].icon,
-                              size: 18,
-                              color: items[i].enabled
-                                  ? AppColors.accent
-                                  : AppColors.muted),
+                        GradientIconTile(
+                          icon: AppIcons.fill(items[i].icon),
+                          color: items[i].enabled
+                              ? tone
+                              : const Color(0xFF6B7780),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

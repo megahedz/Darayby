@@ -8,6 +8,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'export_service.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// التقارير — التبويبات الستة (المبيعات/المشتريات/المخزون/ميزان المراجعة/
 /// الميزانية/الأرباح والخسائر) بنفس منطق التقارير وبنظام التصميم الموحد.
@@ -320,7 +321,7 @@ class _DetailedReportListState extends State<_DetailedReportList> {
 
         if (snapshot.connectionState != ConnectionState.done) {
           return ListView(padding: PageContainer.allOf(context), children: [header,
-            const Center(child: CircularProgressIndicator()),
+            const Center(child: AppLoader()),
           ]);
         }
         if (snapshot.hasError) {
@@ -460,7 +461,7 @@ class _TrialBalanceTab extends StatelessWidget {
       future: api.getTrialBalance(AppConfig.companyId),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: AppLoader());
         }
         if (snapshot.hasError) return const Center(child: Text('تعذر تحميل ميزان المراجعة.'));
         final data = snapshot.data!;
@@ -549,7 +550,7 @@ class _BalanceSheetTab extends StatelessWidget {
       future: api.getBalanceSheet(AppConfig.companyId),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: AppLoader());
         }
         if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الميزانية.'));
         final d = snapshot.data!;
@@ -616,7 +617,7 @@ class _ProfitLossTab extends StatelessWidget {
       future: api.getProfitAndLoss(AppConfig.companyId),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: AppLoader());
         }
         if (snapshot.hasError) {
           return const Center(child: Text('تعذر تحميل تقرير الأرباح والخسائر.'));

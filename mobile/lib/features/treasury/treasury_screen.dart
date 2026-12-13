@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// الخزنة والبنك — رصيد كل حساب (من القيود) + سجل حركاته (دفتر الأستاذ)
 /// + تحويل بين الخزينة والبنك، بتصميم النظام الموحد.
@@ -200,7 +201,7 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
       backgroundColor: AppColors.background,
       appBar: AppHeader(title: 'الخزنة والبنك', showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? _ErrorState(onRetry: _load)
               : RefreshIndicator(

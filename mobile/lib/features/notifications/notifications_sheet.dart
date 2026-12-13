@@ -4,6 +4,7 @@ import '../../core/app_config.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// تنبيهات عملية حقيقية من السيرفر (Phase 7): أصناف نافدة/منخفضة،
 /// عملاء مستحق لنا، موردون مستحق لهم — تُعرض من جرس الرئيسية.
@@ -53,7 +54,7 @@ Future<void> showNotificationsSheet(BuildContext context) async {
                 future: api.getNotifications(AppConfig.companyId),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(child: AppLoader());
                   }
                   if (snapshot.hasError) {
                     return Center(

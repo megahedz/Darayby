@@ -9,6 +9,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// تقرير داخلي (مش إقرار): المصروفات غير المؤيدة بمستندات — مشتريات
 /// الموردين من نوع «بدون فاتورة». تُخصم من الربح المحاسبي، وغير قابلة
@@ -130,7 +131,7 @@ class _UndocumentedExpensesScreenState extends State<UndocumentedExpensesScreen>
             if (_loading)
               const Padding(
                 padding: EdgeInsets.only(top: 40),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: AppLoader()),
               )
             else if (_error != null)
               SectionCard(child: Text(_error!, style: TextStyle(color: AppColors.red))),

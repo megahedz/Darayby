@@ -10,6 +10,7 @@ import '../home/home_shell.dart';
 import 'theme_mode_section.dart';
 import 'two_factor_screen.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// «حسابي» — Patch 10.
 ///
@@ -218,7 +219,7 @@ class _AccountScreenState extends State<AccountScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'حسابي', showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : ListView(
               padding: PageContainer.paddingOf(context, width: PageWidth.form, top: 16, bottom: 28),
               children: [

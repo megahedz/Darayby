@@ -5,6 +5,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../customers/customer_model.dart'; // shares the Statement/StatementLine model
 import '../home/home_shell.dart';
+import '../../ui/fancy.dart';
 
 /// كشف حساب المورد (spec §24).
 class SupplierStatementScreen extends StatefulWidget {
@@ -37,7 +38,7 @@ class _SupplierStatementScreenState extends State<SupplierStatementScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return const Center(child: Text('تعذر تحميل كشف الحساب.'));

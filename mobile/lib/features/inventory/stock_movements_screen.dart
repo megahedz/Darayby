@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/fancy.dart';
 
 /// البند 18-C: حركات المخزون — شراء/بيع/تسوية بالباركود أو الجرد.
 class StockMovementsScreen extends StatefulWidget {
@@ -57,7 +58,7 @@ class _StockMovementsScreenState extends State<StockMovementsScreen> {
       backgroundColor: AppColors.background,
       appBar: const AppHeader(title: 'حركة المخزون', showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? Center(
                   child: Column(

@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// نص أخضر غامق ثابت للزر الأبيض فوق الكارت الأخضر: في الوضعين الزر
 /// خلفيته بيضاء، فلازم لون النص يفضل غامق ومقروء (accent الفاتح في
@@ -146,7 +147,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         label: const Text('موظف جديد'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _error != null
               ? Center(
                   child: Padding(
@@ -902,7 +903,7 @@ class _PayrollRunScreenState extends State<PayrollRunScreen> {
       backgroundColor: AppColors.bg,
       appBar: AppHeader(title: 'كشف مرتبات ${widget.period}', showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : run == null
               ? const Center(child: Text('تعذر تحميل الكشف.'))
               : ListView(

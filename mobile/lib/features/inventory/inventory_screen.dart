@@ -9,6 +9,7 @@ import '../../ui/app_icons.dart';
 import 'barcode_scan_screen.dart';
 import 'stock_movements_screen.dart';
 import 'stocktake_screen.dart';
+import '../../ui/fancy.dart';
 
 /// الأصناف — كتالوج تعريفي بالأصناف/الخدمات اللي بتبيعها: الاسم، الوحدة،
 /// الوصف الحر، سعر الشراء والبيع. في وضع الأصناف (catalog_mode) لا يوجد
@@ -498,7 +499,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         label: const Text('إضافة صنف'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? _ErrorState(onRetry: _load)
               : RefreshIndicator(

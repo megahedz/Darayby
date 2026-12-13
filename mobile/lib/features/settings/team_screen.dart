@@ -6,6 +6,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// إدارة الفريق (Phase 7) — للمالك فقط: أعضاء الشركة وأدوارهم،
 /// إضافة عضو برقم هاتفه، تغيير الدور، أو الإزالة.
@@ -258,7 +259,7 @@ class _TeamScreenState extends State<TeamScreen> {
       backgroundColor: AppColors.background,
       appBar: AppHeader(title: 'فريق العمل', showMenu: false),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? Center(
                   child: Column(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/session.dart';
 import '../../core/sync_manager.dart';
 import '../../core/theme_controller.dart';
+import '../../ui/fancy.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -183,7 +184,7 @@ class _HomeShellState extends State<HomeShell> {
       // في أسفل القائمة الجانبية)، وفوق الشريط السفلي عشان ما يغطّاهوش.
       floatingActionButton: !desktop && _contactTabs.contains(_current)
           ? Padding(
-              padding: EdgeInsets.only(bottom: mobile ? 84 + 10 : 16, right: 4),
+              padding: EdgeInsets.only(bottom: mobile ? _BottomBar.height + 8 : 16, right: 4),
               child: ContactUsFab(collapsed: _fabCollapsed),
             )
           : null,
@@ -213,23 +214,44 @@ class _HomeShellState extends State<HomeShell> {
               onNew: _openNewOperation,
             ),
           Expanded(
-            child: mobile
-                ? Column(
-                    children: [
-                      Expanded(child: content),
-                      _BottomBar(
-                        current: _current,
-                        onSelect: _go,
-                        onNew: _openNewOperation,
-                      ),
-                    ],
-                  )
-                : content,
+            child: mobile ? _withBottomBar(context, content) : content,
           ),
         ],
       ),
     );
     return scaffold;
+  }
+
+  /// الشريط العائم: في الرئيسية والمزيد المحتوى بيعدّي من تحته (فيبان
+  /// الزجاج)، وباقي الشاشات بتقف فوقه عشان مفيش زر أو صف يستخبى.
+  Widget _withBottomBar(BuildContext context, Widget content) {
+    final media = MediaQuery.of(context);
+    final space = _BottomBar.height + media.padding.bottom;
+    final overlap = _current == 'الرئيسية' || _current == 'المزيد';
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: overlap ? 0 : space),
+            child: MediaQuery(
+              data: media.copyWith(
+                  padding: media.padding.copyWith(bottom: overlap ? space : 0)),
+              child: content,
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: _BottomBar(
+            current: _current,
+            onSelect: _go,
+            onNew: _openNewOperation,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildScreen(String section) {
@@ -280,6 +302,8 @@ class _BottomBar extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onNew;
 
+  static const double height = 98;
+
   @override
   Widget build(BuildContext context) {
     final tabs = <(String, IconData)>[
@@ -287,70 +311,97 @@ class _BottomBar extends StatelessWidget {
       ('العملاء', AppIcons.customers),
       ('__new__', AppIcons.add),
       ('الموردون', AppIcons.suppliers),
-      ('المزيد', AppIcons.more),
+      ('المزيد', AppIcons.grid),
     ];
-    return SizedBox(
-      key: const Key('app-bottom-bar'),
-      height: 84,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                border: Border(top: BorderSide(color: AppColors.line)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    for (final (label, outline) in tabs)
-                      Expanded(
-                        child: label == '__new__'
-                            ? const SizedBox.shrink()
-                            : InkWell(
-                                onTap: () => onSelect(label),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    PressScale(
-                                      child: Icon(
-                                        AppIcons.nav(outline,
-                                            selected: label == current),
-                                        size: AppIconSize.nav,
-                                        color: label == current
-                                            ? AppColors.accent
-                                            : AppColors.muted,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: label == current
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: label == current
-                                            ? AppColors.accent
-                                            : AppColors.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        key: const Key('app-bottom-bar'),
+        height: height,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 10,
+              height: 66,
+              child: GlassSurface(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Stack(
+                    children: [
+                      _indicator(tabs.indexWhere((t) => t.$1 == current)),
+                      Row(
+                        children: [
+                          for (final (label, icon) in tabs)
+                            Expanded(
+                              child: label == '__new__'
+                                  ? const SizedBox.shrink()
+                                  : _tab(label, icon),
+                            ),
+                        ],
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Center(child: _NewOperationButton(onNew: onNew)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// خلفية التاب المختار: بتتزحلق من مكانها للمكان الجديد.
+  Widget _indicator(int index) {
+    if (index < 0) return const SizedBox.shrink();
+    return AnimatedAlign(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutBack,
+      alignment: AlignmentDirectional(-1 + index / 2, 0),
+      child: FractionallySizedBox(
+        widthFactor: 0.2,
+        child: Container(
+          margin: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppColors.accent.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(22),
           ),
-          Positioned(
-            top: -30,
-            left: 0,
-            right: 0,
-            child: Center(child: _NewOperationButton(onNew: onNew)),
+        ),
+      ),
+    );
+  }
+
+  Widget _tab(String label, IconData icon) {
+    final selected = label == current;
+    final color = selected ? AppColors.accent : AppColors.muted;
+    return InkWell(
+      onTap: () => onSelect(label),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedScale(
+            scale: selected ? 1.12 : 1,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutBack,
+            child: selected
+                ? Icon(AppIcons.fill(icon), size: 22, color: color)
+                : AppDuotoneIcon(icon: icon, color: color, size: 22),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: color,
+            ),
           ),
         ],
       ),

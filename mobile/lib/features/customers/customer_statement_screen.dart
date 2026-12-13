@@ -5,6 +5,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'customer_model.dart';
+import '../../ui/fancy.dart';
 
 /// كشف حساب العميل (spec §23): رصيد افتتاحي، كل فاتورة ودفعة بالترتيب، رصيد ختامي.
 class CustomerStatementScreen extends StatefulWidget {
@@ -37,7 +38,7 @@ class _CustomerStatementScreenState extends State<CustomerStatementScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return const Center(child: Text('تعذر تحميل كشف الحساب.'));

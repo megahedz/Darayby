@@ -10,6 +10,7 @@ import '../home/home_shell.dart';
 import '../reports/share_downloader.dart';
 import 'undocumented_expenses_screen.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// «الإقرارات الضريبية» — أربع بطاقات لشهر واحد (ض.ق.م مبيعات، ض.ق.م مشتريات،
 /// نموذج 41، إقرار المرتبات)، كل بطاقة بحالة (جاهز / فيه ملاحظات / تم التقديم)
@@ -77,7 +78,7 @@ class _TaxesScreenState extends State<TaxesScreen> {
             if (_loading)
               const Padding(
                 padding: EdgeInsets.only(top: 40),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: AppLoader()),
               )
             else if (_error != null)
               _MessageCard(text: _error!, danger: true)
@@ -338,7 +339,7 @@ class _TaxReturnScreenState extends State<TaxReturnScreen> {
       backgroundColor: AppColors.bg,
       appBar: AppHeader(title: widget.label, showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _error != null
               ? Padding(
                   padding: const EdgeInsets.all(16),

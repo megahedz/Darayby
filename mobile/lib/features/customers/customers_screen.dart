@@ -10,6 +10,7 @@ import '../../ui/attachment_field.dart';
 import 'customer_model.dart';
 import 'customer_statement_screen.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// العملاء — كالمرجع: زر «+ إضافة عميل» أزرق بعرض الشاشة، ثم حقل البحث،
 /// ثم قائمة العملاء (أيقونة شخص زرقاء + الاسم + الهاتف + الرصيد + سهم).
@@ -69,7 +70,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return Center(

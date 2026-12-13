@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// فئات الأصول المعروضة — الاسم ← دور الحساب (system_role) اللي السيرفر
 /// بيستخدمه لجلب حساب الأصل ومجمع الإهلاك. مفيش أكواد حسابات هنا.
@@ -358,7 +359,7 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
         label: const Text('إضافة أصل'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? _ErrorState(onRetry: _load)
               : RefreshIndicator(

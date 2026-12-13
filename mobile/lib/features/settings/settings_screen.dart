@@ -12,6 +12,7 @@ import 'account_screen.dart';
 import 'team_screen.dart';
 import 'theme_mode_section.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// الإعدادات — بيانات المشروع، إعدادات الضريبة والسنة المالية،
 /// النسخ الاحتياطي والاستعادة، وتسجيل الخروج — بنفس نظام التصميم.
@@ -260,7 +261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor: AppColors.background,
       appBar: AppHeader(title: 'الإعدادات', showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? _ErrorState(onRetry: _load)
               : RefreshIndicator(

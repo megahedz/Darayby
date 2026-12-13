@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'barcode_scan_screen.dart';
+import '../../ui/fancy.dart';
 
 /// صف جرد لصنف واحد: الرصيد من النظام + الكمية المعدودة.
 class _CountRow {
@@ -214,7 +215,7 @@ class _StocktakeScreenState extends State<StocktakeScreen> {
       backgroundColor: AppColors.background,
       appBar: const AppHeader(title: 'الجرد بالباركود', showBack: true),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : _failed
               ? Center(
                   child: Column(

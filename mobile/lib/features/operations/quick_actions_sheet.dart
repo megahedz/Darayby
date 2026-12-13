@@ -9,6 +9,7 @@ import '../customers/customers_screen.dart' show AddCustomerSheet;
 import '../suppliers/supplier_model.dart';
 import '../../ui/widgets.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// Opens the right quick-entry form for a dashboard action. All eight
 /// operations from the spec are wired to real backend calls now:
@@ -216,7 +217,7 @@ class _InvoiceFormState extends State<_InvoiceForm> {
           if (_isCredit) ...[
             const SizedBox(height: 12),
             if (_loadingParties)
-              const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+              const Center(child: Padding(padding: EdgeInsets.all(8), child: AppLoader()))
             else if (_partiesError != null)
               Row(
                 children: [
@@ -496,7 +497,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
           Text(widget.title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
           const SizedBox(height: 16),
           if (_loadingParties)
-            const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+            const Center(child: Padding(padding: EdgeInsets.all(8), child: AppLoader()))
           else if (_partiesError != null)
             Row(
               children: [

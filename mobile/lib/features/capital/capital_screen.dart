@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../../ui/app_icons.dart';
+import '../../ui/fancy.dart';
 
 /// الأرصدة الافتتاحية الموحدة: شاشة واحدة بأقسام (الأصول، الخصوم، حقوق
 /// الملكية) بدل نموذج طويل واحد.
@@ -196,7 +197,7 @@ class _CapitalScreenState extends State<CapitalScreen> {
       backgroundColor: AppColors.bg,
       appBar: const AppHeader(title: 'الأرصدة الافتتاحية', showBack: true),
       body: _loadingStatus
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: AppLoader())
           : ListView(
               padding: PageContainer.paddingOf(context, top: 16, bottom: 100),
               children: [
