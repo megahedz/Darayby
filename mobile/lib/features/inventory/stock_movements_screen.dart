@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
@@ -127,22 +128,13 @@ class _StockMovementsScreenState extends State<StockMovementsScreen> {
     final qty = _d(m['quantity']);
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: AppColors.lineSoft,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            gain
-                ? AppIcons.download
-                : loss
-                    ? AppIcons.trendingUp
-                    : AppIcons.inventory,
-            size: 20,
-            color: color,
-          ),
+        AppIconBadge(
+          icon: gain
+              ? AppIcons.download
+              : loss
+                  ? AppIcons.trendingUp
+                  : AppIcons.inventory,
+          tone: color,
         ),
         const SizedBox(width: 10),
         Expanded(

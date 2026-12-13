@@ -16,55 +16,6 @@ Future<void> showContactFormSheet(BuildContext context) {
   );
 }
 
-/// زر عائم على شكل «حبة» — أيقونة فقاعة محادثة (مش شعار واتساب) ونص
-/// «تواصل معنا». بيتصغّر لأيقونة بس وقت التمرير، وبعيد عن زر «+» في النص.
-class ContactUsFab extends StatelessWidget {
-  const ContactUsFab({super.key, this.collapsed = false});
-
-  final bool collapsed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(30),
-        onTap: () => showContactFormSheet(context),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-              horizontal: collapsed ? 12 : 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppColors.accent,
-            borderRadius: BorderRadius.circular(30),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.accent.withOpacity(0.3),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(AppIcons.chat,
-                  size: 20, color: Colors.white),
-              if (!collapsed) ...[
-                const SizedBox(width: 8),
-                const Text('تواصل معنا',
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// نموذج التواصل — يظهر كشيت نافذة منبثقة.
 class ContactFormSheet extends StatefulWidget {
   const ContactFormSheet({super.key});

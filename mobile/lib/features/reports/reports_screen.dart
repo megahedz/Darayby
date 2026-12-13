@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'export_service.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -415,7 +416,7 @@ class _ReportTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          IconTile(icon: icon, background: AppColors.blueTint, color: AppColors.primary, size: 40),
+          AppIconBadge(icon: icon, tone: AppIconTone.info),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

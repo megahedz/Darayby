@@ -5,6 +5,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 
 /// المصروفات — ملخص إجمالي المصروفات + إضافة مصروف، ثم تقرير المصروفات
@@ -75,15 +76,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             ),
             for (final a in _accounts)
               ListTile(
-                leading: IconTile(icon: a.icon, background: a.bg, color: a.fg, size: 40),
+                leading: AppIconBadge(icon: a.icon, tone: a.fg),
                 title: Text(a.name),
                 onTap: () => Navigator.of(ctx).pop(a),
               ),
             // «مصروف مخصص»: اسم حر — ينشئ حسابًا دائمًا في دليل الحسابات.
             ListTile(
-              leading: IconTile(
-                  icon: AppIcons.edit, background: AppColors.greyTint,
-                  color: AppColors.navy, size: 40),
+              leading: AppIconBadge(
+                  icon: AppIcons.edit, tone: AppIconTone.neutral),
               title: const Text('مصروف مخصص (اكتب الاسم)',
                   style: TextStyle(fontWeight: FontWeight.w700)),
               onTap: () => Navigator.of(ctx).pop(
@@ -260,12 +260,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             SectionCard(
               child: Row(
                 children: [
-                  IconTile(
-                    icon: AppIcons.cashBank,
-                    background: AppColors.redTint,
-                    color: AppColors.red,
-                    size: 48,
-                  ),
+                  AppIconBadge(
+                      icon: AppIcons.cashBank, tone: AppIconTone.warning),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text('إجمالي المصروفات',
@@ -299,7 +295,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Row(
                             children: [
-                              IconTile(icon: a.icon, background: a.bg, color: a.fg, size: 40),
+                              AppIconBadge(icon: a.icon, tone: a.fg),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(a.name,
@@ -319,9 +315,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Row(
                             children: [
-                              IconTile(
-                                  icon: AppIcons.edit, background: AppColors.greyTint,
-                                  color: AppColors.navy, size: 40),
+                              AppIconBadge(
+                                  icon: AppIcons.edit, tone: AppIconTone.neutral),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(r['name_ar'] as String,

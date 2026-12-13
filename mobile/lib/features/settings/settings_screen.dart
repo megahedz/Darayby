@@ -11,6 +11,7 @@ import '../home/home_shell.dart';
 import 'account_screen.dart';
 import 'team_screen.dart';
 import 'theme_mode_section.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -277,12 +278,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             Row(
                               children: [
-                                IconTile(
-                                  icon: AppIcons.store,
-                                  background: AppColors.blueTint,
-                                  color: AppColors.primary,
-                                  size: 40,
-                                ),
+                                AppIconBadge(
+                                    icon: AppIcons.store,
+                                    tone: AppIconTone.info),
                                 SizedBox(width: 10),
                                 Text('بيانات المشروع',
                                     style: TextStyle(
@@ -316,17 +314,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         SectionCard(
                           child: ListTile(
                             contentPadding: EdgeInsets.zero,
-                            leading: IconTile(
+                            leading: AppIconBadge(
                               icon: session.emailVerified
                                   ? AppIcons.emailRead
                                   : AppIcons.emailUnread,
-                              background: session.emailVerified
-                                  ? AppColors.greenTint
-                                  : AppColors.blueTint,
-                              color: session.emailVerified
-                                  ? AppColors.greenDark
-                                  : AppColors.primary,
-                              size: 40,
+                              tone: session.emailVerified
+                                  ? AppIconTone.success
+                                  : AppIconTone.info,
                             ),
                             title: Text(session.userEmail!,
                                 maxLines: 1,
@@ -358,12 +352,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             ListTile(
                               contentPadding: EdgeInsets.zero,
-                              leading: IconTile(
-                                icon: AppIcons.team,
-                                background: AppColors.greenTint,
-                                color: AppColors.greenDark,
-                                size: 42,
-                              ),
+                              leading: AppIconBadge(
+                                  icon: AppIcons.team,
+                                  tone: AppIconTone.success),
                               title: Text('فريق العمل',
                                   style: TextStyle(
                                       fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.navy)),
@@ -389,12 +380,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             Row(
                               children: [
-                                IconTile(
-                                  icon: AppIcons.receipt,
-                                  background: AppColors.tealTint,
-                                  color: AppColors.teal,
-                                  size: 40,
-                                ),
+                                AppIconBadge(
+                                    icon: AppIcons.receipt,
+                                    tone: AppIconTone.taxes),
                                 SizedBox(width: 10),
                                 Text('الضرائب',
                                     style: TextStyle(
@@ -698,12 +686,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             Row(
                               children: [
-                                IconTile(
-                                  icon: AppIcons.backup,
-                                  background: AppColors.purpleTint,
-                                  color: AppColors.purple,
-                                  size: 40,
-                                ),
+                                AppIconBadge(
+                                    icon: AppIcons.backup,
+                                    tone: AppIconTone.taxes),
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text('النسخ الاحتياطي والاستعادة',
@@ -734,10 +719,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           contentPadding: EdgeInsets.zero,
                           onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(builder: (_) => const AccountScreen())),
-                          leading: CircleAvatar(
-                            backgroundColor: AppColors.blueTint,
-                            child: Icon(AppIcons.user, color: AppColors.primary),
-                          ),
+                          leading: AppIconBadge(
+                              icon: AppIcons.user, tone: AppIconTone.info),
                           title: Text(session.userName ?? 'مستخدم',
                               style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
                           subtitle: Text(

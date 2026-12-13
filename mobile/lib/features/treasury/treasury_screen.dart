@@ -6,6 +6,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -235,12 +236,12 @@ class _TreasuryScreenState extends State<TreasuryScreen> {
 
   Widget _balanceCard(
       (String, String, IconData, Color, Color) account, _LedgerSummary? data) {
-    final (_, label, icon, fg, bg) = account;
+    final (_, label, icon, fg, _) = account;
     return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconTile(icon: icon, background: bg, color: fg, size: 44),
+          AppIconBadge(icon: icon, tone: fg),
           const SizedBox(height: 10),
           Text(label, style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
           const SizedBox(height: 2),

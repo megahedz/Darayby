@@ -6,6 +6,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import 'bank_model.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -133,7 +134,6 @@ class _BanksScreenState extends State<BanksScreen> {
                               child: AppListTile(
                                 icon: AppIcons.bank,
                                 iconColor: AppColors.primary,
-                                iconBackground: AppColors.blueTint,
                                 title: b.name,
                                 subtitle: b.detailLine,
                                 onTap: () => showModalBottomSheet<void>(
@@ -194,12 +194,7 @@ class _BankDetailsSheet extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconTile(
-                icon: AppIcons.bank,
-                background: AppColors.blueTint,
-                color: AppColors.primary,
-                size: 46,
-              ),
+              AppIconBadge(icon: AppIcons.bank, tone: AppIconTone.info),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(bank.name,

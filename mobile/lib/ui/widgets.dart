@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import '../core/app_config.dart';
 import '../core/app_installer.dart';
+import 'app_icon_badge.dart';
 import 'app_icons.dart';
-import 'fancy.dart';
 import 'motion.dart';
 import 'phosphor_glyphs.dart';
 import 'page_layout.dart';
@@ -372,45 +372,6 @@ class _PressScaleState extends State<PressScale> {
   }
 }
 
-class IconTile extends StatelessWidget {
-  const IconTile({
-    super.key,
-    required this.icon,
-    required this.background,
-    required this.color,
-    this.size = 44,
-    this.radius = 13,
-  });
-  final IconData icon;
-  final Color background;
-  final Color color;
-  final double size;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-      // الكروت بتستخدم النمط المزدوج: طبقة ثانية باهتة بنفس اللون.
-      child: PressScale(
-        // البلاطة الكبيرة (56+) حالة فاضية/رسالة كبيرة: 32.
-        child: AppDuotoneIcon(
-          icon: icon,
-          color: color,
-          size: size >= 56 ? AppIconSize.empty : AppIconSize.action,
-        ),
-      ),
-    );
-  }
-}
-
 /// بطاقة إحصائية للوحة الرئيسية (خلفية ملونة هادئة + أيقونة + قيمة).
 class StatCard extends StatelessWidget {
   const StatCard({
@@ -459,7 +420,7 @@ class StatCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              IconTile(icon: icon, background: background, color: iconColor, size: 32, radius: 10),
+              AppIconBadge(icon: icon, tone: iconColor, size: 32),
             ],
           ),
           const SizedBox(height: 12),
@@ -741,12 +702,8 @@ class InstallAppCard extends StatelessWidget {
       return SectionCard(
         child: Row(
           children: [
-            IconTile(
-              icon: AppIcons.checkCircle,
-              background: AppColors.greenTint,
-              color: AppColors.greenDark,
-              size: 40,
-            ),
+            AppIconBadge(
+                icon: AppIcons.checkCircle, tone: AppIconTone.success),
             SizedBox(width: 10),
             Expanded(
               child: Text('التطبيق مثبّت ✓',
@@ -765,12 +722,7 @@ class InstallAppCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconTile(
-                icon: AppIcons.install,
-                background: AppColors.greenTint,
-                color: AppColors.greenDark,
-                size: 40,
-              ),
+              AppIconBadge(icon: AppIcons.install, tone: AppIconTone.success),
               SizedBox(width: 10),
               Expanded(
                 child: Text('تثبيت التطبيق على الجهاز',
@@ -1045,7 +997,6 @@ class AppListTile extends StatelessWidget {
     this.trailingLabel,
     this.trailingColor,
     this.iconColor,
-    this.iconBackground,
     this.onTap,
     this.trailingChevron = true,
   });
@@ -1056,7 +1007,6 @@ class AppListTile extends StatelessWidget {
   final String? trailingLabel;
   final Color? trailingColor;
   final Color? iconColor;
-  final Color? iconBackground;
   final VoidCallback? onTap;
   final bool trailingChevron;
 
@@ -1070,13 +1020,7 @@ class AppListTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
           children: [
-            IconTile(
-              icon: icon,
-              background: iconBackground ?? AppColors.greenTint,
-              color: iconColor ?? AppColors.primary,
-              size: 44,
-              radius: 14,
-            ),
+            AppIconBadge(icon: icon, tone: iconColor ?? AppIconTone.accent),
             const SizedBox(width: 13),
             Expanded(
               child: Column(
@@ -1276,10 +1220,10 @@ class KpiTile extends StatelessWidget {
     this.onTap,
     this.valueColor,
     this.hintColor,
-    this.tone = TileColors.emerald,
+    this.tone,
   });
 
-  final Color tone;
+  final Color? tone;
   final String label;
   final String value;
   final IconData? icon;
@@ -1304,7 +1248,10 @@ class KpiTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (icon != null) ...[
-              GradientIconTile(icon: AppIcons.fill(icon!), color: tone, size: 34),
+              AppIconBadge(
+                  icon: icon!,
+                  tone: tone ?? AppIconTone.accent,
+                  size: AppIconBadgeSize.list),
               const SizedBox(height: 10),
             ],
             Text(

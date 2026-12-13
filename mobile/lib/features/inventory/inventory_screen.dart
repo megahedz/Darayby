@@ -5,6 +5,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import 'barcode_scan_screen.dart';
 import 'stock_movements_screen.dart';
@@ -514,12 +515,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           children: [
                             Row(
                               children: [
-                                IconTile(
-                                  icon: AppIcons.inventory,
-                                  background: AppColors.amberTint,
-                                  color: AppColors.amber,
-                                  size: 44,
-                                ),
+                                AppIconBadge(
+                                    icon: AppIcons.inventory,
+                                    tone: AppIconTone.stock),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(

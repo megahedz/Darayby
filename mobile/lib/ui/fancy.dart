@@ -43,54 +43,6 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
-/// بلاطة أيقونة بتدرّج لوني وأيقونة بيضاء.
-class GradientIconTile extends StatelessWidget {
-  const GradientIconTile({
-    super.key,
-    required this.icon,
-    required this.color,
-    this.size = 38,
-  });
-
-  final IconData icon;
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [color, Color.lerp(color, Colors.black, 0.35)!],
-        ),
-        borderRadius: BorderRadius.circular(size * 0.32),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.30),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Icon(icon, size: size * 0.55, color: Colors.white),
-    );
-  }
-}
-
-/// ألوان البلاطات — ثابتة في الوضعين لأن الأيقونة فوقها بيضاء.
-class TileColors {
-  TileColors._();
-  static const Color emerald = Color(0xFF12A37F);
-  static const Color blue = Color(0xFF3B82D9);
-  static const Color amber = Color(0xFFD08A1E);
-  static const Color violet = Color(0xFF7C66D9);
-  static const Color rose = Color(0xFFCF5570);
-}
-
 /// مؤشر تحميل هادي: تلات نقط بتتنفس بالتتابع.
 class AppLoader extends StatefulWidget {
   const AppLoader({super.key});

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hesabatak/ui/app_icon_badge.dart';
 import 'package:hesabatak/ui/app_icons.dart';
 import 'package:hesabatak/ui/phosphor_glyphs.dart';
 import 'package:hesabatak/ui/theme.dart';
@@ -79,15 +80,12 @@ void main() {
     }
   });
 
-  testWidgets('IconTile يستخدم النمط المزدوج', (tester) async {
+  testWidgets('AppIconBadge يستخدم النمط المزدوج وخلفية شفافة خفيفة',
+      (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light,
       home: Scaffold(
-        body: IconTile(
-          icon: AppIcons.sales,
-          background: AppColors.greenTint,
-          color: AppColors.greenDark,
-        ),
+        body: AppIconBadge(icon: AppIcons.sales, tone: AppColors.green),
       ),
     ));
     // الأيقونة المزدوجة = طبقتان: خلفية باهتة + الأساسية.
@@ -95,7 +93,7 @@ void main() {
     final icons = tester.widgetList<Icon>(find.byType(Icon)).toList();
     expect(icons.map((i) => i.icon), contains(duotoneSecondary(AppIcons.sales)));
     expect(icons.map((i) => i.icon), contains(duotonePrimary(AppIcons.sales)));
-    expect(icons.every((i) => i.size == AppIconSize.action), isTrue);
+    expect(icons.every((i) => i.size == AppIconBadgeSize.list * 0.5), isTrue);
   });
 
   testWidgets('PressScale يتصغّر عند الضغط ويحترم تقليل الحركة',

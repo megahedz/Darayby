@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/session.dart';
-import '../../ui/fancy.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/motion.dart';
 import '../../ui/theme.dart';
@@ -14,6 +13,7 @@ import '../auth/verify_email_sheet.dart';
 import '../home/home_shell.dart';
 import '../settings/account_screen.dart';
 import 'contact_form_sheet.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 
 /// «المزيد» — كل ما لا يتسع له الشريط السفلي، مقسّمًا إلى مجموعات، مع
@@ -73,11 +73,9 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: AppColors.accentSoft,
-                  child: Icon(AppIcons.user, color: AppColors.accent),
-                ),
+                AppIconBadge(
+                    icon: AppIcons.user, tone: AppIconTone.accent),
+
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -106,33 +104,47 @@ class _MoreScreenState extends State<MoreScreen> {
           ),
           const SizedBox(height: 18),
           Reveal(index: 0, child: _group(context, 'المحاسبة اليومية', [
-            _MoreItem('المبيعات', AppIcons.receipt, 'المبيعات'),
-            _MoreItem('المشتريات', AppIcons.bag, 'المشتريات'),
-            _MoreItem('المصروفات', AppIcons.payments, 'المصروفات'),
-            _MoreItem('الأصناف', AppIcons.inventory, 'الأصناف'),
+            _MoreItem('المبيعات', AppIcons.receipt, 'المبيعات',
+                tone: AppIconTone.sales),
+            _MoreItem('المشتريات', AppIcons.bag, 'المشتريات',
+                tone: AppIconTone.purchases),
+            _MoreItem('المصروفات', AppIcons.payments, 'المصروفات',
+                tone: AppIconTone.expenses),
+            _MoreItem('الأصناف', AppIcons.inventory, 'الأصناف',
+                tone: AppIconTone.stock),
           ])),
           const SizedBox(height: 16),
           Reveal(index: 1, child: _group(context, 'الأموال', [
-            _MoreItem('البنوك والخزينة', AppIcons.bank, 'البنوك'),
-            _MoreItem('الأصول الثابتة', AppIcons.company, 'الأصول الثابتة'),
+            _MoreItem('البنوك والخزينة', AppIcons.bank, 'البنوك',
+                tone: AppIconTone.info),
+            _MoreItem('الأصول الثابتة', AppIcons.company, 'الأصول الثابتة',
+                tone: AppIconTone.taxes),
             _MoreItem('رأس المال والأرصدة الافتتاحية',
-                AppIcons.cashBank, 'رأس المال والأرصدة الافتتاحية'),
-          ], TileColors.blue)),
+                AppIcons.cashBank, 'رأس المال والأرصدة الافتتاحية',
+                tone: AppIconTone.sales),
+          ])),
           const SizedBox(height: 16),
           Reveal(index: 2, child: _group(context, 'الدفاتر والتقارير', [
-            _MoreItem('شجرة الحسابات', AppIcons.accounts, 'شجرة الحسابات'),
-            _MoreItem('التقارير والقوائم المالية', AppIcons.reportsLine, 'التقارير'),
-            _MoreItem('الإقرارات الضريبية', AppIcons.taxReturns, 'الإقرارات الضريبية'),
-            _MoreItem('الأجور والمرتبات', AppIcons.idCard, 'الأجور والمرتبات'),
-          ], TileColors.violet)),
+            _MoreItem('شجرة الحسابات', AppIcons.accounts, 'شجرة الحسابات',
+                tone: AppIconTone.stock),
+            _MoreItem('التقارير والقوائم المالية', AppIcons.reportsLine, 'التقارير',
+                tone: AppIconTone.info),
+            _MoreItem('الإقرارات الضريبية', AppIcons.taxReturns, 'الإقرارات الضريبية',
+                tone: AppIconTone.taxes),
+            _MoreItem('الأجور والمرتبات', AppIcons.idCard, 'الأجور والمرتبات',
+                tone: AppIconTone.transfer),
+          ])),
           const SizedBox(height: 16),
           Reveal(index: 3, child: _group(context, 'النظام', [
             _MoreItem('حسابي', AppIcons.user, null,
+                tone: AppIconTone.accent,
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AccountScreen()))),
-            _MoreItem('الإعدادات والشركة', AppIcons.settings, 'الإعدادات'),
+            _MoreItem('الإعدادات والشركة', AppIcons.settings, 'الإعدادات',
+                tone: AppIconTone.neutral),
             // البند 17: تبديل الشركة النشطة أو إنشاء شركة جديدة (لحد 5).
             _MoreItem('شركاتي — تبديل أو إضافة', AppIcons.company, null,
+                tone: AppIconTone.info,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const CompaniesScreen()))),
             // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد — قبل
@@ -141,19 +153,22 @@ class _MoreScreenState extends State<MoreScreen> {
             if (!AppSession.instance.emailVerified &&
                 (AppSession.instance.userEmail?.isNotEmpty ?? false))
               _MoreItem('أكّد إيميلك', AppIcons.emailUnread, null,
+                  tone: AppIconTone.expenses,
                   onTap: () => _verifyEmail(context)),
             // «لوحة الإدارة» بتظهر بس لما السيرفر يقول is_platform_admin
             // = true في /auth/me — مش من الاسم ولا من رقم الهاتف.
             if (AppSession.instance.isPlatformAdmin)
               _MoreItem('لوحة الإدارة', AppIcons.admin, null,
+                  tone: AppIconTone.taxes,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const AdminScreen()))),
-          ], TileColors.amber)),
+          ])),
           const SizedBox(height: 16),
           Reveal(index: 4, child: _group(context, 'المساعدة', [
             _MoreItem('تواصل معنا', AppIcons.chat, null,
+                tone: AppIconTone.sales,
                 onTap: () => _showContactForm(context)),
-          ], TileColors.rose)),
+          ])),
           const SizedBox(height: 16),
           _group(context, 'لاحقًا', [
             _MoreItem('قيود اليومية', AppIcons.book, null),
@@ -194,8 +209,7 @@ class _MoreScreenState extends State<MoreScreen> {
     }
   }
 
-  Widget _group(BuildContext context, String title, List<_MoreItem> items,
-      [Color tone = TileColors.emerald]) {
+  Widget _group(BuildContext context, String title, List<_MoreItem> items) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -228,11 +242,12 @@ class _MoreScreenState extends State<MoreScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                     child: Row(
                       children: [
-                        GradientIconTile(
-                          icon: AppIcons.fill(items[i].icon),
-                          color: items[i].enabled
-                              ? tone
-                              : const Color(0xFF6B7780),
+                        AppIconBadge(
+                          icon: items[i].icon,
+                          tone: items[i].enabled
+                              ? (items[i].tone ?? AppIconTone.neutral)
+                              : AppIconTone.neutral,
+                          size: AppIconBadgeSize.list,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -266,9 +281,13 @@ class _MoreScreenState extends State<MoreScreen> {
 }
 
 class _MoreItem {
-  const _MoreItem(this.label, this.icon, this.section, {this.onTap});
+  const _MoreItem(this.label, this.icon, this.section,
+      {this.onTap, this.tone});
   final String label;
   final IconData icon;
+
+  /// لون الدلالة الثابت للأيقونة.
+  final Color? tone;
 
   /// null = شاشة لاحقة غير مبنية بعد (أو عنصر له إجراء مباشر مثل واتساب).
   final String? section;

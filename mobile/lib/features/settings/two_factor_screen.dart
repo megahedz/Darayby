@@ -9,6 +9,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 
 /// «المصادقة الثنائية (2FA)» — Patch 10.
@@ -323,11 +324,11 @@ class _TwoFactorScreenState extends State<TwoFactorScreen> {
               children: [
                 Row(
                   children: [
-                    IconTile(
+                    AppIconBadge(
                       icon: _enabled ? AppIcons.verifiedUser : AppIcons.security,
-                      background: _enabled ? AppColors.okBg : AppColors.amberTint,
-                      color: _enabled ? AppColors.okFg : AppColors.amber,
-                      size: 40,
+                      tone: _enabled
+                          ? AppIconTone.success
+                          : AppIconTone.expenses,
                     ),
                     const SizedBox(width: 10),
                     Expanded(

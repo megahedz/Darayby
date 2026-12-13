@@ -3,6 +3,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -29,12 +30,8 @@ Future<void> showNotificationsSheet(BuildContext context) async {
           children: [
             Row(
               children: [
-                IconTile(
-                  icon: AppIcons.notifications,
-                  background: AppColors.blueTint,
-                  color: AppColors.primary,
-                  size: 40,
-                ),
+                AppIconBadge(
+                    icon: AppIcons.notifications, tone: AppIconTone.info),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('التنبيهات',
@@ -70,11 +67,10 @@ Future<void> showNotificationsSheet(BuildContext context) async {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const SizedBox(height: 24),
-                        IconTile(
+                        AppIconBadge(
                           icon: AppIcons.checkCircle,
-                          background: AppColors.greenTint,
-                          color: AppColors.greenDark,
-                          size: 56,
+                          tone: AppIconTone.success,
+                          size: AppIconBadgeSize.card,
                         ),
                         const SizedBox(height: 12),
                         Text('كل شيء تحت السيطرة — لا توجد تنبيهات',
@@ -127,13 +123,13 @@ class _AlertCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, bg, fg) = _style;
+    final (icon, _, fg) = _style;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconTile(icon: icon, background: bg, color: fg, size: 42),
+          AppIconBadge(icon: icon, tone: fg),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

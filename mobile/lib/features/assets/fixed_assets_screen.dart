@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -374,12 +375,8 @@ class _FixedAssetsScreenState extends State<FixedAssetsScreen> {
                           children: [
                             Row(
                               children: [
-                                IconTile(
-                                  icon: AppIcons.company,
-                                  background: AppColors.greenTint,
-                                  color: AppColors.greenDark,
-                                  size: 48,
-                                ),
+                                AppIconBadge(
+                                    icon: AppIcons.company, tone: AppIconTone.sales),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text('القيمة الدفترية للأصول',

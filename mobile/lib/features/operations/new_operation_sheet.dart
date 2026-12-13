@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../ui/app_icon_badge.dart';
+import '../../ui/app_icons.dart';
 import '../../ui/theme.dart';
 import 'quick_actions_sheet.dart';
-import '../../ui/app_icons.dart';
 
 /// ورقة «عملية جديدة» التي يفتحها زر + الكبير في الشريط السفلي (البند 6):
 /// زاوية علوية 28px، مقبض سحب، سطر «اختار العملية»، وشبكة 3 أعمدة ببلاطات:
@@ -22,32 +23,23 @@ Future<void> showNewOperationSheet(
     ),
     builder: (sheetContext) {
       final tiles = <_NewOpTile>[
-        _NewOpTile('فاتورة بيع', AppIcons.receipt,
-            AppColors.green, AppColors.greenTint,
+        _NewOpTile('فاتورة بيع', AppIcons.receipt, AppIconTone.sales,
             () => onOpenSection('المبيعات')),
-        _NewOpTile('فاتورة شراء', AppIcons.bag,
-            AppColors.amber, AppColors.amberTint,
+        _NewOpTile('فاتورة شراء', AppIcons.bag, AppIconTone.purchases,
             () => onOpenSection('المشتريات')),
-        _NewOpTile('سند قبض', AppIcons.arrowDownLeft,
-            AppColors.teal, AppColors.tealTint,
+        _NewOpTile('سند قبض', AppIcons.arrowDownLeft, AppIconTone.sales,
             () => showQuickActionSheet(sheetContext, action: 'قبض من عميل', onDone: onDone)),
-        _NewOpTile('سند صرف', AppIcons.arrowUpRight,
-            AppColors.red, AppColors.redTint,
+        _NewOpTile('سند صرف', AppIcons.arrowUpRight, AppIconTone.warning,
             () => showQuickActionSheet(sheetContext, action: 'دفع لمورد', onDone: onDone)),
-        _NewOpTile('مصروف', AppIcons.payments,
-            AppColors.amber, AppColors.amberTint,
+        _NewOpTile('مصروف', AppIcons.payments, AppIconTone.expenses,
             () => showQuickActionSheet(sheetContext, action: 'مصروف', onDone: onDone)),
-        _NewOpTile('تحويل', AppIcons.swap,
-            AppColors.blue, AppColors.blueTint,
+        _NewOpTile('تحويل', AppIcons.swap, AppIconTone.transfer,
             () => showQuickActionSheet(sheetContext, action: 'تحويل بين الحسابات', onDone: onDone)),
-        _NewOpTile('أصل جديد', AppIcons.company,
-            AppColors.purple, AppColors.purpleTint,
+        _NewOpTile('أصل جديد', AppIcons.company, AppIconTone.taxes,
             () => onOpenSection('الأصول الثابتة')),
-        _NewOpTile('عميل جديد', AppIcons.userAdd,
-            AppColors.navy, AppColors.blueTint,
+        _NewOpTile('عميل جديد', AppIcons.userAdd, AppIconTone.sales,
             () => onOpenSection('العملاء')),
-        _NewOpTile('مورد جديد', AppIcons.suppliers,
-            AppColors.navy, AppColors.greyTint,
+        _NewOpTile('مورد جديد', AppIcons.suppliers, AppIconTone.purchases,
             () => onOpenSection('الموردون')),
       ];
 
@@ -142,7 +134,7 @@ class _NewOperationBodyState extends State<_NewOperationBody>
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              childAspectRatio: 0.92,
+              childAspectRatio: 0.84,
               children: [
                 for (var i = 0; i < widget.tiles.length; i++)
                   _StaggeredTile(
@@ -233,14 +225,10 @@ class _NewOpTileViewState extends State<_NewOpTileView> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: tile.tint,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(tile.icon, color: tile.color, size: 24),
+                AppIconBadge(
+                  icon: tile.icon,
+                  tone: tile.tone,
+                  size: AppIconBadgeSize.card,
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -263,10 +251,9 @@ class _NewOpTileViewState extends State<_NewOpTileView> {
 }
 
 class _NewOpTile {
-  const _NewOpTile(this.label, this.icon, this.color, this.tint, this.open);
+  const _NewOpTile(this.label, this.icon, this.tone, this.open);
   final String label;
   final IconData icon;
-  final Color color;
-  final Color tint;
+  final Color tone;
   final VoidCallback open;
 }

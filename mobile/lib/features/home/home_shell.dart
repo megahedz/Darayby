@@ -28,6 +28,7 @@ import '../more/contact_form_sheet.dart';
 import '../taxes/taxes_screen.dart';
 import '../payroll/payroll_screen.dart';
 import '../operations/new_operation_sheet.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 
 /// الهيكل الرئيسي: شريط سفلي بخمس خانات وزر + كبير في الوسط على الموبايل،
@@ -79,31 +80,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   String _current = 'الرئيسية';
-
-  /// زر «تواصل معنا» العائم بيتصغّر لأيقونة أثناء التمرير للأسفل.
-  bool _fabCollapsed = false;
-
-  /// تبويبات الأقسام اللي يظهر عليها الزر — مش النماذج ولا الشاشات اللي
-  /// فيها شريط إجراءات سفلي، عشان ما يغطّيش حفظ/حذف.
-  static const _contactTabs = {
-    'الرئيسية', 'العملاء', 'الموردون', 'المزيد', 'الإعدادات',
-  };
-
-  bool _onScroll(ScrollNotification notification) {
-    // depth 0 فقط: قوائم جوه كروت ما تحرّكش الزر.
-    if (notification.depth != 0) return false;
-    if (notification is ScrollUpdateNotification) {
-      final delta = notification.scrollDelta ?? 0;
-      if (delta > 2 && !_fabCollapsed) {
-        setState(() => _fabCollapsed = true);
-      } else if (delta < -2 && _fabCollapsed) {
-        setState(() => _fabCollapsed = false);
-      }
-    } else if (notification is ScrollEndNotification && _fabCollapsed) {
-      setState(() => _fabCollapsed = false);
-    }
-    return false;
-  }
 
   void _go(String section) {
     if (!mounted) return;
@@ -158,20 +134,17 @@ class _HomeShellState extends State<HomeShell> {
         const _SyncBanner(),
         const InstallTopBanner(),
         Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScroll,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: PageLayoutScope(
-                reservedWidth: desktop
-                    ? AppBreakpoints.sidebarWidth
-                    : (mobile ? 0 : AppBreakpoints.railWidth),
-                // companyId جزء من المفتاح: تبديل الشركة يخلق شاشة جديدة
-                // للقسم الحالي بدل ما يعيد استخدام بيانات الشركة القديمة.
-                child: KeyedSubtree(
-                    key: ValueKey('$_current|${session.companyId}'),
-                    child: _buildScreen(_current)),
-              ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: PageLayoutScope(
+              reservedWidth: desktop
+                  ? AppBreakpoints.sidebarWidth
+                  : (mobile ? 0 : AppBreakpoints.railWidth),
+              // companyId جزء من المفتاح: تبديل الشركة يخلق شاشة جديدة
+              // للقسم الحالي بدل ما يعيد استخدام بيانات الشركة القديمة.
+              child: KeyedSubtree(
+                  key: ValueKey('$_current|${session.companyId}'),
+                  child: _buildScreen(_current)),
             ),
           ),
         ),
@@ -180,15 +153,8 @@ class _HomeShellState extends State<HomeShell> {
 
     final scaffold = Scaffold(
       key: HomeShell.scaffoldKey,
-      // «تواصل معنا» العائم على الموبايل/التابلت بس (على الديسكتوب بقى عنصر
-      // في أسفل القائمة الجانبية)، وفوق الشريط السفلي عشان ما يغطّاهوش.
-      floatingActionButton: !desktop && _contactTabs.contains(_current)
-          ? Padding(
-              padding: EdgeInsets.only(bottom: mobile ? _BottomBar.height + 8 : 16, right: 4),
-              child: ContactUsFab(collapsed: _fabCollapsed),
-            )
-          : null,
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      // «تواصل معنا» بقى صف عادي في «المزيد» وفي القائمة الجانبية — مفيش
+      // زر عائم يغطي صفوف القوائم.
       drawer: AppDrawer(
         groups: HomeShell.groups,
         current: _current,
@@ -222,20 +188,19 @@ class _HomeShellState extends State<HomeShell> {
     return scaffold;
   }
 
-  /// الشريط العائم: في الرئيسية والمزيد المحتوى بيعدّي من تحته (فيبان
-  /// الزجاج)، وباقي الشاشات بتقف فوقه عشان مفيش زر أو صف يستخبى.
+  /// كل المحتوى بيقف فوق الشريط السفلي: هامش سفلي = ارتفاع الشريط + المنطقة
+  /// الآمنة، فآخر عنصر في أي قائمة قابلة للتمرير يبقى ظاهر ومش مغطي.
   Widget _withBottomBar(BuildContext context, Widget content) {
     final media = MediaQuery.of(context);
     final space = _BottomBar.height + media.padding.bottom;
-    final overlap = _current == 'الرئيسية' || _current == 'المزيد';
     return Stack(
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.only(bottom: overlap ? 0 : space),
+            padding: EdgeInsets.only(bottom: space),
             child: MediaQuery(
               data: media.copyWith(
-                  padding: media.padding.copyWith(bottom: overlap ? space : 0)),
+                  padding: media.padding.copyWith(bottom: 0)),
               child: content,
             ),
           ),
@@ -330,7 +295,6 @@ class _BottomBar extends StatelessWidget {
                   type: MaterialType.transparency,
                   child: Stack(
                     children: [
-                      _indicator(tabs.indexWhere((t) => t.$1 == current)),
                       Row(
                         children: [
                           for (final (label, icon) in tabs)
@@ -358,41 +322,29 @@ class _BottomBar extends StatelessWidget {
     );
   }
 
-  /// خلفية التاب المختار: بتتزحلق من مكانها للمكان الجديد.
-  Widget _indicator(int index) {
-    if (index < 0) return const SizedBox.shrink();
-    return AnimatedAlign(
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutBack,
-      alignment: AlignmentDirectional(-1 + index / 2, 0),
-      child: FractionallySizedBox(
-        widthFactor: 0.2,
-        child: Container(
-          margin: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: AppColors.accent.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(22),
-          ),
-        ),
-      ),
-    );
-  }
-
+  /// كل عنصر أيقونة duotone بلون خافت، والمحدد fill داخل كبسولة بلون
+  /// الأساسي الخفيف والنص بالأساسي.
   Widget _tab(String label, IconData icon) {
     final selected = label == current;
-    final color = selected ? AppColors.accent : AppColors.muted;
     return InkWell(
       onTap: () => onSelect(label),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          AnimatedScale(
-            scale: selected ? 1.12 : 1,
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutBack,
-            child: selected
-                ? Icon(AppIcons.fill(icon), size: 22, color: color)
-                : AppDuotoneIcon(icon: icon, color: color, size: 22),
+          SizedBox(
+            height: AppIconBadgeSize.nav,
+            child: Center(
+              child: selected
+                  ? AppIconBadge(
+                      icon: icon,
+                      tone: AppColors.accent,
+                      size: AppIconBadgeSize.nav,
+                      filled: true,
+                      pill: true,
+                    )
+                  : AppDuotoneIcon(
+                      icon: icon, color: AppColors.muted, size: 24),
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -400,7 +352,7 @@ class _BottomBar extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: color,
+              color: selected ? AppColors.accent : AppColors.muted,
             ),
           ),
         ],
@@ -664,11 +616,10 @@ class SideBar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: AppColors.accentSoft,
-                    child: Icon(AppIcons.user,
-                        size: 18, color: AppColors.accent),
+                  AppIconBadge(
+                    icon: AppIcons.user,
+                    tone: AppIconTone.accent,
+                    size: AppIconBadgeSize.list,
                   ),
                   const SizedBox(width: 10),
                   Expanded(

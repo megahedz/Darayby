@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -349,7 +350,7 @@ class _Stat extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          IconTile(icon: icon, background: AppColors.accentSoft, color: AppColors.accent, size: 38),
+          AppIconBadge(icon: icon, tone: AppIconTone.accent),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

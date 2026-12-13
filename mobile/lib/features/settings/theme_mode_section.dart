@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme_controller.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 
 /// اختيار وضع العرض: تلقائي (يتبع الجهاز) / فاتح / داكن.
@@ -22,12 +23,8 @@ class ThemeModeSection extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  IconTile(
-                    icon: AppIcons.brightness,
-                    background: AppColors.purpleTint,
-                    color: AppColors.purple,
-                    size: 40,
-                  ),
+                  AppIconBadge(
+                      icon: AppIcons.brightness, tone: AppIconTone.taxes),
                   SizedBox(width: 10),
                   Text('المظهر',
                       style: TextStyle(

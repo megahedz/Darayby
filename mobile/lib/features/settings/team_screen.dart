@@ -5,6 +5,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -281,12 +282,8 @@ class _TeamScreenState extends State<TeamScreen> {
                       SectionCard(
                         child: Row(
                           children: [
-                            IconTile(
-                              icon: AppIcons.idCard,
-                              background: AppColors.blueTint,
-                              color: AppColors.primary,
-                              size: 44,
-                            ),
+                            AppIconBadge(
+                                icon: AppIcons.idCard, tone: AppIconTone.info),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -364,12 +361,14 @@ class _TeamScreenState extends State<TeamScreen> {
                   style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
             ),
             ListTile(
-              leading: Icon(AppIcons.userSettings, color: AppColors.primary),
+              leading: AppIconBadge(
+                  icon: AppIcons.userSettings, tone: AppIconTone.info),
               title: const Text('تغيير الدور'),
               onTap: () => Navigator.of(sheetCtx).pop('role'),
             ),
             ListTile(
-              leading: Icon(AppIcons.userRemove, color: AppColors.red),
+              leading: AppIconBadge(
+                  icon: AppIcons.userRemove, tone: AppIconTone.warning),
               title: const Text('إزالة من الشركة'),
               onTap: () => Navigator.of(sheetCtx).pop('remove'),
             ),

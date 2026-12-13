@@ -4,7 +4,7 @@ import 'package:hesabatak/features/customers/customers_screen.dart';
 import 'package:hesabatak/features/dashboard/dashboard_screen.dart';
 import 'package:hesabatak/features/home/home_shell.dart';
 import 'package:hesabatak/features/invoices/sales_invoice_screen.dart';
-import 'package:hesabatak/features/more/contact_form_sheet.dart';
+import 'package:hesabatak/features/more/more_screen.dart';
 import 'package:hesabatak/features/settings/settings_screen.dart';
 import 'package:hesabatak/core/session.dart';
 import 'package:hesabatak/features/taxes/taxes_screen.dart';
@@ -158,7 +158,7 @@ void main() {
       });
     }
 
-    testWidgets('تواصل معنا عنصر في القائمة على الديسكتوب وزر عائم على الموبايل',
+    testWidgets('تواصل معنا عنصر في القائمة الجانبية وفي «المزيد» بلا زر عائم',
         (tester) async {
       await _pumpAt(tester, 1440, const HomeShell());
       expect(
@@ -166,10 +166,14 @@ void main() {
               of: find.byKey(const Key('app-sidebar')),
               matching: find.text('تواصل معنا')),
           findsOneWidget);
-      expect(find.byType(ContactUsFab), findsNothing);
 
       await _pumpAt(tester, 390, const HomeShell());
-      expect(find.byType(ContactUsFab), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+
+      await _pumpAt(tester, 390, MoreScreen(onOpenSection: (_) {}));
+      await tester.scrollUntilVisible(find.text('تواصل معنا'), 240,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('تواصل معنا'), findsOneWidget);
     });
   });
 

@@ -7,6 +7,7 @@ import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart' show AppHeader;
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -354,16 +355,7 @@ class _CompanyCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.accentSoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(AppIcons.company,
-                    size: 20, color: AppColors.accent),
-              ),
+              AppIconBadge(icon: AppIcons.company, tone: AppIconTone.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

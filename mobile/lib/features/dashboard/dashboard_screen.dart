@@ -11,6 +11,7 @@ import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
 import 'dashboard_model.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
 
@@ -533,19 +534,19 @@ class _KpiGrid extends StatelessWidget {
         label: 'مستحق عند العملاء',
         value: AppFmt.num(data.receivableFromCustomers),
         icon: AppIcons.team,
-        tone: TileColors.blue,
+        tone: AppIconTone.info,
       ),
       KpiTile(
         label: 'مستحق للموردين',
         value: AppFmt.num(data.payableToSuppliers),
         icon: AppIcons.suppliers,
-        tone: TileColors.amber,
+        tone: AppIconTone.expenses,
       ),
       KpiTile(
         label: 'ض.ق.م المستحقة',
         value: AppFmt.num(data.vatDue),
         icon: AppIcons.taxReturns,
-        tone: TileColors.violet,
+        tone: AppIconTone.taxes,
         hint: 'مخرجات − مدخلات',
       ),
     ];
@@ -641,15 +642,7 @@ class _OperationRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: AppColors.accentSoft,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(AppIcons.receipt, size: 20, color: AppColors.accent),
-        ),
+        AppIconBadge(icon: AppIcons.receipt, tone: AppIconTone.accent),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../ui/app_icon_badge.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
@@ -326,12 +327,8 @@ class _StocktakeScreenState extends State<StocktakeScreen> {
         children: [
           Row(
             children: [
-              IconTile(
-                icon: AppIcons.reportsLine,
-                background: AppColors.accentSoft,
-                color: AppColors.accent,
-                size: 40,
-              ),
+              AppIconBadge(
+                  icon: AppIcons.reportsLine, tone: AppIconTone.accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

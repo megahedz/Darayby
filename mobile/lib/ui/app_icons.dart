@@ -223,17 +223,24 @@ class AppIcons {
       selected ? fill(icon) : icon;
 }
 
-/// ألوان الدلالة للأيقونات — كلها من الثيم، فتشتغل فاتح وداكن.
+/// ألوان الدلالة للأيقونات — لون واحد لكل معنى، من الثيم، فتشتغل فاتح
+/// وداكن. الخلفية تُشتق منه بشفافية خفيفة داخل `AppIconBadge`.
+///
+/// القواعد الثابتة: مبيعات/قبض أخضر، مشتريات/صرف كحلي، مصروفات ذهبي،
+/// تحذير/سند صرف أحمر، ضرائب بنفسجي، تحويل أزرق.
 class AppIconTone {
-  const AppIconTone(this.background, this.foreground);
-  final Color background;
-  final Color foreground;
+  AppIconTone._();
 
-  static AppIconTone get sales => AppIconTone(AppColors.greenTint, AppColors.greenDark);
-  static AppIconTone get purchases => AppIconTone(AppColors.neutralBg, AppColors.navy);
-  static AppIconTone get expenses => AppIconTone(AppColors.amberTint, AppColors.amber);
-  static AppIconTone get warning => AppIconTone(AppColors.redTint, AppColors.red);
-  static AppIconTone get info => AppIconTone(AppColors.blueTint, AppColors.blue);
-  static AppIconTone get neutral => AppIconTone(AppColors.neutralBg, AppColors.neutralFg);
-  static AppIconTone get accent => AppIconTone(AppColors.accentSoft, AppColors.accent);
+  static Color get sales => AppColors.green;
+  static Color get purchases => AppColors.navy;
+  static Color get expenses => AppColors.amber;
+  static Color get warning => AppColors.red;
+  static Color get taxes => AppColors.purple;
+  static Color get transfer => AppColors.blue;
+
+  static Color get success => AppColors.green;
+  static Color get info => AppColors.blue;
+  static Color get stock => AppColors.teal;
+  static Color get neutral => AppColors.neutralFg;
+  static Color get accent => AppColors.accent;
 }
