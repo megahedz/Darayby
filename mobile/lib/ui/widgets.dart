@@ -647,15 +647,7 @@ class _IosStep extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: AppColors.accentSoft,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(icon, size: 20, color: AppColors.accent),
-        ),
+        AppIconBadge(icon: icon, tone: AppIconTone.accent, size: 32),
         SizedBox(width: 12),
         Expanded(
           child: Text(text,
@@ -1448,11 +1440,8 @@ class AppDrawer extends StatelessWidget {
                 child: ListTile(
                   dense: true,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-                  leading: CircleAvatar(
-                    radius: 17,
-                    backgroundColor: AppColors.greenTint,
-                    child: Icon(AppIcons.user, size: 20, color: AppColors.primary),
-                  ),
+                  leading: AppIconBadge(
+                      icon: AppIcons.user, tone: AppIconTone.accent),
                   title: Text(userName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1555,14 +1544,11 @@ class _DrawerIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: active ? Colors.white.withOpacity(0.16) : color.withOpacity(0.10),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Icon(icon, size: 20, color: active ? Colors.white : color),
+    return AppIconBadge(
+      icon: icon,
+      tone: active ? AppColors.onAccent : color,
+      size: 32,
+      filled: active,
     );
   }
 }

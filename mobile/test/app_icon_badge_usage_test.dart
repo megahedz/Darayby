@@ -76,6 +76,8 @@ List<BadgeHit> scanFeatures(String root) {
   if (!dir.existsSync()) return hits;
   for (final entity in dir.listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    // تعريف الشارة نفسه (Container + أيقونة) هو المرجع المسموح.
+    if (entity.path.endsWith('app_icon_badge.dart')) continue;
     final src = _withoutComments(entity.readAsStringSync());
     for (final match in RegExp(r'\bIcon\(').allMatches(src)) {
       final index = match.start;
@@ -120,7 +122,7 @@ List<BadgeHit> scanFeatures(String root) {
 
 void main() {
   test('كل أيقونة داخل مربع أو دائرة أو صف قائمة تستخدم AppIconBadge', () {
-    final hits = scanFeatures('lib/features');
+    final hits = [...scanFeatures('lib/features'), ...scanFeatures('lib/ui')];
     expect(
       hits,
       isEmpty,

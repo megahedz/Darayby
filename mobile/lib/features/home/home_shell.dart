@@ -566,15 +566,24 @@ class SideBar extends StatelessWidget {
                 onPressed: onNew,
                 icon: const Icon(AppIcons.add, size: 20),
                 label: const Text('عملية جديدة'),
+                // من غير textStyle محلي: الثيم بيحدد PlexArabic 15/w600،
+                // وتجاوزه كان بيرجّع خط افتراضي بلا حروف عربية.
                 style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    textStyle: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600)),
+                    minimumSize: const Size(0, 46)),
               ),
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: Scrollbar(
+              // تلاشي خفيف عند آخر القائمة: الصف المقطوع ما يبانش كأنه عيب.
+              child: ShaderMask(
+                shaderCallback: (rect) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white, Colors.white, Colors.transparent],
+                  stops: [0, 0.96, 1],
+                ).createShader(rect),
+                blendMode: BlendMode.dstIn,
+                child: Scrollbar(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
                   children: [
@@ -600,6 +609,7 @@ class SideBar extends StatelessWidget {
                     ],
                   ],
                 ),
+              ),
               ),
             ),
             const Divider(height: 1),
@@ -715,6 +725,11 @@ class _IconRail extends StatelessWidget {
               child: IconButton.filled(
                 tooltip: 'عملية جديدة',
                 onPressed: onNew,
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.accentFill,
+                  foregroundColor: AppColors.onAccent,
+                  fixedSize: const Size(44, 44),
+                ),
                 icon: const Icon(AppIcons.add, size: 24),
               ),
             ),
