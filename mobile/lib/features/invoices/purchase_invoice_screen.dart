@@ -7,6 +7,7 @@ import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/friendly_error.dart';
 import '../../core/session.dart';
+import '../../core/unsaved_changes.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -105,15 +106,31 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   static const _whLabels = {'supply': 'توريدات 1%', 'service': 'خدمات 3%', 'consult': 'استشارات 5%'};
   static const _whRates = {'supply': 1.0, 'service': 3.0, 'consult': 5.0};
 
+  /// بصمة بيانات النموذج — نفس منطق فاتورة المبيعات (البند 20-1).
+  String _formSignature() => [
+        _supplierId,
+        _paid,
+        _isCredit,
+        _method,
+        for (final i in _items)
+          '${i.nameController.text}|${i.quantity}|${i.unitCost}|${i.discount}',
+      ].join('~');
+
+  String _cleanSignature = '';
+  bool get _hasUnsavedData => _formSignature() != _cleanSignature;
+
   @override
   void initState() {
     super.initState();
     _dateController.text = DateFormat('yyyy/MM/dd').format(_date);
+    _cleanSignature = _formSignature();
+    UnsavedChanges.instance.register(this, () => _hasUnsavedData);
     _load();
   }
 
   @override
   void dispose() {
+    UnsavedChanges.instance.unregister(this);
     _barcodeTimer?.cancel();
     _dateController.dispose();
     _supplierInvoiceController.dispose();
@@ -565,6 +582,7 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
       if (!mounted) return;
       Navigator.of(context).maybePop();
       _toast(num == null ? 'تم الحفظ وسيُرفع تلقائيًا عند عودة الاتصال' : 'تم حفظ الفاتورة رقم $num');
+      _cleanSignature = _formSignature();
       // نخصمنا الضريبة من المورد → شارك «شهادة الخصم» فورًا بعد الحفظ.
       if (invoiceId != null && _withholdingKind != null && _withholding > 0) {
         await _shareWithholdingCertificate(invoiceId);

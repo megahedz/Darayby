@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import '../../core/session.dart';
 import '../../core/sync_manager.dart';
 import '../../core/theme_controller.dart';
+import '../../core/unsaved_changes.dart';
 import '../../ui/fancy.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
@@ -81,9 +85,69 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   String _current = 'الرئيسية';
 
+  /// البند 20-1: مؤقّت نافذة الضغطتين في الرئيسية — شغّال يعني «الضغطة
+  /// الأولى اتسجلت»، والضغطة الثانية وهي شغّال بتخرج من البرنامج.
+  Timer? _exitWindow;
+
   void _go(String section) {
     if (!mounted) return;
     setState(() => _current = section);
+  }
+
+  /// زر الرجوع (أندرويد أو متصفح PWA):
+  /// 1) شاشة مفتوحة فوق الهيكل → رجوع عادي،
+  /// 2) بيانات غير محفوظة → تأكيد قبل ما تضيع،
+  /// 3) تبويب غير الرئيسية → الرئيسية،
+  /// 4) الرئيسية → ضغطة أولى تحذير، والتانية خلال ثانيتين بتخرج.
+  Future<void> _handleBack() async {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+      return;
+    }
+    if (UnsavedChanges.instance.hasUnsaved) {
+      final discard = await _confirmDiscard();
+      if (discard != true || !mounted) return;
+    }
+    if (_current != 'الرئيسية') {
+      _go('الرئيسية');
+      return;
+    }
+    if (_exitWindow?.isActive ?? false) {
+      _exitWindow!.cancel();
+      _exitWindow = null;
+      SystemNavigator.pop();
+      return;
+    }
+    _exitWindow = Timer(const Duration(seconds: 2), () => _exitWindow = null);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('اضغط مرة أخرى للخروج'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
+
+  Future<bool?> _confirmDiscard() {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تتجاهل التغييرات؟'),
+        content: const Text('فيه بيانات لسه متسجلتش. لو رجعت دلوقتي هتضيع.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('متابعة التعديل'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('تجاهل'),
+          ),
+        ],
+      ),
+    );
   }
 
   
@@ -102,6 +166,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    _exitWindow?.cancel();
     AppSession.instance.removeListener(_onSessionChanged);
     HomeShell.onSectionRefresh = null;
     HomeShell.onNavigate = null;
@@ -185,7 +250,14 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
     );
-    return scaffold;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: scaffold,
+    );
   }
 
   /// كل المحتوى بيقف فوق الشريط السفلي: هامش سفلي = ارتفاع الشريط + المنطقة
