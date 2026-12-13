@@ -141,8 +141,9 @@ void main() {
         expect(find.text('المشتريات'), findsNothing);
         // المشتريات بقت ضمن تكلفة البيع، فمفيش سطر منفصل ليها.
         expect(find.textContaining('مشتريات (مخزون)'), findsNothing);
-        expect(find.textContaining('أصناف بيعت بدون تكلفة'), findsOneWidget);
-        expect(find.byKey(const Key('zero-cost-warning')), findsOneWidget);
+        // البند 21-1: التنبيه شيل من البطاقة (يبقى في الـ API).
+        expect(find.textContaining('أصناف بيعت بدون تكلفة'), findsNothing);
+        expect(find.byKey(const Key('zero-cost-warning')), findsNothing);
       },
     );
   });

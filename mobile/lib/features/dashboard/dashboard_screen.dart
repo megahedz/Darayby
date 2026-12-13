@@ -478,36 +478,6 @@ class _ProfitHero extends StatelessWidget {
               _heroMetric('المصروفات', data.periodExpenses),
             ],
           ),
-          if (data.zeroCostItems.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            // أصناف اتباعت وتكلفتها مش مسجّلة على الصنف.
-            InkWell(
-              key: const Key('zero-cost-warning'),
-              onTap: () => HomeShell.onNavigate?.call('الأصناف'),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(AppIcons.alert, size: 15, color: Colors.white),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'أصناف بيعت بدون تكلفة مسجّلة (${data.zeroCostItems.length}) — '
-                        'اضغط لتسجيل التكلفة',
-                        style: const TextStyle(
-                            fontSize: 10.5, height: 1.4, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
