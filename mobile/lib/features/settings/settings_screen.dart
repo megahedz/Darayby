@@ -34,6 +34,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _vatEnabled = false;
   bool _vatRegistered = false; // whether the company is VAT-registered
   bool _inventoryEnabled = false;
+  /// قيمة المخزون الحالية (من السيرفر) — تُعرض قبل تأكيد الإيقاف.
+  double _inventoryValue = 0;
+  bool _inventoryOffConfirmed = false;
   bool _withholdingEnabled = false;
   // البند 4: دورية ض.ق.م + تعديلات 2025 + نموذج 8 تيسيرات + نظام الدفعات.
   // القيم دي بتتحكم في السلوك بس؛ المالك هو المسؤول عن اختيارها.
@@ -168,6 +171,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _vatRegistered = s['vat_registered'] == true;
         _vatRate.text = s['vat_rate'] as String? ?? '14';
         _inventoryEnabled = s['inventory_enabled'] == true;
+        _inventoryValue =
+            double.tryParse(s['inventory_value']?.toString() ?? '') ?? 0;
+        _inventoryOffConfirmed = false;
         _withholdingEnabled = s['withholding_enabled'] == true;
         _taxCard.text = s['tax_card_no'] as String? ?? '';
         _fiscalStart = (s['fiscal_year_start_month'] as num?)?.toInt() ?? 1;
@@ -227,6 +233,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         vatEnabled: _vatEnabled,
         vatRate: rate,
         inventoryEnabled: _inventoryEnabled,
+        catalogMode: !_inventoryEnabled,
+        confirmInventoryOff: _inventoryOffConfirmed,
         fiscalYearStartMonth: _fiscalStart,
         taxCardNo: _taxCard.text.trim(),
         withholdingEnabled: _withholdingEnabled,
@@ -245,6 +253,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('تم حفظ الإعدادات')));
       _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.serverMessage ?? 'تعذر حفظ الإعدادات. حاول مرة أخرى.')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -252,6 +264,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// مفتاح «تفعيل المخزون» (البند 20-5): الإيقاف ومعاه رصيد بيسأل أول
+  /// ويوضح قيمة المخزون؛ الإيقاف نفسه مش بيمسح أي حركة أو قيد.
+  Future<void> _toggleInventory(bool value) async {
+    if (value) {
+      setState(() {
+        _inventoryEnabled = true;
+        _inventoryOffConfirmed = false;
+      });
+      return;
+    }
+    if (_inventoryValue > 0) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('إيقاف المخزون؟'),
+          content: Text(
+            'قيمة المخزون الحالية ${AppFmt.money(_inventoryValue)} ج.م.\n'
+            'إيقاف المخزون مش بيمسح أي صنف أو حركة أو قيد، بس الأرصدة '
+            'والكميات مش هتظهر في القوائم والتقارير، وتقدر ترجّع التفعيل '
+            'في أي وقت.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('أوقف المخزون'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      setState(() => _inventoryOffConfirmed = true);
+    }
+    setState(() => _inventoryEnabled = false);
   }
 
   @override
@@ -303,6 +354,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       labelText: 'نشاط المشروع', prefixIcon: Icon(AppIcons.category, size: 20)),
                                 ),
                               ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // ===== المخزون (تفعيل/إيقاف في أي وقت) =====
+                      SectionCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SwitchListTile(
+                              key: const Key('settings-inventory-toggle'),
+                              contentPadding: EdgeInsets.zero,
+                              value: _inventoryEnabled,
+                              onChanged: _canManageSettings ? _toggleInventory : null,
+                              title: Text('تفعيل المخزون',
+                                  style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.navy)),
+                              subtitle: Text(
+                                _inventoryEnabled
+                                    ? 'المخزون شغّال: كل بيع وشراء بيحرّك الكميات '
+                                        'ومتوسط التكلفة في تقارير المخزون.'
+                                    : 'المخزون متوقف: الأصناف بتفضل بتعريفها وسعرها، '
+                                        'بدون كميات أو تقارير مخزون. آخر قيمة كانت '
+                                        '${AppFmt.money(_inventoryValue)} ج.م.',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary),
+                              ),
+                            ),
+                            Text(
+                              'الكميات الافتتاحية بتتحدد من الجرد بعد التفعيل، '
+                              'والقيود القديمة ما بتتأثرش بالإيقاف.',
+                              style: TextStyle(
+                                  fontSize: 11.5, color: AppColors.muted),
                             ),
                           ],
                         ),

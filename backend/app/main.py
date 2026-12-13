@@ -1420,6 +1420,14 @@ def create_support_message(
 
 
 # ---------------------------------------------------------------- settings
+def _inventory_value(db: Session, company_id: int) -> Decimal:
+    """قيمة المخزون الحالية (كمية × متوسط تكلفة) — للعرض في تأكيد الإيقاف."""
+    from app.models.inventory import Product
+    rows = db.query(Product).filter(Product.company_id == company_id).all()
+    return sum((Decimal(str(p.current_stock or 0)) * Decimal(str(p.purchase_price or 0))
+                for p in rows), Decimal("0.00")).quantize(Decimal("0.01"))
+
+
 @scoped.get("/settings")
 def get_settings(company_id: int, db: Session = Depends(get_db)):
     """spec §57/§61: VAT / inventory / fiscal-year config drives what the UI shows."""
@@ -1433,6 +1441,8 @@ def get_settings(company_id: int, db: Session = Depends(get_db)):
         "vat_enabled": bool(company.vat_enabled), "vat_rate": str(company.vat_rate),
         "inventory_enabled": bool(company.inventory_enabled),
         "catalog_mode": bool(company.catalog_mode),
+        # قيمة المخزون الحالية — تظهر في تأكيد إيقاف المخزون (البند 20-5).
+        "inventory_value": str(_inventory_value(db, company_id)),
         "tax_card_no": company.tax_card_no,
         "withholding_enabled": bool(company.withholding_enabled),
         "vat_filing_frequency": company.vat_filing_frequency or "monthly",
@@ -1461,6 +1471,7 @@ def update_settings(
     vat_rate: Optional[Decimal] = None,
     inventory_enabled: Optional[bool] = None,
     catalog_mode: Optional[bool] = None,
+    confirm_inventory_off: bool = False,
     fiscal_year_start_month: Optional[int] = None,
     name: Optional[str] = None,
     business_type: Optional[str] = None,
@@ -1498,13 +1509,27 @@ def update_settings(
         if not (Decimal("0") <= vat_rate <= Decimal("100")):
             raise HTTPException(400, "نسبة ضريبة القيمة المضافة يجب أن تكون بين 0 و 100.")
         company.vat_rate = vat_rate
+    # مفتاح «تفعيل المخزون» هو عكس «وضع الأصناف» (البند 20-5).
+    # الإيقاف بيقفل المخزون بس — الأصناف والحركات والقيود كلها تفضل زي ما هي.
+    if inventory_enabled is None and catalog_mode is not None:
+        inventory_enabled = not catalog_mode
     if inventory_enabled is not None:
-        company.inventory_enabled = inventory_enabled
-    if catalog_mode is not None:
-        # «وضع الأصناف»: تعريف الأصناف بدون جرد — تفعيله يطفئ الجرد تلقائيًا.
-        company.catalog_mode = catalog_mode
-        if catalog_mode:
+        if inventory_enabled:
+            company.inventory_enabled = True
+            company.catalog_mode = False
+        else:
+            value = _inventory_value(db, company_id)
+            if value > 0 and not confirm_inventory_off:
+                raise HTTPException(
+                    422,
+                    f"عندك مخزون بقيمة {value} ج.م. إيقاف المخزون مش بيمسح أي "
+                    "حركة أو قيد، بس الأرصدة مش هتظهر في القوائم والتقارير. "
+                    "لو متأكد، أعد المحاولة مع تأكيد الإيقاف.",
+                )
             company.inventory_enabled = False
+            company.catalog_mode = True
+    elif catalog_mode is not None:
+        company.catalog_mode = catalog_mode
     # ------------------------------------------------------------------
     # ترابط الإعدادات الضريبية: نتفحص التركيبة النهائية كلها قبل الحفظ،
     # عشان الـ API ما يقبلش حالة متعارضة حتى لو الواجهة خفِتها.
