@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
@@ -25,11 +26,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   late Future<List<SupplierSummary>> _future;
   late Future<Map<int, double>> _balances;
   String _query = '';
+  Timer? _searchTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchTimer?.cancel();
+    super.dispose();
   }
 
   void _load() {
@@ -99,7 +107,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                     ),
                     const SizedBox(height: 12),
                     TextField(
-                      onChanged: (v) => setState(() => _query = v),
+                      onChanged: (v) {
+                        _searchTimer?.cancel();
+                        _searchTimer = Timer(const Duration(milliseconds: 300), () {
+                          if (mounted) setState(() => _query = v);
+                        });
+                      },
                       decoration: InputDecoration(
                         hintText: 'البحث عن مورد...',
                         prefixIcon: Icon(AppIcons.search, color: AppColors.textSecondary),
