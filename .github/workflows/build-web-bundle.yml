@@ -1,0 +1,70 @@
+# بناء نسخة الويب من كود mobile/ وحفظها داخل المستودع في
+# backend/app/static/web — المسار الوحيد اللي بيقدّمه Render
+# (Render بيعمل `pip install -r requirements.txt` فقط، ومش بيبني Flutter،
+#  فبيلزّم إن الحزمة تكون موجودة جاهزة في الكوميت).
+#
+# تشغيل يدوي فقط (Actions → "Build web bundle (Render)" → Run workflow)
+# عشان مايحصلش loop: الـ workflow ده بيعمل commit على main بنفسه، ولو كان
+# فيه trigger على push كان هيعيد تشغيل نفسه كل مرة.
+#
+# الـ base-href هنا "/" لأن Render بيقدّم الموقع من جذر النطاق، بخلاف نسخة
+# GitHub Pages اللي بتتبني بـ /hesabatak/ في build-apk.yml (الملف ده مش
+# بيلمسها).
+name: Build web bundle (Render)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-web-bundle
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      # نفس إعداد Flutter المستخدم في job الويب داخل build-apk.yml
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.35.0"
+          channel: "stable"
+
+      - name: Generate web platform scaffold
+        working-directory: mobile
+        run: flutter create --platforms web .
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Build web (root base-href)
+        working-directory: mobile
+        run: flutter build web --release --base-href /
+
+      - name: Replace committed bundle in backend/app/static/web
+        run: |
+          rm -rf backend/app/static/web
+          mkdir -p backend/app/static/web
+          cp -a mobile/build/web/. backend/app/static/web/
+          echo "--- files ---"
+          ls -la backend/app/static/web | head -25
+          du -sh backend/app/static/web
+
+      - name: Commit and push to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A backend/app/static/web
+          if git diff --cached --quiet; then
+            echo "الحزمة المقدَّمة مطابقة للبناء الحالي — مفيش تغيير للحفظ."
+            exit 0
+          fi
+          git commit -m "بناء ويب: تحديث الحزمة المقدَّمة من Render [skip ci]"
+          git push origin HEAD:main
