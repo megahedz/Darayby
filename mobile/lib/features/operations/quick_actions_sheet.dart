@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
 import '../../core/company_features.dart';
+import '../../core/expense_types.dart';
 import '../../core/friendly_error.dart';
+import '../../core/tax_lookups.dart';
 import '../../ui/attachment_field.dart';
 import '../../ui/theme.dart';
 import '../customers/customer_model.dart';
@@ -11,6 +13,7 @@ import '../suppliers/supplier_model.dart';
 import '../../ui/widgets.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/fancy.dart';
+import '../../ui/pickers.dart';
 
 /// Opens the right quick-entry form for a dashboard action. All eight
 /// operations from the spec are wired to real backend calls now:
@@ -238,12 +241,12 @@ class _InvoiceFormState extends State<_InvoiceForm> {
               Text(_isSale ? 'لا يوجد عملاء بعد — أضف عميلًا أولًا من شاشة العملاء' : 'لا يوجد موردون بعد — أضف موردًا أولًا من شاشة الموردين',
                   style: const TextStyle(color: Colors.redAccent))
             else
-              DropdownButtonFormField<int>(
+              PartyPickerField(
                 value: _selectedPartyId,
-                decoration: InputDecoration(labelText: _isSale ? 'العميل' : 'المورد', border: const OutlineInputBorder()),
-                items: _parties
-                    .map((p) => DropdownMenuItem<int>(value: p['id'] as int, child: Text(p['name'] as String)))
-                    .toList(),
+                hint: _isSale ? 'اختر العميل' : 'اختر المورد',
+                sheetTitle: _isSale ? 'العميل' : 'المورد',
+                prefixIcon: _isSale ? AppIcons.user : AppIcons.store,
+                options: PartyPickerField.optionsFrom(_parties),
                 onChanged: (v) => setState(() => _selectedPartyId = v),
               ),
           ],
@@ -536,16 +539,12 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: PartyPickerField(
                     value: _selectedPartyId,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                        labelText: _isCustomer ? 'العميل' : 'المورد',
-                        border: const OutlineInputBorder()),
-                    items: _parties
-                        .map((p) => DropdownMenuItem<int>(
-                            value: p['id'] as int, child: Text(p['name'] as String)))
-                        .toList(),
+                    hint: _isCustomer ? 'اختر العميل' : 'اختر المورد',
+                    sheetTitle: _isCustomer ? 'العميل' : 'المورد',
+                    prefixIcon: _isCustomer ? AppIcons.user : AppIcons.store,
+                    options: PartyPickerField.optionsFrom(_parties),
                     onChanged: (v) => setState(() => _selectedPartyId = v),
                   ),
                 ),
@@ -570,15 +569,12 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
           // الفاتورة. الكارت بيتشال خالص لو الاستثناءات شغالة.
           if (_whtAllowed) ...[
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
+            AppDropdown<String>(
               value: _withholdingKind,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'خصم وإضافة (اختياري)',
-                helperText: 'بيتحسب وقت التحصيل/السداد على المبلغ قبل ض.ق.م',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(AppIcons.bank, size: 20),
-              ),
+              label: 'خصم وإضافة (اختياري)',
+              helperText: 'بيتحسب وقت التحصيل/السداد على المبلغ قبل ض.ق.م',
+              prefixIcon: AppIcons.bank,
+              hint: 'مطفأة',
               items: const [
                 DropdownMenuItem(value: 'supply', child: Text('توريدات 1%')),
                 DropdownMenuItem(value: 'service', child: Text('خدمات 3%')),
@@ -616,36 +612,28 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
               ),
               if (!_isCustomer) ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
+                AppDropdown<int>(
                   value: _whtNatureCode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'طبيعة المعاملة (نموذج 41) *',
-                    border: OutlineInputBorder(),
-                  ),
+                  label: 'طبيعة المعاملة (نموذج 41) *',
+                  hint: 'اختر',
                   items: [
                     for (final n in _whtNatures)
                       DropdownMenuItem(
                           value: (n as Map<String, dynamic>)['code'] as int,
-                          child: Text('${n['code']} — ${n['name_ar']}',
-                              style: const TextStyle(fontSize: 12.5))),
+                          child: Text(taxLookupLabel(n))),
                   ],
                   onChanged: (v) => setState(() => _whtNatureCode = v),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
+                AppDropdown<int>(
                   value: _whtDeductionTypeCode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'نوع الخصم (نموذج 41) *',
-                    border: OutlineInputBorder(),
-                  ),
+                  label: 'نوع الخصم (نموذج 41) *',
+                  hint: 'اختر',
                   items: [
                     for (final t in _whtDeductionTypes)
                       DropdownMenuItem(
                           value: (t as Map<String, dynamic>)['code'] as int,
-                          child: Text('${t['code']} — ${t['name_ar']}',
-                              style: const TextStyle(fontSize: 12.5))),
+                          child: Text(taxLookupLabel(t))),
                   ],
                   onChanged: (v) => setState(() => _whtDeductionTypeCode = v),
                 ),
@@ -701,21 +689,12 @@ class _SimpleAmountFormState extends State<_SimpleAmountForm> {
 
   // قائمة أنواع المصروفات (نفس شاشة المصروفات) + «مصروف مخصص» باسم حر
   // يكتبه المستخدم — السيرفر ينشئ حسابًا دائمًا به.
-  static const _expenseTypes = <(String, String)>[
-    ('6100', 'إيجار'),
-    ('6200', 'كهرباء ومياه'),
-    ('6300', 'مرتبات'),
-    ('6400', 'مواصلات'),
-    ('6500', 'صيانة'),
-    ('6600', 'تسويق'),
-    ('6900', 'مصروفات أخرى'),
-    ('custom', 'مصروف مخصص (اكتب الاسم)'),
-  ];
-  String _expenseType = '6900';
+  String _expenseType = defaultExpenseCode;
   final _customNameController = TextEditingController();
 
   bool get _isExpense => widget.kind == _SimpleKind.expense;
-  bool get _isCustomExpense => _isExpense && _expenseType == 'custom';
+  bool get _isCustomExpense =>
+      _isExpense && _expenseType == customExpenseCode;
 
   @override
   void dispose() {
@@ -787,20 +766,19 @@ class _SimpleAmountFormState extends State<_SimpleAmountForm> {
           if (_isExpense) ...[
             const SizedBox(height: 12),
             // قائمة أنواع المصروف: كهرباء ومياه، إيجار… أو اسم مكتوب باليد.
-            DropdownButtonFormField<String>(
+            AppDropdown<String>(
               value: _expenseType,
-              decoration: const InputDecoration(
-                labelText: 'نوع المصروف',
-                prefixIcon: Icon(AppIcons.category, size: 20),
-                border: OutlineInputBorder(),
-              ),
-              items: _expenseTypes
-                  .map((t) => DropdownMenuItem<String>(
-                        value: t.$1,
-                        child: Text(t.$2, style: const TextStyle(fontSize: 13.5)),
-                      ))
-                  .toList(),
-              onChanged: (v) => setState(() => _expenseType = v ?? '6900'),
+              label: 'نوع المصروف',
+              prefixIcon: AppIcons.category,
+              items: [
+                for (final type in expenseTypes)
+                  DropdownMenuItem(value: type.code, child: Text(type.name)),
+                const DropdownMenuItem(
+                    value: customExpenseCode,
+                    child: Text('مصروف مخصص (اكتب الاسم)')),
+              ],
+              onChanged: (v) =>
+                  setState(() => _expenseType = v ?? defaultExpenseCode),
             ),
             if (_isCustomExpense) ...[
               const SizedBox(height: 12),
@@ -896,18 +874,22 @@ class _TransferFormState extends State<_TransferForm> {
         children: [
           Text('تحويل بين الحسابات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy)),
           const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
+          AppDropdown<String>(
             value: _fromCode,
-            decoration: const InputDecoration(labelText: 'من', border: OutlineInputBorder()),
-            items: _accounts.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-            onChanged: (v) => setState(() => _fromCode = v!),
+            label: 'من',
+            items: _accounts.entries
+                .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                .toList(),
+            onChanged: (v) => setState(() => _fromCode = v ?? _fromCode),
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AppDropdown<String>(
             value: _toCode,
-            decoration: const InputDecoration(labelText: 'إلى', border: OutlineInputBorder()),
-            items: _accounts.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-            onChanged: (v) => setState(() => _toCode = v!),
+            label: 'إلى',
+            items: _accounts.entries
+                .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                .toList(),
+            onChanged: (v) => setState(() => _toCode = v ?? _toCode),
           ),
           const SizedBox(height: 8),
           Text(

@@ -46,21 +46,29 @@ class HomeShell extends StatefulWidget {
   /// مفتاح جذر التطبيق: أزرار القائمة في الشاشات تفتح الدرج عبره.
   static final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
 
+  /// ترتيب الشاشات الوحيد في البرنامج: القائمة الجانبية والدرج وشريط
+  /// الأيقونات وشاشة «المزيد» كلهم بيقروا من هنا، فالأسماء والترتيب ما
+  /// يختلفوش بين شاشة والتانية (كانوا مكتوبين مرتين بأسماء مختلفة).
+  /// الترتيب على دورة الشغل اليومي: حركة، مخزون، أطراف، أموال، دفاتر.
   static const groups = <AppDrawerGroup>[
     AppDrawerGroup('نظرة عامة', [
       ('الرئيسية', AppIcons.dashboard),
     ]),
-    AppDrawerGroup('المحاسبة اليومية', [
+    AppDrawerGroup('الحركة اليومية', [
       ('المبيعات', AppIcons.sales),
       ('المشتريات', AppIcons.purchases),
       ('المصروفات', AppIcons.expenses),
+    ]),
+    AppDrawerGroup('المخزون', [
       ('الأصناف', AppIcons.inventory),
     ]),
-    AppDrawerGroup('الأطراف والأموال', [
+    AppDrawerGroup('الأطراف', [
       ('العملاء', AppIcons.customers),
       ('الموردون', AppIcons.suppliers),
-      ('البنوك', AppIcons.banks),
+    ]),
+    AppDrawerGroup('الأموال', [
       ('الخزنة والبنك', AppIcons.cashBank),
+      ('الحسابات البنكية', AppIcons.banks),
       ('الأصول الثابتة', AppIcons.assets),
       ('رأس المال والأرصدة الافتتاحية', AppIcons.capital),
     ]),
@@ -325,7 +333,7 @@ class _HomeShellState extends State<HomeShell> {
         return const CustomersScreen();
       case 'الموردون':
         return const SuppliersScreen();
-      case 'البنوك':
+      case 'الحسابات البنكية':
         return const BanksScreen();
       case 'الأصناف':
         return const InventoryScreen();
@@ -706,7 +714,8 @@ class SideBar extends StatelessWidget {
               ),
               ),
             ),
-            const Divider(height: 1),
+            // «تواصل معنا» آخر صف في مجموعة النظام — من غير فاصل عشان
+            // يبان جزء منها زي ما هو في الترتيب المعتمد.
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
               child: SideNavItem(

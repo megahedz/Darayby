@@ -1160,7 +1160,13 @@ class SummaryRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: style),
+          // التسمية تتمدد والقيمة بتاخد عرضها الطبيعي: أي تسمية عربية طويلة
+          // (زي «ضريبة القيمة المضافة (14%)») ما تفيضش على عرض الموبايل.
+          Expanded(
+            child: Text(label,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          ),
+          const SizedBox(width: 8),
           Text(value,
               style: TextStyle(
                 fontSize: emphasized ? 16 : 14,
@@ -1418,7 +1424,7 @@ class AppDrawer extends StatelessWidget {
                       _DrawerItem(
                         title: title,
                         icon: icon,
-                        color: _colorFor(title),
+                        color: sectionTone(title),
                         active: title == current,
                         onTap: () {
                           Navigator.of(context).pop();
@@ -1554,7 +1560,7 @@ class _DrawerIcon extends StatelessWidget {
 }
 
 /// لون كل قسم في القائمة الجانبية (نظام الأيقونات الملون).
-Color _colorFor(String section) {
+Color sectionTone(String section) {
   // لون واحد لكل مجموعة منطقية: أموال داخلة (أخضر)، خارجة (أحمر)،
   // أطراف (أزرق/بنفسجي)، وبنية تحتية (رمادي) — بدل عشوائية الألوان.
   switch (section) {
@@ -1570,7 +1576,7 @@ Color _colorFor(String section) {
       return const Color(0xFF1E6FD9);
     case 'الموردون':
       return AppColors.purple;
-    case 'البنوك':
+    case 'الحسابات البنكية':
       return const Color(0xFF1E6FD9);
     case 'الأصناف':
       return AppColors.amber;
@@ -1580,6 +1586,14 @@ Color _colorFor(String section) {
       return AppColors.teal;
     case 'التقارير':
       return AppColors.primary;
+    case 'شجرة الحسابات':
+      return AppColors.primary;
+    case 'الإقرارات الضريبية':
+      return AppColors.amber;
+    case 'الأجور والمرتبات':
+      return AppColors.teal;
+    case 'رأس المال والأرصدة الافتتاحية':
+      return AppColors.greenDark;
     case 'الإعدادات':
       return AppColors.textSecondary;
     default:
