@@ -2656,6 +2656,11 @@ SUCH DAMAGE.
 --------------------------------------------------------------------------------
 cross_file
 flutter_plugin_android_lifecycle
+local_auth
+local_auth_android
+local_auth_darwin
+local_auth_platform_interface
+local_auth_windows
 path_provider_android
 path_provider_foundation
 url_launcher_android
