@@ -102,17 +102,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppLoader(),
-                  const SizedBox(height: 12),
-                  Text('السيرفر بيصحى، انتظر قليلاً...',
-                      style: TextStyle(color: AppColors.muted)),
-                ],
-              ),
-            );
+            return const Center(child: AppLoader());
           }
           if (snapshot.hasError) {
             return Center(
