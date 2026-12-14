@@ -6,11 +6,12 @@ Layout of every generated file — the ETA template convention:
     row 2 = system field codes
     row 3.. = data (one row per document line / deduction / employee)
 
-The official .xlsx templates were not part of the repository, so the header
-rows come from the mapping tables in `tax_returns.py` (the same codes and
-Arabic labels quoted in the spec). When a template file is dropped into
-`backend/app/report_templates/`, `template_headers()` loads rows 1–2 from it
-and those win — the data mapping stays identical.
+The official .xlsx templates of the Authority are committed under
+`backend/app/report_templates/` (Sales_Template.xlsx, Purchase_Template.xlsx
+and the form-41 sheet — see the README there for the source links). Row 1 and
+the field-code row 2 are read from those files, so the exported CSV/XLSX match
+the official template column for column. The mapping tables in
+`tax_returns.py` stay as the fallback when a template file is missing.
 """
 from __future__ import annotations
 
@@ -33,9 +34,10 @@ from app.accounting.tax_returns import (
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "report_templates"
 
+# (file name in report_templates/, sheet name inside the official file)
 TEMPLATE_FILES = {
-    "vat-sales": ("vat_sales_template.xlsx", "مستندات المبيعات"),
-    "vat-purchases": ("vat_purchases_template.xlsx", "Purchase Final"),
+    "vat-sales": ("vat_sales_template.xlsx", "Sales Invoices"),
+    "vat-purchases": ("vat_purchases_template.xlsx", "Purchase Invoices"),
     "wht-41": ("form41_wht_template.xlsx", "Sheet1"),
     "payroll": ("payroll_private_sector_template.xlsx", "نموذج القطاع الخاص"),
 }
@@ -352,7 +354,7 @@ def preview_for(db: Session, company_id: int, period: str, return_key: str) -> d
 
 
 def _return_table(db: Session, preview: dict, return_key: str, *,
-                  fill_computed: bool = False):
+                  fill_computed: bool = True):
     """(headers, codes, rows) بنفس ترتيب أعمدة المصلحة — يستخدمه Excel وCSV وPDF."""
     columns = preview["columns"]
     headers_ar = [c["label"] for c in columns]
@@ -406,7 +408,7 @@ TOTAL_LABELS = (
 
 
 def build_return_csv(db: Session, company_id: int, period: str, return_key: str,
-                     *, fill_computed: bool = False) -> tuple[str, bytes]:
+                     *, fill_computed: bool = True) -> tuple[str, bytes]:
     """CSV بترميز UTF-8 مع BOM — إكسل بيفتح العربي صح من غير أي إعداد."""
     import csv
 
@@ -417,12 +419,12 @@ def build_return_csv(db: Session, company_id: int, period: str, return_key: str,
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\r\n")
     writer.writerow(headers_ar)
-    if return_key == "payroll":
-        # نموذج المصلحة سطرين رأس: العربي (صف 1) وأكواد الحقول (صف 2) — الـCSV
-        # لازم يطابق الـxlsx وإلا الملف مش صالح للرفع.
-        _h, codes, _r = _return_table(db, preview, return_key,
-                                      fill_computed=fill_computed)
-        writer.writerow(codes)
+    # نموذج المصلحة سطرين رأس: عناوين الأعمدة (صف 1) وأكواد الحقول (صف 2).
+    # الـCSV لازم يطابق القالب الرسمي سطرًا بسطر — لكل الإقرارات الأربعة،
+    # مش المرتبات بس.
+    _h, codes, _r = _return_table(db, preview, return_key,
+                                  fill_computed=fill_computed)
+    writer.writerow(codes)
     for row in rows:
         writer.writerow([_csv_cell(v) for v in row])
     content = ("\ufeff" + buf.getvalue()).encode("utf-8")
@@ -441,7 +443,7 @@ def build_return_csv(db: Session, company_id: int, period: str, return_key: str,
 
 
 def build_return_pdf(db: Session, company_id: int, period: str, return_key: str,
-                     *, fill_computed: bool = False) -> tuple[str, bytes]:
+                     *, fill_computed: bool = True) -> tuple[str, bytes]:
     """نسخة PDF للطباعة/الأرشفة من نفس صفوف الإقرار وأعمدته."""
     from app.accounting.pdf import build_report_pdf
 
@@ -467,7 +469,7 @@ def build_return_pdf(db: Session, company_id: int, period: str, return_key: str,
 
 
 def build_return_xlsx(db: Session, company_id: int, period: str, return_key: str,
-                      *, fill_computed: bool = False) -> tuple[str, bytes, dict]:
+                      *, fill_computed: bool = True) -> tuple[str, bytes, dict]:
     """(file_name, xlsx bytes, preview) — refuses blocked or locked returns."""
     preview = _export_preview(db, company_id, period, return_key)
     headers_ar, codes, rows = _return_table(

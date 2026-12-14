@@ -123,6 +123,10 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
         # «إلغاء الفاتورة»: الإشعار الدائن الجديد مربوط بالأصل + سبب الإلغاء.
         ("reverses_document_id", "INTEGER", None),
         ("cancel_reason", "TEXT", None),
+        # رقم الفاتورة الإلكترونية (internalId) + uuid المصلحة كمرجع خارجي.
+        # nullable: الفواتير القديمة تفضل بلا رقم إلكتروني لحد ما المستخدم يكتبه.
+        ("e_invoice_number", "VARCHAR(50)", None),
+        ("eta_uuid", "VARCHAR(64)", None),
     ],
     "sales_invoice_items": [
         ("product_code", "VARCHAR(50)", None),

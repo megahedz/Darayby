@@ -221,11 +221,12 @@ def test_vat_sales_blocks_a_customer_without_a_9_digit_tax_number():
         sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
     rows = re.findall(r"<row ", sheet)
     assert len(rows) == 3                     # صفان للهيدر + صف بيانات
-    assert "DOC_TYP_S" in sheet and "نوع المستند" in sheet
+    # صف العناوين بقى من قالب المصلحة الرسمي (إنجليزي) وصف الأكواد تحته.
+    assert "DOC_TYP_S" in sheet and "Type of Document" in sheet
 
 
 # --------------------------------------------------------------- نموذج 41
-def test_form_41_rows_reconcile_and_default_export_leaves_portal_columns_empty():
+def test_form_41_rows_reconcile_and_export_fills_computed_columns():
     headers, cid = _setup()
     with SessionLocal() as db:
         supplier = Supplier(company_id=cid, name="مورد تجربة",
@@ -256,9 +257,10 @@ def test_form_41_rows_reconcile_and_default_export_leaves_portal_columns_empty()
         db.commit()
     with zipfile.ZipFile(io.BytesIO(content)) as z:
         sheet = z.read("xl/worksheets/sheet1.xml").decode("utf-8")
-    # A (المسلسل), F/G (المكتب), M/N/O (المحسوبة) فاضية افتراضيًا
+    # صف الأكواد من قالب المصلحة + الأعمدة المحسوبة (A/M/N/O) بتتعبأ افتراضيًا.
     assert "987654321" in sheet
     assert "WTHLD_AMT" in sheet
+    assert "10.00" in sheet and "990.00" in sheet
 
 
 def test_returns_status_lists_the_four_returns():

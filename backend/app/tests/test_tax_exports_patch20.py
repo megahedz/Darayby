@@ -2,8 +2,9 @@
 
 يتحقق من:
   * CSV بترميز UTF-8 مع BOM، ورؤوس الأعمدة العربية وصف البيانات والأرقام.
-  * الأعمدة اللي المصلحة بتملاها (المسلسل والمحسوبة) تفضل فاضية افتراضيًا،
-    وتتعبأ لما يطلب المستخدم fill_computed.
+  * صف أكواد الحقول (صف 2 في قالب المصلحة) بيتكتب في كل الإقرارات.
+  * الأعمدة المحسوبة (المسلسل والصافي والنسبة والمحصل) بتتعبأ افتراضيًا،
+    وبتفضل فاضية لما يطلب المستخدم fill_computed=false.
   * PDF حقيقي يبدأ بـ %PDF ويحتوي صفوف التقرير.
 """
 import os
@@ -76,13 +77,14 @@ def test_form_41_csv_has_bom_headers_and_numbers(company):
     assert "رقم التسجيل الضريبي" in header
     assert "المحصل لحساب الضريبة" in header
     assert len(header) == 15
+    assert rows[1][0] == "SERIAL" and rows[1][14] == "WTHLD_AMT"
 
-    assert len(rows) == 2                      # رأس + صف واحد
-    data = rows[1]
+    assert len(rows) == 3                      # عناوين + أكواد + صف واحد
+    data = rows[2]
     assert data[1] == "987654321"              # رقم التسجيل
     assert data[9] == "1000.00"                # القيمة الإجمالية
-    # أعمدة المصلحة المحسوبة فاضية افتراضيًا.
-    assert data[0] == "" and data[14] == ""
+    # الأعمدة المحسوبة بتتعبأ افتراضيًا (المسلسل + المحصل لحساب الضريبة).
+    assert data[0] == "1" and data[14] == "10.00"
 
 
 def test_form_41_csv_can_fill_computed_columns(company):
@@ -90,7 +92,7 @@ def test_form_41_csv_can_fill_computed_columns(company):
         _name, content = build_return_csv(
             db, company, CURRENT, "wht-41", fill_computed=True)
         db.commit()
-    data = _parse(content)[1]
+    data = _parse(content)[2]
     assert data[0] == "1"                      # المسلسل
     assert data[12] == "990.00"                # الصافي
     assert data[13] == "1.00"                  # النسبة

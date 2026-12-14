@@ -50,9 +50,18 @@ class SalesInvoice(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     reverses_document_id = Column(
         Integer, ForeignKey("sales_invoices.id"), nullable=True, index=True)
     cancel_reason = Column(Text, nullable=True)
+    # رقم الفاتورة الإلكترونية — هو الـinternalId اللي بيتحدد من مُقدِّم الإقرار
+    # (المستخدم)، مش الـuuid اللي المصلحة بتصدره. بيتسلسل من 1 مع أول فاتورة
+    # بيع في الشركة، ويقدر المستخدم يعدّله قبل الاعتماد، وفريد داخل الشركة.
+    e_invoice_number = Column(String(50), nullable=True)
+    # مرجع خارجي: uuid المصلحة بعد قبول الفاتورة — يُخزَّن هنا فقط ولا يُولَّد
+    # في البرنامج أبدًا (مفيش تسلسل ولا قيمة افتراضية).
+    eta_uuid = Column(String(64), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "invoice_number", name="uq_sales_invoice_number_per_company"),
+        UniqueConstraint("company_id", "e_invoice_number",
+                         name="uq_sales_e_invoice_number_per_company"),
     )
 
 

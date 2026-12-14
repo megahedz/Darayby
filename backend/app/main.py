@@ -43,7 +43,7 @@ from sqlalchemy.orm import Session, undefer
 from app.models.attachments import (
     Attachment, MAX_ATTACHMENT_BYTES, ALLOWED_CONTENT_TYPES,
 )
-from app.models.documents import SalesInvoice, PurchaseInvoice, Payment
+from app.models.documents import DocumentStatus, SalesInvoice, PurchaseInvoice, Payment
 from app.models.operations import (
     FinancialYear, FixedAsset, BankAccount, CashTransaction, BankTransaction,
 )
@@ -2829,6 +2829,7 @@ def op_sale(
     tax_doc_type: int = 1, tax_type: int = 1, schedule_type: int = 0,
     statement_type: int = 3,
     reference: Optional[str] = None,
+    e_invoice_number: Optional[str] = None,
     record: CompanyUser = Depends(RoleChecker("record")),
     db: Session = Depends(get_db)):
     """One sale. When product_id+quantity are given, the invoice records the
@@ -2855,12 +2856,13 @@ def op_sale(
                                is_credit=is_credit, method=method, customer_id=customer_id,
                                vat_amount=vat_amount, items=items,
                                withholding_kind=withholding_kind, withholding_rate=withholding_rate,
-                               reference=reference,
+                               reference=reference, e_invoice_number=e_invoice_number,
                                tax={"tax_doc_type": tax_doc_type, "tax_type": tax_type,
                                     "schedule_type": schedule_type,
                                     "statement_type": statement_type})
         db.commit()
         return {"invoice_number": invoice.invoice_number, "invoice_id": invoice.id,
+                "e_invoice_number": invoice.e_invoice_number,
                 "withholding_amount": str(invoice.withholding_amount),
                 "reference": invoice.reference, "status": "ok"}
     except Exception as e:
@@ -2910,6 +2912,50 @@ def _parse_items_json(raw: str) -> list[dict]:
         except Exception:
             raise AccountingError("بنود الفاتورة غير صالحة.")
     return parsed
+
+
+@scoped.patch("/operations/sales-invoices/{invoice_id}/e-invoice-number")
+def set_e_invoice_number(
+    company_id: int, invoice_id: int, value: str = Query(...),
+    record: CompanyUser = Depends(RoleChecker("record")),
+    db: Session = Depends(get_db),
+):
+    """تعديل رقم الفاتورة الإلكترونية (internalId) — مسموح قبل الاعتماد بس.
+
+    بعد تقديم إقرار ض.ق.م بتاع فترة الفاتورة، الفاتورة كلها مقفولة (زي أي
+    تعديل تاني على مستندات الفترة)، والتعديل يرجع برسالة القفل.
+    الرقم فريد داخل الشركة، ومايتقبلش قيمة على شكل الترقيم الداخلي.
+    """
+    from app.accounting.numbering import e_invoice_number_error
+    from app.accounting.tax_returns import TaxReturnError, ensure_not_locked
+
+    invoice = (
+        db.query(SalesInvoice)
+        .filter(SalesInvoice.id == invoice_id, SalesInvoice.company_id == company_id)
+        .one_or_none()
+    )
+    if invoice is None:
+        raise HTTPException(404, "الفاتورة غير موجودة في هذه الشركة.")
+    if invoice.status == DocumentStatus.VOIDED:
+        raise HTTPException(400, "الفاتورة ملغاة — الرقم الإلكتروني مايتعدلش.")
+    try:
+        ensure_not_locked(db, company_id, invoice.invoice_date.strftime("%Y-%m"))
+    except TaxReturnError as e:
+        raise HTTPException(400, str(e))
+
+    problem = e_invoice_number_error(db, company_id, value, exclude_id=invoice.id)
+    if problem:
+        raise HTTPException(409, problem)
+
+    before = invoice.e_invoice_number
+    invoice.e_invoice_number = value.strip()
+    db.add(AuditLog(company_id=company_id, user_id=record.user_id,
+                    action="edit_e_invoice_number", entity_type="sales_invoice",
+                    entity_id=invoice.id, old_value=before,
+                    new_value=invoice.e_invoice_number))
+    db.commit()
+    return {"invoice_id": invoice.id, "invoice_number": invoice.invoice_number,
+            "e_invoice_number": invoice.e_invoice_number, "status": "ok"}
 
 
 @scoped.post("/operations/purchase")
@@ -3263,7 +3309,10 @@ def report_sales(company_id: int, start: Optional[date] = None, end: Optional[da
                 "end": str(end) if end else None}
     rep = sales_report(db, company_id, start, end)
     return {
-        "rows": [{"invoice_number": r.invoice_number, "invoice_date": str(r.invoice_date),
+        "rows": [{"invoice_number": r.invoice_number,
+                  "e_invoice_number": r.e_invoice_number,
+                  "eta_uuid": r.eta_uuid,
+                  "invoice_date": str(r.invoice_date),
                   "customer_name": r.customer_name, "is_credit": r.is_credit,
                   "payment_method": r.payment_method, "subtotal": str(r.subtotal),
                   "vat_amount": str(r.vat_amount), "total": str(r.total)} for r in rep["rows"]],
@@ -4076,7 +4125,7 @@ def tax_return_preview(
 @scoped.post("/tax-returns/{return_key}/export")
 def tax_return_export(
     company_id: int, return_key: str, period: str = Query(...),
-    fill_computed: bool = False,
+    fill_computed: bool = True,
     membership: CompanyUser = Depends(RoleChecker("export")),
     db: Session = Depends(get_db),
 ):
@@ -4151,7 +4200,7 @@ def _tax_export_response(file_name: str, content: bytes, media_type: str) -> Res
 @scoped.post("/tax-returns/{return_key}/export-csv")
 def tax_return_export_csv(
     company_id: int, return_key: str, period: str = Query(...),
-    fill_computed: bool = False,
+    fill_computed: bool = True,
     membership: CompanyUser = Depends(RoleChecker("export")),
     db: Session = Depends(get_db),
 ):
@@ -4174,7 +4223,7 @@ def tax_return_export_csv(
 @scoped.post("/tax-returns/{return_key}/export-pdf")
 def tax_return_export_pdf(
     company_id: int, return_key: str, period: str = Query(...),
-    fill_computed: bool = False,
+    fill_computed: bool = True,
     membership: CompanyUser = Depends(RoleChecker("export")),
     db: Session = Depends(get_db),
 ):
