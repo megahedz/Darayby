@@ -301,6 +301,8 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   final _amountController = TextEditingController();
   final _rateController = TextEditingController();
+  // الصافي قبل ض.ق.م — الأساس اللي الخصم والإضافة بيتحسب عليه (مش شامل الضريبة).
+  final _baseController = TextEditingController();
   String _method = 'cash';
   int? _selectedPartyId;
   bool _saving = false;
@@ -336,6 +338,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
   void dispose() {
     _amountController.dispose();
     _rateController.dispose();
+    _baseController.dispose();
     super.dispose();
   }
 
@@ -368,12 +371,19 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
     }
   }
 
+  /// الصافي قبل ض.ق.م: المبلغ المكتوب في خانة الأساس، وإلا المبلغ المحصَّل.
+  double get _withholdingBase {
+    final base = double.tryParse(_baseController.text.trim());
+    if (base != null && base > 0) return base;
+    return double.tryParse(_amountController.text.trim()) ?? 0;
+  }
+
   double get _withholding {
     if (_withholdingKind == null) return 0;
-    final amount = double.tryParse(_amountController.text.trim()) ?? 0;
+    final base = _withholdingBase;
     final rate = double.tryParse(_rateController.text.trim()) ??
         (_whRates[_withholdingKind] ?? 0);
-    return double.parse((amount * rate / 100).toStringAsFixed(2));
+    return double.parse((base * rate / 100).toStringAsFixed(2));
   }
 
   /// «إضافة عميل» من سند القبض — نفس نافذة شاشة العملاء (البند 3).
@@ -438,6 +448,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
           withholdingRate: _withholdingKind == null
               ? null
               : double.tryParse(_rateController.text.trim()),
+          withholdingBase: _withholdingKind == null ? null : _withholdingBase,
         );
       } else {
         res = await _api.postSupplierPayment(
@@ -447,6 +458,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
           withholdingRate: _withholdingKind == null
               ? null
               : double.tryParse(_rateController.text.trim()),
+          withholdingBase: _withholdingKind == null ? null : _withholdingBase,
           whtNatureCode: _withholdingKind == null ? null : _whtNatureCode,
           whtDeductionTypeCode: _withholdingKind == null ? null : _whtDeductionTypeCode,
         );
@@ -572,7 +584,7 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
             AppDropdown<String>(
               value: _withholdingKind,
               label: 'خصم وإضافة (اختياري)',
-              helperText: 'بيتحسب وقت التحصيل/السداد على المبلغ قبل ض.ق.م',
+              helperText: 'بيتحسب وقت التحصيل/السداد على الصافي قبل ض.ق.م',
               prefixIcon: AppIcons.bank,
               hint: 'مطفأة',
               items: const [
@@ -584,9 +596,27 @@ class _PartyPaymentFormState extends State<_PartyPaymentForm> {
                 _withholdingKind = v;
                 _rateController.text =
                     v == null ? '' : AppFmt.num(_whRates[v] ?? 0);
+                // الأساس الافتراضي = المبلغ المحصَّل؛ عدّله للصافي قبل ض.ق.م
+                // لو المبلغ شامل الضريبة.
+                if (v != null && _baseController.text.trim().isEmpty) {
+                  _baseController.text = _amountController.text.trim();
+                }
               }),
             ),
             if (_withholdingKind != null) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _baseController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'الصافي قبل ض.ق.م (أساس الخصم)',
+                  helperText: 'الخصم بيتحسب على الصافي ده مش على المبلغ شامل الضريبة',
+                  suffixText: 'ج.م',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 12),
               Row(
                 children: [

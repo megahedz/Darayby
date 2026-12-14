@@ -108,6 +108,34 @@ def _line_tax_fields(raw: Optional[dict]) -> dict:
     return out
 
 
+def _withholding_base_of(invoice, amount: Decimal,
+                         withholding_base: Optional[Decimal]) -> Decimal:
+    """أساس الخصم والإضافة = الصافي قبل ض.ق.م (قرار المالك 14/12/2026).
+
+    الترتيب: المبلغ الصريح اللي العميل بعته، وبعده صافي الفاتورة المرفقة
+    (subtotal قبل ض.ق.م)، وإلا المبلغ المدفوع نفسه لو مفيش فاتورة مربوطة.
+    الأساس عمره ما يبقى شامل ض.ق.م — الضريبة على الدخل مش على القيمة المضافة.
+    """
+    if withholding_base is not None:
+        base = money(Decimal(str(withholding_base)))
+    elif invoice is not None:
+        # سداد جزئي: الأساس بنسبة الجزء المسدد من إجمالي الفاتورة، عشان الخصم
+        # ما يتحسبش على صافي أكبر من اللي اتدفع فعلًا.
+        total = money(invoice.total) or money(invoice.subtotal)
+        paid = money(amount)
+        if total and paid < total:
+            base = money(money(invoice.subtotal) * paid / total)
+        else:
+            base = money(invoice.subtotal)
+    else:
+        base = money(amount)
+    if base < 0:
+        raise AccountingError("أساس ضريبة الخصم لا يكون سالبًا.")
+    if base > money(amount):
+        raise AccountingError("أساس ضريبة الخصم أكبر من إجمالي المبلغ.")
+    return base
+
+
 def record_sale(
     db: Session, *, company_id: int, entry_date: date, amount: Decimal,
     is_credit: bool, method: str = "cash", customer_id: Optional[int] = None,
@@ -377,13 +405,19 @@ def record_customer_payment(
 ) -> Payment:
     """تحصيل من عميل: الخصم والإضافة بيتحسب هنا فقط، وقت التحصيل.
 
-    `amount` = إجمالي التحصيل (قبل الخصم)، و`withholding_base` = المبلغ
-    الخاضع للخصم (قيمته الافتراضية = `amount` — الضريبة على الدخل مش على
-    ض.ق.م). العميل هو اللي بيخصم، فبنسجّل WHT_RECEIVABLE.
+    `amount` = إجمالي التحصيل (قبل الخصم)، و`withholding_base` = الصافي قبل
+    ض.ق.م اللي الخصم بيتحسب عليه. لو مش مبعوت والمبلغ مربوط بفاتورة، الأساس
+    بيبقى صافي الفاتورة (subtotal) مش إجماليها. العميل هو اللي بيخصم،
+    فبنسجّل WHT_RECEIVABLE.
     """
-    wh_amount, _wh_rate = withholding_for(
-        amount if withholding_base is None else withholding_base,
-        withholding_kind, withholding_rate)
+    invoice = None
+    if invoice_id is not None:
+        invoice = (db.query(SalesInvoice)
+                   .filter(SalesInvoice.id == invoice_id,
+                           SalesInvoice.company_id == company_id)
+                   .one_or_none())
+    wh_base = _withholding_base_of(invoice, amount, withholding_base)
+    wh_amount, _wh_rate = withholding_for(wh_base, withholding_kind, withholding_rate)
     if wh_amount > 0:
         # العميل هو اللي بيخصم: هنا بس تنطبق استثناءات الدفعات/نموذج 8.
         company = db.query(Company).filter(Company.id == company_id).one()
@@ -425,10 +459,17 @@ def record_supplier_payment(
 
     القيد: Dr AP بالإجمالي / Cr cash-bank الصافي + Cr WHT_PAYABLE المخصوم،
     وبيتولّد صف نموذج 41 من نفس الدفعة (مش من الفاتورة).
+    أساس الخصم هو الصافي قبل ض.ق.م: المبلغ المبعوت صريحًا، أو صافي الفاتورة
+    المربوطة بالدفعة، وإلا مبلغ السداد نفسه.
     """
-    wh_amount, wh_rate = withholding_for(
-        amount if withholding_base is None else withholding_base,
-        withholding_kind, withholding_rate)
+    invoice = None
+    if invoice_id is not None:
+        invoice = (db.query(PurchaseInvoice)
+                   .filter(PurchaseInvoice.id == invoice_id,
+                           PurchaseInvoice.company_id == company_id)
+                   .one_or_none())
+    wh_base = _withholding_base_of(invoice, amount, withholding_base)
+    wh_amount, wh_rate = withholding_for(wh_base, withholding_kind, withholding_rate)
     supplier = (
         db.query(Supplier)
         .filter(Supplier.id == supplier_id, Supplier.company_id == company_id)
@@ -462,7 +503,7 @@ def record_supplier_payment(
     if wh_amount > 0:
         # صف نموذج 41 من سند الصرف — مصدره الدفعة لا الفاتورة.
         from app.models.tax import WhtDeduction
-        base = money(amount if withholding_base is None else withholding_base)
+        base = wh_base
         db.add(WhtDeduction(
             company_id=company_id,
             party_id=supplier_id,
