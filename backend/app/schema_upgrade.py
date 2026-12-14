@@ -87,6 +87,28 @@ NEW_COLUMNS: dict[str, list[tuple[str, str, str | None]]] = {
     "products": [
         ("description", "TEXT", None),
     ],
+    # Patch 23: تعويض يدوي لحصة العامل في التأمينات + بنود الساعات في هيكل
+    # الأجر وكشف المرتبات + علاوات قانون العمل 14/2025 وأساس أجر الساعة.
+    "employees": [
+        ("insurance_override", "BOOLEAN", "FALSE" if IS_POSTGRES else "0"),
+        # مشفّر: يوسّع لـTEXT في _widen_encrypted_columns.
+        ("insurance_override_amount", "TEXT", None),
+    ],
+    "employee_salary_components": [
+        ("calc_kind", "VARCHAR(12)", "'fixed'"),
+        ("hours", "NUMERIC(6,2)", "0"),
+    ],
+    "payroll_line_items": [
+        ("calc_kind", "VARCHAR(12)", "'fixed'"),
+        ("hours", "NUMERIC(6,2)", "0"),
+    ],
+    "payroll_settings": [
+        ("overtime_day_premium", "NUMERIC(6,3)", "35"),
+        ("overtime_night_premium", "NUMERIC(6,3)", "70"),
+        ("holiday_premium", "NUMERIC(6,3)", "200"),
+        ("work_days_per_month", "INTEGER", "30"),
+        ("work_hours_per_day", "INTEGER", "8"),
+    ],
     "sales_invoices": [
         ("withholding_kind", "VARCHAR(20)", None),
         ("withholding_rate", "NUMERIC(5,2)", "0"),

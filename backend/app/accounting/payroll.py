@@ -53,6 +53,64 @@ def period_of(d: date) -> str:
     return f"{d.year:04d}-{d.month:02d}"
 
 
+def _dec(value) -> Decimal:
+    """SQLAlchemy may hand back the Python default (float) before a refresh,
+    so every configured amount/rate is normalised to Decimal here."""
+    return Decimal(str(value if value is not None else 0))
+
+
+def hourly_wage(items: list[dict], settings: PayrollSettings) -> Decimal:
+    """أجر الساعة الأصلية (قانون العمل 14/2025 م.121).
+
+    الأجر الشهري الثابت ÷ (أيام الشهر × ساعات اليوم) — 30 × 8 = 240 افتراضيًا.
+    بنود الساعات مستبعدة من الأساس عشان مايتضاعفش حسابها.
+    """
+    days = int(settings.work_days_per_month or 30) or 30
+    hours = int(settings.work_hours_per_day or 8) or 8
+    monthly = money(sum((money(i.get("amount", 0)) for i in items
+                         if i.get("kind", "earning") == "earning"
+                         and (i.get("calc_kind") or "fixed") == "fixed"),
+                        Decimal("0.00")))
+    if monthly <= 0:
+        return Decimal("0.00")
+    return monthly / Decimal(days * hours)
+
+
+def hour_component_amount(kind: str, hours, hourly, settings: PayrollSettings) -> Decimal:
+    """مبلغ بند الساعات = ساعات × أجر الساعة × (1 + العلاوة).
+
+    إضافي نهارًا: +35% (م.121). يوم عطلة رسمية: +200% إضافةً لأجر اليوم
+    (م.129) — أي 3 أمثال أجر الساعة.
+    """
+    premium = _dec(settings.overtime_day_premium if kind == "overtime"
+                   else settings.holiday_premium)
+    return money(_dec(hours) * _dec(hourly) * (Decimal("1") + premium / Decimal("100")))
+
+
+def refresh_hour_items(line: PayrollLine, settings: PayrollSettings) -> None:
+    """يحسب مبلغ بنود الساعات ويحفظه على بند السطر؛ البنود الثابتة لا تُمس."""
+    hourly = hourly_wage(line_items(None, line), settings)
+    for row in line.items:
+        kind = row.calc_kind or "fixed"
+        if kind in ("overtime", "holiday"):
+            row.amount = hour_component_amount(kind, row.hours or 0, hourly, settings)
+
+
+def resolved_items(items: list[dict], settings: PayrollSettings) -> list[dict]:
+    """نفس البنود بمبالغ محسوبة: بنود الساعات تُحسب من الساعات وأجر الساعة،
+    والباقي بمبلغه المخزّن."""
+    hourly = hourly_wage(items, settings)
+    out: list[dict] = []
+    for item in items:
+        row = dict(item)
+        kind = row.get("calc_kind") or "fixed"
+        if kind in ("overtime", "holiday"):
+            row["amount"] = hour_component_amount(
+                kind, row.get("hours") or 0, hourly, settings)
+        out.append(row)
+    return out
+
+
 def parse_period(period: str) -> tuple[int, int]:
     try:
         year, month = period.split("-")
@@ -131,35 +189,66 @@ def calc_line(
     days = max(0, min(int(days_worked or 0), max_days))
     day_factor = Decimal(days) / Decimal(max_days)
 
-    # SQLAlchemy may hand back the Python default (float) before a refresh,
-    # so every configured amount/rate is normalised to Decimal here.
-    def dec(value) -> Decimal:
-        return Decimal(str(value if value is not None else 0))
+    dec = _dec
+    items = resolved_items(items, settings)
 
     earnings = [i for i in items if i.get("kind", "earning") == "earning"]
     deductions = [i for i in items if i.get("kind") == "deduction"]
 
-    gross = sum((money(i.get("amount", 0)) for i in earnings), Decimal("0.00")) * day_factor
-    gross = money(gross)
-    insurable_raw = money(
-        sum((money(i.get("amount", 0)) for i in earnings if i.get("insurable", True)),
-            Decimal("0.00")) * day_factor
-    )
-    insurable = insurable_raw
-    # A line with no insurable earnings (no salary structure yet) must not be
-    # charged the minimum contribution out of thin air.
-    if insurable_raw > 0:
-        if insurable < dec(settings.insurable_min):
-            insurable = money(dec(settings.insurable_min))
-        if insurable > dec(settings.insurable_max):
-            insurable = money(dec(settings.insurable_max))
-    else:
-        insurable = Decimal("0.00")
+    def total(rows: list[dict], flag: Optional[str] = None) -> Decimal:
+        """مجموع البنود: الثابتة بتتوزّع بنسبة أيام العمل، وبنود الساعات
+        بتتدفع كاملة لأنها عن ساعات عملت فعلًا (مش أيام شهر)."""
+        fixed = Decimal("0.00")
+        extra = Decimal("0.00")
+        for item in rows:
+            if flag is not None and not item.get(flag, True):
+                continue
+            amount = money(item.get("amount", 0))
+            if (item.get("calc_kind") or "fixed") == "fixed":
+                fixed += amount
+            else:
+                extra += amount
+        return money(fixed * day_factor + extra)
 
-    employee_si = money(insurable * dec(settings.employee_si_rate) / Decimal("100"))
-    employer_si = money(insurable * dec(settings.employer_si_rate) / Decimal("100"))
-    if employee_si > gross:
-        employee_si = gross
+    gross = total(earnings)
+    insurable_raw = total(earnings, "insurable")
+    taxable_earnings = total(earnings, "taxable")
+
+    manual_si: Optional[Decimal] = None
+    if getattr(employee, "insurance_override", False):
+        raw_override = getattr(employee, "insurance_override_amount", None)
+        if raw_override is not None:
+            manual_si = money(dec(raw_override))
+            if manual_si < 0:
+                manual_si = Decimal("0.00")
+
+    if manual_si is not None:
+        # الحصة اليدوية هي اللي بتتخصم فعلًا وبتدخل وعاء الضريبة كما هي، والأجر
+        # التأميني المشتق منها هو أساس حصة صاحب العمل والتأمين الصحي — عشان
+        # السطر يفضل متسق (أساس × نسبة = المبلغ).
+        employee_si = manual_si
+        rate = dec(settings.employee_si_rate)
+        insurable = (money(employee_si * Decimal("100") / rate)
+                     if rate > 0 else Decimal("0.00"))
+        employer_si = money(insurable * dec(settings.employer_si_rate) / Decimal("100"))
+        si_source = "manual"
+    else:
+        insurable = insurable_raw
+        # A line with no insurable earnings (no salary structure yet) must not be
+        # charged the minimum contribution out of thin air.
+        if insurable_raw > 0:
+            if insurable < dec(settings.insurable_min):
+                insurable = money(dec(settings.insurable_min))
+            if insurable > dec(settings.insurable_max):
+                insurable = money(dec(settings.insurable_max))
+        else:
+            insurable = Decimal("0.00")
+
+        employee_si = money(insurable * dec(settings.employee_si_rate) / Decimal("100"))
+        employer_si = money(insurable * dec(settings.employer_si_rate) / Decimal("100"))
+        if employee_si > gross:
+            employee_si = gross
+        si_source = "computed"
 
     uhi_employee = Decimal("0.00")
     uhi_employer = Decimal("0.00")
@@ -167,10 +256,6 @@ def calc_line(
         uhi_employee = money(insurable * dec(settings.uhi_employee_rate) / Decimal("100"))
         uhi_employer = money(insurable * dec(settings.uhi_employer_rate) / Decimal("100"))
 
-    taxable_earnings = money(
-        sum((money(i.get("amount", 0)) for i in earnings if i.get("taxable", True)),
-            Decimal("0.00")) * day_factor
-    )
     taxable = taxable_earnings - employee_si - uhi_employee
     if taxable < 0:
         taxable = Decimal("0.00")
@@ -217,6 +302,7 @@ def calc_line(
         "other_deductions": other_deductions,
         "net_pay": net,
         "method": method,
+        "si_source": si_source,
         "annual_tax": annual_tax(money(taxable * Decimal("12")) - money(dec(settings.personal_exemption)),
                                  brackets_of(settings)) if method == "annualized" else money(0),
     }
@@ -231,12 +317,14 @@ def employee_items(db: Session, employee: Employee) -> list[dict]:
             "taxable": c.taxable,
             "insurable": c.insurable,
             "column_code": c.column_code,
+            "calc_kind": getattr(c, "calc_kind", None) or "fixed",
+            "hours": getattr(c, "hours", 0) or 0,
         }
         for c in sorted(employee.components, key=lambda c: (c.position, c.id or 0))
     ]
 
 
-def line_items(db: Session, line: PayrollLine) -> list[dict]:
+def line_items(db: Optional[Session], line: PayrollLine) -> list[dict]:
     return [
         {
             "name_ar": i.name_ar,
@@ -245,6 +333,8 @@ def line_items(db: Session, line: PayrollLine) -> list[dict]:
             "taxable": i.taxable,
             "insurable": i.insurable,
             "column_code": i.column_code,
+            "calc_kind": getattr(i, "calc_kind", None) or "fixed",
+            "hours": getattr(i, "hours", 0) or 0,
         }
         for i in sorted(line.items, key=lambda i: (i.id or 0))
     ]
@@ -332,9 +422,11 @@ def create_run(db: Session, company_id: int, period: str) -> PayrollRun:
                 line_id=line.id, name_ar=item["name_ar"], kind=item["kind"],
                 column_code=item["column_code"], amount=item["amount"],
                 taxable=item["taxable"], insurable=item["insurable"],
+                calc_kind=item["calc_kind"], hours=item["hours"],
             ))
         db.flush()
         db.refresh(line)
+        refresh_hour_items(line, settings)
         apply_calc(db, line, calc_line(
             settings, employee=emp, items=line_items(db, line),
             days_worked=line.days_worked, ytd_tax_before=line.ytd_tax_before,
@@ -354,6 +446,7 @@ def recalc_line(db: Session, line: PayrollLine) -> None:
     employee = db.get(Employee, line.employee_id)
     if employee is None:
         raise PayrollError("الموظف غير موجود.")
+    refresh_hour_items(line, settings)
     apply_calc(db, line, calc_line(
         settings, employee=employee, items=line_items(db, line),
         days_worked=line.days_worked, ytd_tax_before=line.ytd_tax_before,

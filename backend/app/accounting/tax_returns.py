@@ -30,7 +30,7 @@ from app.models.accounts import Account
 from app.models.journal import JournalEntry, JournalEntryLine
 from app.models.payroll import Employee, PayrollLine, PayrollRun
 from app.accounting.erp_posting import money
-from app.accounting.payroll import parse_period
+from app.accounting.payroll import get_settings, parse_period
 
 RETURN_KEYS = ("vat-sales", "vat-purchases", "wht-41", "payroll")
 
@@ -731,6 +731,8 @@ def payroll_preview(db: Session, company_id: int, period: str) -> dict:
     si_employee = money(sum((r["line"].employee_si for r in rows), Decimal("0.00")))
     si_employer = money(sum((r["line"].employer_si for r in rows), Decimal("0.00")))
     net_total = money(sum((r["line"].net_pay for r in rows), Decimal("0.00")))
+    year, _month = parse_period(period)
+    settings = get_settings(db, company_id, year)
     start, end = period_bounds(period)
     debit_tax, credit_tax = role_movement(db, company_id, "PAYROLL_TAX_PAYABLE", start, end)
     ledger_tax = money(credit_tax - debit_tax)
@@ -757,6 +759,19 @@ def payroll_preview(db: Session, company_id: int, period: str) -> dict:
         },
         "run_id": run.id if run else None,
         "run_status": run.status if run else None,
+        # Patch 23: معدلات السنة المطبّقة — التصدير بيحتاجها لملء أعمدة
+        # الإعفاء الشخصي والوعاء السنوي (BF/BQ).
+        "settings": {
+            "personal_exemption": str(money(settings.personal_exemption)),
+            "employee_si_rate": str(settings.employee_si_rate),
+            "employer_si_rate": str(settings.employer_si_rate),
+            "insurable_min": str(money(settings.insurable_min)),
+            "insurable_max": str(money(settings.insurable_max)),
+            "overtime_day_premium": str(settings.overtime_day_premium),
+            "overtime_night_premium": str(settings.overtime_night_premium),
+            "holiday_premium": str(settings.holiday_premium),
+            "confirmed": settings.confirmed_at is not None,
+        },
         "locked": is_locked(db, company_id, "payroll", period),
     }
 

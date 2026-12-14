@@ -36,6 +36,12 @@ class Employee(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     original_employer_tax_reg_no = Column(String(20), nullable=True)      # treatment 02
     insurance_status_code = Column(String(2), nullable=True)              # 01..28
     insurance_no = Column(EncryptedString("employees", "insurance_no"), nullable=True)
+    # Patch 23: حصة العامل في التأمينات قابلة للتعديل يدويًا لكل موظف. لو
+    # المفتاح مفتوح، المبلغ المخزّن هو اللي بيتخصم فعلًا ويدخل وعاء الضريبة
+    # كما هو، بدل حساب البرنامج (الحد الأدنى/الأقصى والنسبة).
+    insurance_override = Column(Boolean, nullable=False, default=False)
+    insurance_override_amount = Column(
+        EncryptedDecimal("employees", "insurance_override_amount"), nullable=True)
     insurance_start_date = Column(Date, nullable=True)
     previous_period_instalment = Column(Numeric(18, 2), nullable=False, default=0)
     end_of_service_date = Column(Date, nullable=True)
@@ -69,6 +75,10 @@ class EmployeeSalaryComponent(Base, TimestampMixin):
     taxable = Column(Boolean, default=True, nullable=False)
     insurable = Column(Boolean, default=True, nullable=False)
     position = Column(Integer, nullable=False, default=0)
+    # Patch 23: البند إما مبلغ ثابت أو ساعات (إضافي/عطلة رسمية) تُحسب من
+    # أجر الساعة والعلاوة القانونية — payroll_components.py.
+    calc_kind = Column(String(12), nullable=False, default="fixed")
+    hours = Column(Numeric(6, 2), nullable=False, default=0)
 
     employee = relationship("Employee", back_populates="components")
 
@@ -91,6 +101,13 @@ class PayrollSettings(Base, TimestampMixin, CompanyScopedMixin, SyncableMixin):
     martyrs_rate = Column(Numeric(6, 3), nullable=False, default=0)
     disability_rate = Column(Numeric(6, 3), nullable=False, default=0)
     max_days = Column(Integer, nullable=False, default=30)
+    # Patch 23: علاوات ساعات العمل الإضافي ويوم العطلة الرسمية (قانون العمل
+    # 14/2025 م.121 و129) وأساس أجر الساعة.
+    overtime_day_premium = Column(Numeric(6, 3), nullable=False, default=35)
+    overtime_night_premium = Column(Numeric(6, 3), nullable=False, default=70)
+    holiday_premium = Column(Numeric(6, 3), nullable=False, default=200)
+    work_days_per_month = Column(Integer, nullable=False, default=30)
+    work_hours_per_day = Column(Integer, nullable=False, default=8)
     confirmed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     confirmed_at = Column(Date, nullable=True)
 
@@ -202,5 +219,9 @@ class PayrollLineItem(Base, TimestampMixin):
     taxable = Column(Boolean, default=True, nullable=False)
     insurable = Column(Boolean, default=True, nullable=False)
     non_taxable = Column(Boolean, default=False, nullable=False)  # محملة على صاحب العمل
+    # Patch 23: نفس نوع حساب البند وساعاته كما في هيكل الأجر، عشان يظهر في
+    # كشف المرتبات والإقرار.
+    calc_kind = Column(String(12), nullable=False, default="fixed")
+    hours = Column(Numeric(6, 2), nullable=False, default=0)
 
     line = relationship("PayrollLine", back_populates="items")
