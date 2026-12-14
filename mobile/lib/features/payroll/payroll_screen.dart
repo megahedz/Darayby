@@ -458,6 +458,9 @@ class EmployeeSheet extends StatefulWidget {
   State<EmployeeSheet> createState() => _EmployeeSheetState();
 }
 
+/// أكواد «معاملة الضريبة» المعروضة في القائمة — الأكواد اللي ليها اسم فقط.
+const _treatmentCodes = <String>{'01', '02', '03', '04', '05'};
+
 class _EmployeeSheetState extends State<EmployeeSheet> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
   late final TextEditingController _name;
@@ -488,7 +491,10 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
     final manual = e['insurance_override_amount'];
     _insuranceAmount = TextEditingController(text: manual == null ? '' : '$manual');
     _nationality = e['nationality_code'] as String? ?? '01';
-    _treatment = e['tax_treatment_code'] as String? ?? '01';
+    // المعالجات 06–08 اتشالت من القائمة (قرار المالك 14/12/2026) لأنها كانت
+    // بلا اسم؛ موظف قديم متسجل بواحد منها بيفتح على 01 بدل ما القائمة تكسر.
+    final storedTreatment = e['tax_treatment_code'] as String? ?? '01';
+    _treatment = _treatmentCodes.contains(storedTreatment) ? storedTreatment : '01';
     _uhi = e['uhi_status'] as String? ?? '01';
     for (final c in (e['components'] as List<dynamic>? ?? const [])) {
       if (c is Map<String, dynamic>) {
@@ -680,9 +686,6 @@ class _EmployeeSheetState extends State<EmployeeSheet> {
                 DropdownMenuItem(value: '03', child: Text('03 منتدبة/معارة')),
                 DropdownMenuItem(value: '04', child: Text('04 ذوو احتياجات خاصة')),
                 DropdownMenuItem(value: '05', child: Text('05 أمراض مزمنة')),
-                DropdownMenuItem(value: '06', child: Text('06 (من دليل المصلحة)')),
-                DropdownMenuItem(value: '07', child: Text('07 (من دليل المصلحة)')),
-                DropdownMenuItem(value: '08', child: Text('08 (من دليل المصلحة)')),
               ],
               onChanged: (v) => setState(() => _treatment = v ?? '01'),
             ),
