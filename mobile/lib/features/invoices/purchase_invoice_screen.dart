@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/api_client.dart';
+import '../../core/tax_lookups.dart';
 import '../../core/app_config.dart';
 import '../../core/friendly_error.dart';
 import '../../core/session.dart';
 import '../../core/unsaved_changes.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
+import '../../ui/pickers.dart';
 import '../../ui/widgets.dart';
 import '../home/home_shell.dart';
 import '../reports/export_service.dart';
@@ -93,6 +95,10 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
   int _statementType = 1;
   int? _whtNatureCode;
   int? _whtDeductionTypeCode;
+  // أكواد نموذج 41 من السيرفر — نفس مصدر سند الصرف، بدل أرقام 1..20 و1..6
+  // كانت بتتعرض لوحدها من غير أي اسم.
+  List<dynamic> _whtNatures = const [];
+  List<dynamic> _whtDeductionTypes = const [];
   final List<_Item> _items = [_Item()];
   // البند 18: باركود خارج الأصناف المحمّلة يُسأل عنه السيرفر مرة واحدة.
   Timer? _barcodeTimer;
@@ -152,8 +158,20 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     try {
       settings = await _api.getSettings(AppConfig.companyId);
     } catch (_) {}
+    List<dynamic> natures = const [];
+    List<dynamic> deductionTypes = const [];
+    try {
+      final lookups = await _api.getTaxLookups(AppConfig.companyId);
+      natures = lookups['wht_natures'] as List<dynamic>? ?? const [];
+      deductionTypes =
+          lookups['wht_deduction_types'] as List<dynamic>? ?? const [];
+    } catch (_) {
+      // فشل دليل المصلحة مش بيمنع الفاتورة — الحقول تفضل زي ما هي.
+    }
     if (!mounted) return;
     setState(() {
+      _whtNatures = natures;
+      _whtDeductionTypes = deductionTypes;
       if (products != null) _products = products;
       if (settings != null) {
         _vatRegistered = settings['vat_registered'] == true;
@@ -621,57 +639,78 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
     );
   }
 
+  /// بيانات الإقرار الضريبي: سطر مطوي بملخص، وبيانات نموذج 41 جواه.
+  /// «نوع المستند» و«نوع البيان» و«طبيعة المعاملة» و«نوع الخصم» بقوا كلهم
+  /// من نفس مصدر سند الصرف (دليل المصلحة من السيرفر) بدل أرقام 1..20
+  /// و1..6 كانت بتتعرض لوحدها.
   Widget _taxDeclarationCard() {
+    const docTypes = <int, String>{
+      1: 'فاتورة',
+      2: 'إشعار إضافة',
+      3: 'إشعار خصم',
+      4: 'إذن إفراج',
+    };
+    const statementTypes = <int, String>{1: 'محلي', 2: 'مستورد', 5: 'تسويات'};
+    final summary = [
+      docTypes[_taxDocType] ?? '',
+      statementTypes[_statementType] ?? '',
+      if (!_applyVat) 'بدون ض.ق.م',
+    ].where((part) => part.isNotEmpty).join(' • ');
     return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: ExpansionTile(
+        key: const Key('invoice-tax-declaration'),
+        initiallyExpanded: false,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+        childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+        leading: Icon(AppIcons.document, size: 20, color: AppColors.primary),
+        // سهم من نفس طقم أيقونات البرنامج بدل سهم Material الافتراضي.
+        trailing: Icon(AppIcons.chevronDown, size: 20, color: AppColors.muted),
+        title: Text('بيانات الإقرار الضريبي',
+            style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text)),
+        subtitle: Text(summary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: AppColors.muted)),
         children: [
-          Text('بيانات الإقرار الضريبي',
-              style: TextStyle(
-                  fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text)),
           if (!_applyVat) ...[
-            const SizedBox(height: 6),
             Text(
               '«تطبيق ض.ق.م» مطفأ: الفاتورة مش هتدخل إقرار مشتريات ض.ق.م — '
               'البيانات هنا للقراءة بس.',
               style: TextStyle(fontSize: 11.5, color: AppColors.amber),
             ),
+            const SizedBox(height: 10),
           ],
-          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: _LabeledField(
+                child: AppDropdown<int>(
+                  value: _taxDocType,
                   label: 'نوع المستند',
-                  child: DropdownButton<int>(
-                    value: _taxDocType,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 1, child: Text('فاتورة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 2, child: Text('إشعار إضافة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 3, child: Text('إشعار خصم', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 4, child: Text('إذن إفراج', style: TextStyle(fontSize: 12.5))),
-                    ],
-                    onChanged: (v) => setState(() => _taxDocType = v ?? 1),
-                  ),
+                  compact: true,
+                  items: [
+                    for (final entry in docTypes.entries)
+                      DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (v) => setState(() => _taxDocType = v ?? 1),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _LabeledField(
+                child: AppDropdown<int>(
+                  value: _statementType,
                   label: 'نوع البيان',
-                  child: DropdownButton<int>(
-                    value: _statementType,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 1, child: Text('محلي', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 2, child: Text('مستورد', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 5, child: Text('تسويات', style: TextStyle(fontSize: 12.5))),
-                    ],
-                    onChanged: (v) => setState(() => _statementType = v ?? 1),
-                  ),
+                  compact: true,
+                  items: [
+                    for (final entry in statementTypes.entries)
+                      DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (v) => setState(() => _statementType = v ?? 1),
                 ),
               ),
             ],
@@ -680,45 +719,44 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             const SizedBox(height: 10),
             Text('بيانات نموذج 41',
                 style: TextStyle(
-                    fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.muted)),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.muted)),
             const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
-                  child: _LabeledField(
-                    label: 'طبيعة المعاملة (1–20)',
-                    child: DropdownButton<int>(
-                      value: _whtNatureCode,
-                      isExpanded: true,
-                      hint: const Text('اختر', style: TextStyle(fontSize: 12.5)),
-                      underline: const SizedBox.shrink(),
-                      items: [
-                        for (var n = 1; n <= 20; n++)
-                          DropdownMenuItem(
-                              value: n,
-                              child: Text('$n', style: const TextStyle(fontSize: 12.5))),
-                      ],
-                      onChanged: (v) => setState(() => _whtNatureCode = v),
-                    ),
+                  child: AppDropdown<int>(
+                    value: _whtNatureCode,
+                    label: 'طبيعة المعاملة',
+                    hint: 'اختر',
+                    compact: true,
+                    items: [
+                      for (final nature in _whtNatures)
+                        DropdownMenuItem(
+                            value: (nature as Map<String, dynamic>)['code'] as int,
+                            child: Text(taxLookupLabel(nature),
+                                maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setState(() => _whtNatureCode = v),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: _LabeledField(
-                    label: 'نوع الخصم (1–6)',
-                    child: DropdownButton<int>(
-                      value: _whtDeductionTypeCode,
-                      isExpanded: true,
-                      hint: const Text('اختر', style: TextStyle(fontSize: 12.5)),
-                      underline: const SizedBox.shrink(),
-                      items: [
-                        for (var n = 1; n <= 6; n++)
-                          DropdownMenuItem(
-                              value: n,
-                              child: Text('$n', style: const TextStyle(fontSize: 12.5))),
-                      ],
-                      onChanged: (v) => setState(() => _whtDeductionTypeCode = v),
-                    ),
+                  child: AppDropdown<int>(
+                    value: _whtDeductionTypeCode,
+                    label: 'نوع الخصم',
+                    hint: 'اختر',
+                    compact: true,
+                    items: [
+                      for (final type in _whtDeductionTypes)
+                        DropdownMenuItem(
+                            value: (type as Map<String, dynamic>)['code'] as int,
+                            child: Text(taxLookupLabel(type),
+                                maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => _whtDeductionTypeCode = v),
                   ),
                 ),
               ],
@@ -822,27 +860,25 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  // قائمة منسدلة للموردين القليلين، وبحث في ورقة لما يزيدوا
+                  // عن 10.
+                  child: PartyPickerField(
                     value: _supplierId,
-                    isDense: true,
-                    isExpanded: true,
-                    // لون القائمة المنبثقة صريح — وإلا تطلع شريط رمادي غير مقروء.
-                    dropdownColor: AppColors.surface,
-                    menuMaxHeight: 360,
-                    hint: const Text('اختر المورد', style: TextStyle(fontSize: 14)),
-                    decoration:
-                        const InputDecoration(prefixIcon: Icon(AppIcons.store, size: 20)),
-                    items: _suppliers
-                        .map((s) => DropdownMenuItem<int>(
-                              value: s['id'] as int,
-                              child: Text(
-                                (s['supplier_kind'] as String?) == 'no_invoice'
-                                    ? '${s['name']} · بدون فاتورة'
-                                    : s['name'] as String,
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                            ))
-                        .toList(),
+                    hint: 'اختر المورد',
+                    sheetTitle: 'المورد',
+                    prefixIcon: AppIcons.store,
+                    options: [
+                      // مورد «بدون فاتورة» بيظهر موسوم، لأن مشترياته مصروف
+                      // غير مؤيد ومش بتدخل أي إقرار ضريبي.
+                      for (final supplier in _suppliers)
+                        if (supplier is Map)
+                          (
+                            (supplier['id'] as num).toInt(),
+                            (supplier['supplier_kind'] as String?) == 'no_invoice'
+                                ? '${supplier['name']} · بدون فاتورة'
+                                : (supplier['name'] as String? ?? ''),
+                          ),
+                    ],
                     onChanged: (v) => setState(() => _supplierId = v),
                   ),
                 ),
@@ -1010,19 +1046,29 @@ class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
                           children: [
                             Icon(AppIcons.bank, size: 20, color: AppColors.primary),
                             const SizedBox(width: 8),
-                            Text('ضريبة الخصم (قانون 91 لسنة 2005)',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
-                            const Spacer(),
-                            DropdownButton<String>(
-                              value: _withholdingKind,
-                              hint: const Text('مطفأة', style: TextStyle(fontSize: 12.5)),
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(value: 'supply', child: Text('توريدات 1%', style: TextStyle(fontSize: 12.5))),
-                                DropdownMenuItem(value: 'service', child: Text('خدمات 3%', style: TextStyle(fontSize: 12.5))),
-                                DropdownMenuItem(value: 'consult', child: Text('استشارات 5%', style: TextStyle(fontSize: 12.5))),
-                              ],
-                              onChanged: (v) => setState(() => _withholdingKind = v),
+                            // النص يتمدد والقائمة عرضها ثابت — بدون كده
+                            // الصف بيفيض على عرض 390.
+                            Expanded(
+                              child: Text('ضريبة الخصم (قانون 91 لسنة 2005)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                            ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              width: 112,
+                              child: AppDropdown<String>(
+                                value: _withholdingKind,
+                                hint: 'مطفأة',
+                                inline: true,
+                                items: const [
+                                  DropdownMenuItem(value: 'supply', child: Text('توريدات 1%')),
+                                  DropdownMenuItem(value: 'service', child: Text('خدمات 3%')),
+                                  DropdownMenuItem(value: 'consult', child: Text('استشارات 5%')),
+                                ],
+                                onChanged: (v) =>
+                                    setState(() => _withholdingKind = v),
+                              ),
                             ),
                           ],
                         ),

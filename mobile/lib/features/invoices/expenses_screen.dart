@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import '../../core/expense_types.dart';
 import '../../core/app_config.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
@@ -30,15 +31,35 @@ class _ExpenseAccount {
 class _ExpensesScreenState extends State<ExpensesScreen> {
   final _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
 
-  static List<_ExpenseAccount> get _accounts => <_ExpenseAccount>[
-    _ExpenseAccount('6100', 'إيجار', AppIcons.company, AppColors.purpleTint, AppColors.purple),
-    _ExpenseAccount('6200', 'كهرباء ومياه', AppIcons.bolt, AppColors.amberTint, AppColors.amber),
-    _ExpenseAccount('6300', 'مرتبات', AppIcons.idCard, AppColors.blueTint, AppColors.primary),
-    _ExpenseAccount('6400', 'مواصلات', AppIcons.suppliers, AppColors.tealTint, AppColors.teal),
-    _ExpenseAccount('6500', 'صيانة', AppIcons.wrench, AppColors.greyTint, AppColors.textSecondary),
-    _ExpenseAccount('6600', 'تسويق', AppIcons.campaign, AppColors.greenTint, AppColors.green),
-    _ExpenseAccount('6900', 'مصروفات أخرى', AppIcons.receipt, AppColors.redTint, AppColors.red),
-  ];
+  /// الشكل (أيقونة ولون) لكل نوع مصروف. البيانات نفسها (الأكواد والأسماء)
+  /// من القائمة المشتركة في core/expense_types.dart، عشان شاشة المصروفات
+  /// والإدخال السريع ما يعرضوش نوعين مختلفين لنفس المصروف.
+  static (IconData, Color, Color) _styleFor(String code) {
+    switch (code) {
+      case '6100':
+        return (AppIcons.company, AppColors.purpleTint, AppColors.purple);
+      case '6200':
+        return (AppIcons.bolt, AppColors.amberTint, AppColors.amber);
+      case '6300':
+        return (AppIcons.idCard, AppColors.blueTint, AppColors.primary);
+      case '6400':
+        return (AppIcons.suppliers, AppColors.tealTint, AppColors.teal);
+      case '6500':
+        return (AppIcons.wrench, AppColors.greyTint, AppColors.textSecondary);
+      case '6600':
+        return (AppIcons.campaign, AppColors.greenTint, AppColors.green);
+      default:
+        return (AppIcons.receipt, AppColors.redTint, AppColors.red);
+    }
+  }
+
+  static _ExpenseAccount _accountFor(ExpenseType type) {
+    final style = _styleFor(type.code);
+    return _ExpenseAccount(type.code, type.name, style.$1, style.$2, style.$3);
+  }
+
+  static List<_ExpenseAccount> get _accounts =>
+      expenseTypes.map(_accountFor).toList(growable: false);
 
   Map<String, dynamic>? _report;
   String _period = ''; // '' = كل الفترات | today | month | year

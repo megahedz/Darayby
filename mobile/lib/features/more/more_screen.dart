@@ -103,73 +103,54 @@ class _MoreScreenState extends State<MoreScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          Reveal(index: 0, child: _group(context, 'المحاسبة اليومية', [
-            _MoreItem('المبيعات', AppIcons.receipt, 'المبيعات',
-                tone: AppIconTone.sales),
-            _MoreItem('المشتريات', AppIcons.bag, 'المشتريات',
-                tone: AppIconTone.purchases),
-            _MoreItem('المصروفات', AppIcons.payments, 'المصروفات',
-                tone: AppIconTone.expenses),
-            _MoreItem('الأصناف', AppIcons.inventory, 'الأصناف',
-                tone: AppIconTone.stock),
-          ])),
-          const SizedBox(height: 16),
-          Reveal(index: 1, child: _group(context, 'الأموال', [
-            _MoreItem('البنوك والخزينة', AppIcons.bank, 'البنوك',
-                tone: AppIconTone.info),
-            _MoreItem('الأصول الثابتة', AppIcons.company, 'الأصول الثابتة',
-                tone: AppIconTone.taxes),
-            _MoreItem('رأس المال والأرصدة الافتتاحية',
-                AppIcons.cashBank, 'رأس المال والأرصدة الافتتاحية',
-                tone: AppIconTone.sales),
-          ])),
-          const SizedBox(height: 16),
-          Reveal(index: 2, child: _group(context, 'الدفاتر والتقارير', [
-            _MoreItem('شجرة الحسابات', AppIcons.accounts, 'شجرة الحسابات',
-                tone: AppIconTone.stock),
-            _MoreItem('التقارير والقوائم المالية', AppIcons.reportsLine, 'التقارير',
-                tone: AppIconTone.info),
-            _MoreItem('الإقرارات الضريبية', AppIcons.taxReturns, 'الإقرارات الضريبية',
-                tone: AppIconTone.taxes),
-            _MoreItem('الأجور والمرتبات', AppIcons.idCard, 'الأجور والمرتبات',
-                tone: AppIconTone.transfer),
-          ])),
-          const SizedBox(height: 16),
-          Reveal(index: 3, child: _group(context, 'النظام', [
-            _MoreItem('حسابي', AppIcons.user, null,
-                tone: AppIconTone.accent,
-                onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AccountScreen()))),
-            _MoreItem('الإعدادات والشركة', AppIcons.settings, 'الإعدادات',
-                tone: AppIconTone.neutral),
-            // البند 17: تبديل الشركة النشطة أو إنشاء شركة جديدة (لحد 5).
-            _MoreItem('شركاتي — تبديل أو إضافة', AppIcons.company, null,
-                tone: AppIconTone.info,
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const CompaniesScreen()))),
-            // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد — قبل
-            // كده الحوار كان بيظهر بعد التسجيل بس، فحساب موجود مكنش
-            // يلاقي مكان يكتب فيه كود التحقق.
-            if (!AppSession.instance.emailVerified &&
-                (AppSession.instance.userEmail?.isNotEmpty ?? false))
-              _MoreItem('أكّد إيميلك', AppIcons.emailUnread, null,
-                  tone: AppIconTone.expenses,
-                  onTap: () => _verifyEmail(context)),
-            // «لوحة الإدارة» بتظهر بس لما السيرفر يقول is_platform_admin
-            // = true في /auth/me — مش من الاسم ولا من رقم الهاتف.
-            if (AppSession.instance.isPlatformAdmin)
-              _MoreItem('لوحة الإدارة', AppIcons.admin, null,
-                  tone: AppIconTone.taxes,
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const AdminScreen()))),
-          ])),
-          const SizedBox(height: 16),
-          Reveal(index: 4, child: _group(context, 'المساعدة', [
-            _MoreItem('تواصل معنا', AppIcons.chat, null,
-                tone: AppIconTone.sales,
-                onTap: () => _showContactForm(context)),
-          ])),
-          const SizedBox(height: 16),
+          // نفس قائمة الجانبية (HomeShell.groups): نفس المجموعات ونفس
+          // الأسماء ونفس الترتيب — كانت هنا نسخة تانية بأسماء مختلفة
+          // («الأموال» بدل «الأطراف والأموال»، و«البنوك والخزينة» بتفتح
+          // «البنوك» بس)، فأي تعديل كان لازم يتكرر في مكانين.
+          for (var g = 0; g < HomeShell.groups.length; g++) ...[
+            Reveal(
+              index: g,
+              child: _group(
+                context,
+                HomeShell.groups[g].title,
+                [
+                  for (final (title, icon) in HomeShell.groups[g].items)
+                    _MoreItem(title, icon, title, tone: sectionTone(title)),
+                  // إجراءات النظام اللي مالهاش شاشة في القائمة الجانبية.
+                  if (HomeShell.groups[g].title == 'النظام') ...[
+                    _MoreItem('حسابي', AppIcons.user, null,
+                        tone: AppIconTone.accent,
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => const AccountScreen()))),
+                    // البند 17: تبديل الشركة النشطة أو إنشاء شركة جديدة (لحد 5).
+                    _MoreItem('شركاتي — تبديل أو إضافة', AppIcons.company, null,
+                        tone: AppIconTone.info,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const CompaniesScreen()))),
+                    // «أكّد إيميلك» بتظهر للحساب اللي إيميله لسه مش متأكد.
+                    if (!AppSession.instance.emailVerified &&
+                        (AppSession.instance.userEmail?.isNotEmpty ?? false))
+                      _MoreItem('أكّد إيميلك', AppIcons.emailUnread, null,
+                          tone: AppIconTone.expenses,
+                          onTap: () => _verifyEmail(context)),
+                    // «لوحة الإدارة» بتظهر بس لما السيرفر يقول
+                    // is_platform_admin = true في /auth/me.
+                    if (AppSession.instance.isPlatformAdmin)
+                      _MoreItem('لوحة الإدارة', AppIcons.admin, null,
+                          tone: AppIconTone.taxes,
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => const AdminScreen()))),
+                    _MoreItem('تواصل معنا', AppIcons.chat, null,
+                        tone: AppIconTone.sales,
+                        onTap: () => _showContactForm(context)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           _group(context, 'لاحقًا', [
             _MoreItem('قيود اليومية', AppIcons.book, null),
           ]),

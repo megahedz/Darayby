@@ -11,6 +11,7 @@ import '../../core/session.dart';
 import '../../core/unsaved_changes.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
+import '../../ui/pickers.dart';
 import '../../ui/widgets.dart';
 import '../customers/customers_screen.dart';
 import '../home/home_shell.dart';
@@ -601,91 +602,116 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
     }
   }
 
+  /// بيانات الإقرار الضريبي: سطر واحد مطوي بملخص («فاتورة • سلعة»)،
+  /// بيتفتح لما تحب تعدّل. كانت أربع قوائم ظاهرة دايمًا فوق الإجماليات،
+  /// وهي بيانات إقرار مش بيانات كل فاتورة.
   Widget _taxDeclarationCard() {
+    const docTypes = <int, String>{
+      1: 'فاتورة',
+      2: 'إشعار إضافة',
+      3: 'إشعار خصم',
+      5: 'مستهلك نهائي محلي',
+      6: 'جهة حكومية',
+      7: 'مستهلك أجنبي فرد',
+      8: 'مستهلك أجنبي اعتباري',
+    };
+    const statementTypes = <int, String>{3: 'سلعة', 4: 'خدمة', 5: 'تسويات'};
+    const taxTypes = <int, String>{1: 'سلع عامة', 2: 'سلع جدول'};
+    const scheduleTypes = <int, String>{
+      0: 'لا يوجد',
+      1: 'جدول أول',
+      2: 'جدول ثان',
+    };
+    final summary = [
+      docTypes[_taxDocType] ?? '',
+      statementTypes[_statementType] ?? '',
+      taxTypes[_taxType] ?? '',
+      if (_taxType == 2) scheduleTypes[_scheduleType] ?? '',
+    ].where((part) => part.isNotEmpty).join(' • ');
     return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: ExpansionTile(
+        key: const Key('invoice-tax-declaration'),
+        initiallyExpanded: false,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+        childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+        leading: Icon(AppIcons.document, size: 20, color: AppColors.primary),
+        // سهم من نفس طقم أيقونات البرنامج بدل سهم Material الافتراضي.
+        trailing: Icon(AppIcons.chevronDown, size: 20, color: AppColors.muted),
+        title: Text('بيانات الإقرار الضريبي',
+            style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text)),
+        subtitle: Text(summary,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: AppColors.muted)),
         children: [
-          Text('بيانات الإقرار الضريبي',
-              style: TextStyle(
-                  fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text)),
-          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: _LabeledField(
+                child: AppDropdown<int>(
+                  value: _taxDocType,
                   label: 'نوع المستند',
-                  child: DropdownButton<int>(
-                    value: _taxDocType,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 1, child: Text('فاتورة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 2, child: Text('إشعار إضافة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 3, child: Text('إشعار خصم', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 5, child: Text('مستهلك نهائي محلي', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 6, child: Text('جهة حكومية', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 7, child: Text('مستهلك أجنبي فرد', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 8, child: Text('مستهلك أجنبي اعتباري', style: TextStyle(fontSize: 12.5))),
-                    ],
-                    onChanged: (v) => setState(() => _taxDocType = v ?? 1),
-                  ),
+                  compact: true,
+                  items: [
+                    for (final entry in docTypes.entries)
+                      DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (v) => setState(() => _taxDocType = v ?? 1),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _LabeledField(
+                child: AppDropdown<int>(
+                  value: _statementType,
                   label: 'نوع البيان',
-                  child: DropdownButton<int>(
-                    value: _statementType,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 3, child: Text('سلعة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 4, child: Text('خدمة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 5, child: Text('تسويات', style: TextStyle(fontSize: 12.5))),
-                    ],
-                    onChanged: (v) => setState(() => _statementType = v ?? 3),
-                  ),
+                  compact: true,
+                  items: [
+                    for (final entry in statementTypes.entries)
+                      DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (v) => setState(() => _statementType = v ?? 3),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: _LabeledField(
+                child: AppDropdown<int>(
+                  value: _taxType,
                   label: 'نوع الضريبة',
-                  child: DropdownButton<int>(
-                    value: _taxType,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 1, child: Text('سلع عامة', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 2, child: Text('سلع جدول', style: TextStyle(fontSize: 12.5))),
-                    ],
-                    onChanged: (v) => setState(() => _taxType = v ?? 1),
-                  ),
+                  compact: true,
+                  items: [
+                    for (final entry in taxTypes.entries)
+                      DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (v) => setState(() => _taxType = v ?? 1),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _LabeledField(
-                  label: 'نوع الجدول',
-                  child: DropdownButton<int>(
+              // «نوع الجدول» ليه معنى بس لما الضريبة «سلع جدول» — غير كده
+              // الحقل ما يظهرش خالص بدل ما يسيب خانة فاضية.
+              if (_taxType == 2) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: AppDropdown<int>(
                     value: _scheduleType,
-                    isExpanded: true,
-                    underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 0, child: Text('لا يوجد', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 1, child: Text('جدول أول', style: TextStyle(fontSize: 12.5))),
-                      DropdownMenuItem(value: 2, child: Text('جدول ثان', style: TextStyle(fontSize: 12.5))),
+                    label: 'نوع الجدول',
+                    compact: true,
+                    items: [
+                      for (final entry in scheduleTypes.entries)
+                        DropdownMenuItem(
+                            value: entry.key, child: Text(entry.value)),
                     ],
                     onChanged: (v) => setState(() => _scheduleType = v ?? 0),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -797,23 +823,14 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  // قائمة منسدلة للأطراف القليلة، وبحث في ورقة لما يزيدوا
+                  // عن 10 — القائمة الطويلة بتبقى مرهقة على الموبايل.
+                  child: PartyPickerField(
                     value: _customerId,
-                    isDense: true,
-                    isExpanded: true,
-                    // لون القائمة صريح — من غيره بتطلع شريط رمادي غير مقروء.
-                    dropdownColor: AppColors.surface,
-                    menuMaxHeight: 360,
-                    hint: const Text('اختر العميل', style: TextStyle(fontSize: 14)),
-                    decoration:
-                        const InputDecoration(prefixIcon: Icon(AppIcons.user, size: 20)),
-                    items: _customers
-                        .map((c) => DropdownMenuItem<int>(
-                              value: c['id'] as int,
-                              child: Text(c['name'] as String,
-                                  style: const TextStyle(fontSize: 14)),
-                            ))
-                        .toList(),
+                    hint: 'اختر العميل',
+                    sheetTitle: 'العميل',
+                    prefixIcon: AppIcons.user,
+                    options: PartyPickerField.optionsFrom(_customers),
                     onChanged: (v) => setState(() => _customerId = v),
                   ),
                 ),
@@ -995,19 +1012,29 @@ class _SalesInvoiceScreenState extends State<SalesInvoiceScreen> {
                           children: [
                             Icon(AppIcons.bank, size: 20, color: AppColors.primary),
                             const SizedBox(width: 8),
-                            Text('ضريبة الخصم (قانون 91 لسنة 2005)',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
-                            const Spacer(),
-                            DropdownButton<String>(
-                              value: _withholdingKind,
-                              hint: const Text('مطفأة', style: TextStyle(fontSize: 12.5)),
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(value: 'supply', child: Text('توريدات 1%', style: TextStyle(fontSize: 12.5))),
-                                DropdownMenuItem(value: 'service', child: Text('خدمات 3%', style: TextStyle(fontSize: 12.5))),
-                                DropdownMenuItem(value: 'consult', child: Text('استشارات 5%', style: TextStyle(fontSize: 12.5))),
-                              ],
-                              onChanged: (v) => setState(() => _withholdingKind = v),
+                            // النص يتمدد والقائمة عرضها ثابت — بدون كده
+                            // الصف بيفيض على عرض 390.
+                            Expanded(
+                              child: Text('ضريبة الخصم (قانون 91 لسنة 2005)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                            ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              width: 112,
+                              child: AppDropdown<String>(
+                                value: _withholdingKind,
+                                hint: 'مطفأة',
+                                inline: true,
+                                items: const [
+                                  DropdownMenuItem(value: 'supply', child: Text('توريدات 1%')),
+                                  DropdownMenuItem(value: 'service', child: Text('خدمات 3%')),
+                                  DropdownMenuItem(value: 'consult', child: Text('استشارات 5%')),
+                                ],
+                                onChanged: (v) =>
+                                    setState(() => _withholdingKind = v),
+                              ),
                             ),
                           ],
                         ),
