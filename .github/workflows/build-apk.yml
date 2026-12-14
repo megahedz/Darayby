@@ -44,6 +44,20 @@ jobs:
         working-directory: mobile
         run: flutter create --platforms=android --org com.hesabatak .
 
+      # الدخول السريع بالبصمة (local_auth): نافذة البصمة على أندرويد بتطلب
+      # إن MainActivity يورّث FlutterFragmentActivity بدل FlutterActivity،
+      # وإلا بترجع خطأ no_fragment_activity. الـ scaffold بيتولّد من جديد كل
+      # run، فالباتش ده بيتعاد هنا زي باتش الـ manifest اللي تحت.
+      - name: Patch MainActivity for biometrics (FlutterFragmentActivity)
+        working-directory: mobile
+        run: |
+          F=$(find android/app/src/main/kotlin -name 'MainActivity.kt' | head -1)
+          echo "MainActivity: $F"
+          PKG=$(sed -n 's/^package \(.*\)$/\1/p' "$F" | head -1)
+          printf 'package %s\n\nimport io.flutter.embedding.android.FlutterFragmentActivity\n\nclass MainActivity : FlutterFragmentActivity()\n' "$PKG" > "$F"
+          echo "--- MainActivity check ---"
+          cat "$F"
+
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get

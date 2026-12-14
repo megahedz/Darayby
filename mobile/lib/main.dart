@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/api_client.dart';
 import 'core/app_config.dart';
+import 'core/biometric_unlock.dart';
 import 'core/local_store.dart';
 import 'core/session.dart';
 import 'core/sync_manager.dart';
 import 'core/theme_controller.dart';
+import 'features/auth/biometric_lock_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/home/home_shell.dart';
 import 'ui/app_theme_scope.dart';
@@ -25,6 +27,9 @@ Future<void> main() async {
   // يفتح فاتح ويتحوّل للداكن بعد لحظة.
   await ThemeController.instance.load();
   await AppSession.instance.restore();
+  // الدخول السريع: نعرف قبل أول إطار هل الجهاز بيدعم البصمة وهل مفعّلة،
+  // عشان أول شاشة تطلع صح — قفل ولا التطبيق على طول.
+  await BiometricUnlock.instance.load();
   // خرج اتعمل أوفلاين قبل كده وطلب الإلغاء لسه معلّق: نحاول نبعته من غير
   // ما نستنى الشبكة (best-effort — ما بيعطّلش فتح التطبيق).
   unawaited(AppSession.instance.retryPendingLogout());
@@ -96,10 +101,16 @@ class _AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppSession.instance,
+      // الجلسة + حالة القفل: أي تغيير في أي منهم بيعيد بناء الشاشة.
+      listenable: Listenable.merge(
+          [AppSession.instance, BiometricUnlock.instance]),
       builder: (context, _) {
         final session = AppSession.instance;
         if (session.isLoggedIn && session.hasActiveCompany) {
+          // جلسة محفوظة + دخول سريع مفعّل: البصمة الأول، وبعدها التطبيق.
+          if (BiometricUnlock.instance.locked) {
+            return const BiometricLockScreen();
+          }
           return const HomeShell();
         }
         return const LoginScreen();

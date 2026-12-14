@@ -1,7 +1,7 @@
 name: hesabatak
 description: "ضرايبي - حسابات مشروعك ببساطة"
 publish_to: 'none'
-version: 0.9.9+36
+version: 0.10.0+37
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -30,6 +30,8 @@ dependencies:
   url_launcher: ^6.3.0            # فتح روابط خارجية (زي سياسة الخصوصية)
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
+  local_auth: ^3.0.1             # الدخول السريع بالبصمة/Face ID (أندرويد/iOS)
+  local_auth_android: ^2.0.8     # نصوص نافذة البصمة بالعربي على أندرويد
   # sqlite/drift + connectivity/sync packages are added in Phase 2 once
   # offline-first sync (spec §42) is implemented.
 
