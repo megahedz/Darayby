@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/biometric_auth.dart';
+import '../../core/biometric_unlock.dart';
 import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -214,6 +216,50 @@ class _LoginScreenState extends State<LoginScreen> {
     await showVerifyEmailDialog(context, email: email);
   }
 
+  /// عرض الدخول السريع بعد أول دخول بكلمة المرور على جهاز بيدعم البصمة.
+  /// بيتسأل مرة واحدة بس (لو مفعّل خلاص مش بنسأل تاني)، وأي فشل هنا ما
+  /// بيمنعش الدخول — الدخول تم خلاص بنجاح.
+  Future<void> _offerBiometricUnlock() async {
+    try {
+      final unlock = BiometricUnlock.instance;
+      if (unlock.enabled) return;
+      if (!await BiometricAuth.isAvailable()) return;
+      final label = (await BiometricAuth.label()) ?? 'البصمة';
+      if (!mounted) return;
+      final accept = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text('الدخول السريع'),
+            content: Text(
+              'تحب المرة الجاية تفتح التطبيق بـ$label بدل ما تكتب كلمة المرور؟\n\n'
+              'كلمة المرور هتفضل شغالة كطريقة بديلة، وتقدر تقفل الدخول السريع '
+              'في أي وقت من «حسابي».',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('مش دلوقتي'),
+              ),
+              GradientButton(
+                compact: true,
+                height: 40,
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('فعّلها'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (accept != true) return;
+      await unlock.enable();
+    } catch (_) {
+      // اقتراح اختياري — ما يوقفش الدخول لو حصلت مشكلة.
+    }
+  }
+
   Future<void> _submit() async {
     if (_loading) return; // حماية من الضغط المزدوج
     final phone = _phoneController.text.trim();
@@ -275,6 +321,16 @@ class _LoginScreenState extends State<LoginScreen> {
               password: password,
               privacyAccepted: _privacyAccepted)
           : await _api.login(phone: phone, password: password);
+
+      // أول دخول ناجح بكلمة المرور على جهاز فيه بصمة: نعرض عليه الدخول
+      // السريع مرة واحدة — الاختيار ما بيمنعش الدخول لو حصلت مشكلة.
+      if (!_isRegisterMode) {
+        await _offerBiometricUnlock();
+      }
+
+      // دخل بكلمة المرور بنفسه: التطبيق مفتوح، مفيش داعي لقفل البصمة.
+      // (قبل setAuth عشان شاشة القفل ما تلمحش ولو لإطار واحد.)
+      BiometricUnlock.instance.markUnlocked();
 
       AppSession.instance.setAuth(
         token: result['access_token'] as String,

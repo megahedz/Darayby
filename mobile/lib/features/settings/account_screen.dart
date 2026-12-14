@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_config.dart';
+import '../../core/biometric_unlock.dart';
 import '../../core/session.dart';
 import '../../ui/page_layout.dart';
 import '../../ui/theme.dart';
@@ -43,6 +44,9 @@ class _AccountScreenState extends State<AccountScreen> {
   String? _phone;
   bool _emailVerified = false;
   bool _totpEnabled = false;
+  // الدخول السريع بالبصمة/الوجه (أندرويد/iOS فقط — الويب ما بيدعمهاش).
+  bool _biometricEnabled = BiometricUnlock.instance.enabled;
+  bool _savingBiometric = false;
   int _recoveryRemaining = 0;
   DateTime? _createdAt;
 
@@ -113,6 +117,26 @@ class _AccountScreenState extends State<AccountScreen> {
       // أوفلاين: بنعرض الاسم المخزّن محليًا — ما بنفقدش الشاشة.
       _nameController.text = AppSession.instance.userName ?? _nameController.text;
     }
+  }
+
+  Future<void> _toggleBiometric(bool value) async {
+    if (value) {
+      setState(() => _savingBiometric = true);
+      final ok = await BiometricUnlock.instance.enable();
+      if (!mounted) return;
+      setState(() {
+        _savingBiometric = false;
+        _biometricEnabled = BiometricUnlock.instance.enabled;
+      });
+      if (!ok) {
+        _snack('ما قدرناش نتأكد من البصمة. اتأكد إنها متسجّلة على الجهاز وجرّب تاني.');
+      }
+      return;
+    }
+    await BiometricUnlock.instance.disable();
+    if (!mounted) return;
+    setState(() => _biometricEnabled = false);
+    _snack('اتقفل الدخول السريع. التطبيق هيسأل كلمة المرور عند أول فتح.');
   }
 
   Future<void> _saveName() async {
@@ -336,6 +360,32 @@ class _AccountScreenState extends State<AccountScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // الدخول السريع: بيظهر بس على جهاز فيه بصمة/وجه متسجّلة.
+                      if (BiometricUnlock.instance.supported) ...[
+                        SwitchListTile(
+                          key: const Key('account-biometric-toggle'),
+                          contentPadding: EdgeInsets.zero,
+                          value: _biometricEnabled,
+                          onChanged: _savingBiometric ? null : _toggleBiometric,
+                          title: Text(
+                            'الدخول السريع بـ${BiometricUnlock.instance.label}',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.text),
+                          ),
+                          subtitle: Text(
+                            _biometricEnabled
+                                ? 'التطبيق بيفتح بـ${BiometricUnlock.instance.label} '
+                                    'بدل كلمة المرور، وكلمة المرور تفضل بديل.'
+                                : 'أول دخول بكلمة المرور، وبعد كده تفتح التطبيق '
+                                    'بالبصمة من غير كتابة.',
+                            style: TextStyle(
+                                fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                        ),
+                        const Divider(height: 18),
+                      ],
                       Row(
                         children: [
                           Expanded(
