@@ -11,8 +11,9 @@ Calculation order for one employee-month:
     employer_si    = employer rate × insurable
     uhi_*          = UHI rates × insurable (status 01 only)
     taxable        = taxable earnings − employee_si − UHI employee
-    tax            = brackets on the annualised taxable amount ÷ 12
-                     (− tax already withheld earlier in the same tax year)
+    tax            = annual liability on the annualised year-to-date taxable
+                     amount × months elapsed ÷ 12, minus tax already withheld
+                     earlier in the same tax year (cumulative reconciliation)
     net            = gross − employee_si − UHI employee − tax
                      − martyrs − other deductions
 
@@ -151,12 +152,50 @@ def brackets_of(settings: PayrollSettings) -> list[tuple[Optional[Decimal], Deci
     return [(b.up_to, b.rate) for b in rows]
 
 
+# ----------------------------------------------------------------------
+# إلغاء الشرائح الأدنى فوق 600,000 (المادة 8 كما استُبدلت بالقانون 7/2024)
+# ----------------------------------------------------------------------
+PHASE_OUT_THRESHOLDS: tuple[Decimal, ...] = (
+    Decimal("600000"), Decimal("700000"), Decimal("800000"),
+    Decimal("900000"), Decimal("1200000"),
+)
+
+
+def dropped_brackets(taxable_annual: Decimal,
+                     brackets: list[tuple[Optional[Decimal], Decimal]]) -> int:
+    """عدد الشرائح الأدنى اللي بتسقط لصافي الدخل السنوي ده.
+
+    جدول المادة (8): لحد 600,000 جنيه مفيش إلغاء. بعد كده كل زيادة بتلغي
+    شريحة من تحت: 600,001–700,000 تلغي شريحة 0% (فيبدأ الحساب من 10%)،
+    700,001–800,000 تلغي 10% كمان، 800,001–900,000 تلغي 15%،
+    900,001–1,200,000 تلغي 20%، وفوق 1,200,000 تلغي 22.5% فتبدأ من 25%.
+    """
+    if taxable_annual <= PHASE_OUT_THRESHOLDS[0]:
+        return 0
+    steps = sum(1 for limit in PHASE_OUT_THRESHOLDS if taxable_annual > limit)
+    return min(steps, max(0, len(brackets) - 1))
+
+
+def effective_brackets(taxable_annual: Decimal,
+                       brackets: list[tuple[Optional[Decimal], Decimal]]
+                       ) -> list[tuple[Optional[Decimal], Decimal]]:
+    """الشرائح الفعلية: الشريحة الأولى بتبدأ من صفر بنسبة أول شريحة ما اتلغتش."""
+    steps = dropped_brackets(taxable_annual, brackets)
+    if steps == 0:
+        return brackets
+    first_up_to, first_rate = brackets[steps]
+    return [(first_up_to, first_rate)] + list(brackets[steps + 1:])
+
+
 def annual_tax(taxable_annual: Decimal,
                brackets: list[tuple[Optional[Decimal], Decimal]]) -> Decimal:
-    """Progressive tax on one year's taxable income."""
+    """Progressive tax on one year's taxable income — Art. 8 of Law 91/2005 as
+    replaced by Law 7/2024, including the phase-out of the lowest brackets for
+    net income above 600,000."""
     taxable_annual = money(taxable_annual)
     if taxable_annual <= 0:
         return money(0)
+    brackets = effective_brackets(taxable_annual, brackets)
     tax = Decimal("0")
     lower = Decimal("0")
     for up_to, rate in brackets:
@@ -179,6 +218,8 @@ def calc_line(
     items: list[dict],
     days_worked: int = 30,
     ytd_tax_before: Decimal = Decimal("0"),
+    ytd_taxable_before: Decimal = Decimal("0"),
+    months_elapsed: int = 1,
 ) -> dict:
     """Pure calculation: items → every figure of the payroll line.
 
@@ -266,15 +307,23 @@ def calc_line(
         tax = money(taxable * dec(settings.flat_tax_rate) / Decimal("100"))
         method = "flat"
     else:
-        annual = money(taxable * Decimal("12"))
-        annual_taxable = annual - money(dec(settings.personal_exemption))
-        full_year_tax = annual_tax(annual_taxable, brackets_of(settings))
-        cumulative = money(full_year_tax * Decimal(taxable) / annual) if annual else money(0)
-        tax = cumulative - money(ytd_tax_before)
+        # التسوية التراكمية: بنحسب الضريبة المستحقة عن السنة حتى الشهر ده على
+        # أساس الوعاء السنوي للفترة (الوعاء المتراكم ÷ عدد الشهور × 12)، وبنخصم
+        # منها اللي اتخصم فعلًا في الشهور السابقة. الخصم القديم كان بيطرح إجمالي
+        # اللي اتخصم من حصة شهر واحد بس، فالشهر التاني كان بيطلع صفر ويفضل صفر
+        # لآخر السنة (راجع todo 13/12).
+        months = max(1, int(months_elapsed or 1))
+        ytd_base = money(ytd_taxable_before) + taxable
+        annualised_ytd = money(ytd_base * Decimal("12") / Decimal(months))
+        liability_to_date = annual_tax(
+            annualised_ytd - money(dec(settings.personal_exemption)),
+            brackets_of(settings))
+        due_to_date = money(liability_to_date * Decimal(months) / Decimal("12"))
+        tax = due_to_date - money(ytd_tax_before)
         if tax < 0:
             tax = Decimal("0.00")
         tax = money(tax)
-        method = "annualized"
+        method = "cumulative"
 
     martyrs = money(
         sum((money(i.get("amount", 0)) for i in deductions
@@ -303,8 +352,10 @@ def calc_line(
         "net_pay": net,
         "method": method,
         "si_source": si_source,
+        "ytd_taxable_before": money(ytd_taxable_before),
+        "months_elapsed": max(1, int(months_elapsed or 1)),
         "annual_tax": annual_tax(money(taxable * Decimal("12")) - money(dec(settings.personal_exemption)),
-                                 brackets_of(settings)) if method == "annualized" else money(0),
+                                 brackets_of(settings)) if method != "flat" else money(0),
     }
 
 
@@ -356,6 +407,43 @@ def ytd_tax(db: Session, company_id: int, employee_id: int, year: int,
         .all()
     )
     return money(sum((r[0] or Decimal("0") for r in rows), Decimal("0.00")))
+
+
+def ytd_taxable(db: Session, company_id: int, employee_id: int, year: int,
+                before_period: str) -> Decimal:
+    """الوعاء الخاضع للضريبة في الشهور السابقة من نفس السنة (نفس شروط ytd_tax)."""
+    rows = (
+        db.query(PayrollLine.taxable)
+        .join(PayrollRun, PayrollRun.id == PayrollLine.run_id)
+        .filter(
+            PayrollRun.company_id == company_id,
+            PayrollRun.period.like(f"{year:04d}-%"),
+            PayrollRun.period < before_period,
+            PayrollRun.status.in_(("approved", "paid")),
+            PayrollLine.employee_id == employee_id,
+        )
+        .all()
+    )
+    return money(sum((r[0] or Decimal("0") for r in rows), Decimal("0.00")))
+
+
+def months_elapsed(db: Session, company_id: int, employee_id: int, year: int,
+                   period: str) -> int:
+    """عدد شهور السنة اللي لها سطر مرتبات معتمد لهذا الموظف حتى الشهر ده،
+    شامل الشهر الحالي — أساس تحويل الوعاء المتراكم لوعاء سنوي."""
+    rows = (
+        db.query(PayrollRun.period)
+        .join(PayrollLine, PayrollLine.run_id == PayrollRun.id)
+        .filter(
+            PayrollRun.company_id == company_id,
+            PayrollRun.period.like(f"{year:04d}-%"),
+            PayrollRun.period <= period,
+            PayrollRun.status.in_(("approved", "paid")),
+            PayrollLine.employee_id == employee_id,
+        )
+        .all()
+    )
+    return max(1, len({r[0] for r in rows}) + 1)
 
 
 # ----------------------------------------------------------------------
@@ -413,8 +501,11 @@ def create_run(db: Session, company_id: int, period: str) -> PayrollRun:
     db.add(run)
     db.flush()
     for emp in employees:
+        ytd_tax_amount = ytd_tax(db, company_id, emp.id, year, period)
+        ytd_base = ytd_taxable(db, company_id, emp.id, year, period)
+        months = months_elapsed(db, company_id, emp.id, year, period)
         line = PayrollLine(run_id=run.id, employee_id=emp.id, days_worked=settings.max_days or 30,
-                           ytd_tax_before=ytd_tax(db, company_id, emp.id, year, period))
+                           ytd_tax_before=ytd_tax_amount)
         db.add(line)
         db.flush()
         for item in employee_items(db, emp):
@@ -429,7 +520,8 @@ def create_run(db: Session, company_id: int, period: str) -> PayrollRun:
         refresh_hour_items(line, settings)
         apply_calc(db, line, calc_line(
             settings, employee=emp, items=line_items(db, line),
-            days_worked=line.days_worked, ytd_tax_before=line.ytd_tax_before,
+            days_worked=line.days_worked, ytd_tax_before=ytd_tax_amount,
+            ytd_taxable_before=ytd_base, months_elapsed=months,
         ))
     db.flush()
     run_totals(db, run)
@@ -447,9 +539,14 @@ def recalc_line(db: Session, line: PayrollLine) -> None:
     if employee is None:
         raise PayrollError("الموظف غير موجود.")
     refresh_hour_items(line, settings)
+    # اللي اتخصم قبل كده بيتقرأ من الداتا وقت كل حساب (مش من قيمة مخزّنة
+    # وقت إنشاء الكشف) عشان اعتماد شهر قديم بعد الإنشاء ما يسبش الأساس قديم.
+    line.ytd_tax_before = ytd_tax(db, run.company_id, employee.id, year, run.period)
     apply_calc(db, line, calc_line(
         settings, employee=employee, items=line_items(db, line),
         days_worked=line.days_worked, ytd_tax_before=line.ytd_tax_before,
+        ytd_taxable_before=ytd_taxable(db, run.company_id, employee.id, year, run.period),
+        months_elapsed=months_elapsed(db, run.company_id, employee.id, year, run.period),
     ))
     db.flush()
     run_totals(db, run)
